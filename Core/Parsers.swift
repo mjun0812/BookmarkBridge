@@ -1,8 +1,8 @@
 import Foundation
 
 enum SafariReader {
-    static func read(_ url: URL) throws -> ParsedTree {
-        try parse(readData(url))
+    static func read(_ url: URL, requireBookmarks: Bool = true) throws -> ParsedTree {
+        try parse(readData(url), requireBookmarks: requireBookmarks)
     }
 
     static func readData(_ url: URL) throws -> Data {
@@ -29,11 +29,11 @@ enum SafariReader {
         }
     }
 
-    static func parse(_ data: Data) throws -> ParsedTree {
+    static func parse(_ data: Data, requireBookmarks: Bool = true) throws -> ParsedTree {
         guard let root = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
             throw AcquisitionError.malformed
         }
-        return try parseDocument(root)
+        return try parseDocument(root, requireBookmarks: requireBookmarks)
     }
 
     static func parseDocument(_ root: [String: Any], requireBookmarks: Bool = true) throws -> ParsedTree {
@@ -72,7 +72,7 @@ enum SafariReader {
 }
 
 enum ChromeReader {
-    static func parse(_ data: Data) throws -> ParsedTree {
+    static func parse(_ data: Data, requireBookmarks: Bool = true) throws -> ParsedTree {
         let roots = try JSONDecoder().decode([ChromeBookmark].self, from: data)
         guard roots.count == 1, roots[0].id == "0", roots[0].url == nil, roots[0].parentId == nil,
               roots[0].children != nil else { throw AcquisitionError.malformed }
@@ -89,7 +89,7 @@ enum ChromeReader {
             }
         }
         try visit(roots[0], parent: nil, position: 0, depth: 0)
-        return try validateTree(ParsedTree(nodes: nodes, warnings: []))
+        return try validateTree(ParsedTree(nodes: nodes, warnings: []), requireBookmarks: requireBookmarks)
     }
 }
 

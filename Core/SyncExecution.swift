@@ -1,0 +1,420 @@
+import Foundation
+import GRDB
+import OSLog
+
+private let syncLog = Logger(subsystem: "com.mjun0812.BookmarkBridge", category: "sync")
+
+struct SafariSyncTarget: Sendable {
+    let url: URL
+    let backupDirectory: URL
+}
+
+extension BrowserSnapshot {
+    var externalNodes: [ExternalNode] {
+        let ids = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0.externalID) })
+        return nodes.map { node in
+            ExternalNode(externalID: node.externalID, title: node.title, url: node.url, parentID: node.parentID.flatMap { ids[$0] },
+                         position: node.position, protectedRoot: node.protectedRoot, unmodifiable: node.unmodifiable)
+        }
+    }
+}
+
+extension SnapshotStore {
+    func syncBaseline(for scope: ManagedScope) throws -> [SyncItem]? {
+        try database.read { db in
+            try Data.fetchOne(db, sql: "SELECT payload FROM sync_baselines WHERE scope = ?", arguments: [scope.id.uuidString])
+                .map { try JSONDecoder().decode([SyncItem].self, from: $0) }
+        }
+    }
+
+    func writeSyncBaseline(_ baseline: [SyncItem], scope: ManagedScope, in db: Database) throws {
+        try db.execute(sql: "INSERT OR REPLACE INTO sync_baselines VALUES (?, ?)",
+                       arguments: [scope.id.uuidString, try JSONEncoder().encode(baseline)])
+    }
+
+    func writeApplyLinks(_ links: [ApplyLink], scope: ManagedScope, in db: Database) throws {
+        try db.execute(sql: "INSERT OR REPLACE INTO apply_links VALUES (?, ?)",
+                       arguments: [scope.id.uuidString, try JSONEncoder().encode(links)])
+    }
+}
+
+extension SyncCoordinator {
+    func previewSync(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID,
+                     preference: BrowserSource? = nil) throws -> ApplyPlan {
+        try store.prepareApplyStorage()
+        guard try store.activeRun() == nil else { throw ApplyError.stopped("開始済みの計画を完了するか中止してください。") }
+        let scope = try syncScope(safari: safari, chrome: chrome, installationID: installationID)
+        try store.checkUnresolvedCreates()
+        return try SyncPlanner.plan(scope: scope, safari: safari, chrome: chrome,
+                                    baseline: store.syncBaseline(for: scope), links: store.applyLinks(scope), preference: preference)
+    }
+
+    func approveSync(_ plan: ApplyPlan, largeApproved: Bool, deletesApproved: Bool) throws {
+        guard let batch = plan.sync, plan.held.isEmpty, batch.conflicts.isEmpty || batch.preference != nil else {
+            throw ApplyError.stopped("保留中の対応付けや競合を解決してください。")
+        }
+        guard !batch.deletes || deletesApproved else { throw ApplyError.stopped("削除の確認が必要です。") }
+        guard batch.safariEdits.isEmpty || safariTarget != nil else {
+            throw ApplyError.stopped("Safariへの書き戻しは無効です。Safari側の変更を手動で反映して再取得してください。")
+        }
+        try approveApply(plan, largeApproved: largeApproved)
+    }
+
+    func ingestForSync(_ tree: ParsedTree, for key: SourceKey, installationID: UUID? = nil) throws -> Observation {
+        try store.prepareApplyStorage()
+        let run = try store.activeRun()
+        let previouslyConfirmed = try store.observation(for: key)?.current.externalNodes == tree.nodes
+        var confirmed = previouslyConfirmed
+        if let run, let batch = run.sync {
+            if key == run.safari.key, batch.expectedSafari == tree.nodes {
+                confirmed = true
+            }
+            if key == run.chrome.key, installationID == run.scope.installationID, let command = batch.chromePending,
+               ChromeSyncExecution.matches(tree.nodes, command: command, before: run.chrome.externalNodes) != nil {
+                confirmed = true
+            }
+        }
+        guard confirmed || tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
+        return try store.accept(tree, for: key, confirmedChange: confirmed)
+    }
+
+    func pollManagedScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID, receipt: ApplyReceipt?,
+                          start: Bool, executionProtocol: Int?, attempt: ApplyAttempt?) throws -> (ChromeCommand?, String) {
+        try store.prepareApplyStorage()
+        if let run = try store.activeRun(), run.sync == nil {
+            return try pollApply(safari: safari, chrome: chrome, installationID: installationID, receipt: receipt,
+                                 start: start, executionProtocol: executionProtocol, attempt: attempt)
+        }
+        guard try store.managedScope() != nil else { return (nil, "管理フォルダの承認を待っています。") }
+        return try pollSync(safari: safari, chrome: chrome, installationID: installationID,
+                            receipt: receipt, attempt: attempt, executionProtocol: executionProtocol)
+    }
+
+    func pollSync(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID,
+                  receipt: ApplyReceipt?, attempt: ApplyAttempt?, executionProtocol: Int?) throws -> (ChromeCommand?, String) {
+        try store.prepareApplyStorage()
+        guard !paused else { return (nil, "一時停止中です。") }
+        let scope = try syncScope(safari: safari, chrome: chrome, installationID: installationID)
+        guard executionProtocol == 2 else {
+            return (nil, "双方向同期を使うにはChrome拡張を再読み込みしてください。")
+        }
+        if var run = try store.activeRun() {
+            guard run.scope.id == scope.id, var batch = run.sync else { throw AcquisitionError.invalidProfile }
+            do {
+                let command = try advanceSync(&run, batch: &batch, safari: safari, chrome: chrome, receipt: receipt, attempt: attempt)
+                return (command, run.message ?? "同期中")
+            } catch {
+                // advanceSync checkpoints before dispatch. Keep that checkpoint for re-observation.
+                if var saved = try store.activeRun(), saved.message != error.localizedDescription {
+                    saved.message = error.localizedDescription
+                    try store.saveRun(saved)
+                    syncLog.notice("Sync stopped pending re-observation or review")
+                }
+                return (nil, error.localizedDescription)
+            }
+        }
+        guard let baseline = try store.syncBaseline(for: scope) else {
+            return (nil, "初回同期のプレビューを承認してください。")
+        }
+        let run = try SyncPlanner.plan(scope: scope, safari: safari, chrome: chrome, baseline: baseline,
+                                       links: store.applyLinks(scope), preference: nil)
+        let batch = run.sync!
+        if !run.held.isEmpty || !batch.conflicts.isEmpty { return (nil, "同期を保留しました。プレビューで競合と対応付けを確認してください。") }
+        if batch.deletes || run.requiresLargeApproval { return (nil, "同期を保留しました。プレビューで削除または大量変更を承認してください。") }
+        if !batch.safariEdits.isEmpty && safariTarget == nil { return (nil, "Safariへの書き戻しは無効です。プレビューで手動反映の内容を確認してください。") }
+        if batch.safariEdits.isEmpty && batch.chromeEdits.isEmpty {
+            if batch.desired != baseline {
+                let links = batch.links(in: run)
+                try store.database.write { db in
+                    try store.writeSyncBaseline(batch.desired, scope: scope, in: db)
+                    try store.writeApplyLinks(links, scope: scope, in: db)
+                }
+            }
+            return (nil, "管理フォルダの内容は一致しています。")
+        }
+        try store.saveRun(run, backup: true)
+        syncLog.notice("Automatic sync prepared safari=\(batch.safariEdits.count) chrome=\(batch.chromeEdits.count)")
+        return try pollSync(safari: safari, chrome: chrome, installationID: installationID, receipt: receipt,
+                            attempt: attempt, executionProtocol: executionProtocol)
+    }
+
+    private func syncScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> ManagedScope {
+        guard let scope = try store.managedScope(), scope.installationID == installationID,
+              safari.key == scope.safariKey, chrome.key == scope.chromeKey else {
+            throw ApplyError.stopped("管理フォルダとChrome拡張の対応付けを承認してください。")
+        }
+        return scope
+    }
+
+    private func advanceSync(_ run: inout ApplyPlan, batch: inout SyncBatch, safari: BrowserSnapshot, chrome: BrowserSnapshot,
+                             receipt: ApplyReceipt?, attempt: ApplyAttempt?) throws -> ChromeCommand? {
+        if let failure = batch.failure { throw ApplyError.stopped(failure) }
+        guard safari.nodes == run.safari.nodes || (!batch.safariVerified && batch.expectedSafari == safari.externalNodes) else {
+            throw ApplyError.stopped("Safariが計画作成後に変化しました。操作記録を確認してください。")
+        }
+        if let command = batch.chromePending {
+            if let target = ChromeSyncExecution.matches(chrome.externalNodes, command: command, before: run.chrome.externalNodes) {
+                let edit = batch.chromeEdits[batch.chromeIndex]
+                if command.phase == "create" {
+                    batch.setExternalID(target, for: edit.item, browser: .chrome)
+                    batch.staged = true
+                } else {
+                    batch.staged = false
+                    batch.chromeIndex += 1
+                }
+                batch.chromePending = nil
+                run.chrome = chrome
+                run.sync = batch
+                try store.saveRun(run)
+            } else {
+                guard chrome.nodes == run.chrome.nodes else {
+                    throw ApplyError.stopped("Chromeの再取得結果が計画と一致しません。操作記録を確認してください。")
+                }
+                if let receipt, receipt.operationID == command.operationID, receipt.phase == command.phase {
+                    let error = receipt.error ?? "Chromeから結果を受け取りましたが、再取得したツリーは操作前と同じです。"
+                    if !batch.staged {
+                        batch.chromePending = nil
+                        batch.failure = error
+                        run.sync = batch
+                        try store.saveRun(run)
+                    }
+                    throw ApplyError.stopped(error)
+                }
+                if command.phase == "create", attempt?.operationID == command.operationID, attempt?.phase == command.phase {
+                    throw ApplyError.stopped("Chromeで作成の成否が不明です。重複を防ぐため再送を停止しました。")
+                }
+                return command
+            }
+        }
+        guard chrome.nodes == run.chrome.nodes else {
+            throw ApplyError.stopped("Chromeが計画作成後に変化しました。再取得してプレビューを作り直してください。")
+        }
+        if !batch.safariEdits.isEmpty && !batch.safariVerified {
+            if batch.expectedSafari == safari.externalNodes {
+                try verifySafari(safari, run: &run, batch: &batch)
+            } else {
+                guard let safariTarget else {
+                    throw ApplyError.stopped("Safariへの書き戻しは無効です。Safariへの反映を保留しています。")
+                }
+                let writer = SafariWriter(url: safariTarget.url)
+                let snapshot = try writer.read()
+                guard snapshot.tree.warnings.isEmpty, snapshot.tree.nodes == run.safari.externalNodes else {
+                    throw SafariWriteError.staleSnapshot
+                }
+                let plan = try SafariWriter.plan(batch.safariOperations(root: run.scope), in: run.scope.safariRoot, from: snapshot)
+                guard plan.tree.warnings.isEmpty else { throw AcquisitionError.incomplete }
+                var projected = batch
+                for edit in batch.safariEdits where edit.kind == .added {
+                    projected.setExternalID(edit.id.uuidString, for: edit.item, browser: .safari)
+                }
+                try projected.verify(plan.tree.nodes, scope: run.scope, browser: .safari)
+                batch.expectedSafari = plan.tree.nodes
+                run.sync = batch
+                try store.saveRun(run)
+                try FileManager.default.createDirectory(at: safariTarget.backupDirectory, withIntermediateDirectories: true,
+                                                        attributes: [.posixPermissions: 0o700])
+                do {
+                    _ = try writer.apply(plan, backupIn: safariTarget.backupDirectory)
+                } catch let error as SafariWriteError {
+                    switch error {
+                    case .staleSnapshot, .busy, .safariRunning:
+                        batch.expectedSafari = nil
+                        run.sync = batch
+                        try store.saveRun(run)
+                    default: break
+                    }
+                    throw error
+                }
+                let observed = try writer.read().tree
+                guard observed.nodes == plan.tree.nodes, observed.warnings.isEmpty else {
+                    throw ApplyError.stopped("Safariの再取得結果が計画と一致しません。操作記録とバックアップを確認してください。")
+                }
+                let verified = try store.accept(observed, for: safari.key, confirmedChange: true).current
+                try verifySafari(verified, run: &run, batch: &batch)
+                // A fresh Chrome poll is required after the Safari write before sending a new command.
+                run.message = "Safariでローカル反映を確認しました。次のChrome取得を待っています。"
+                try store.saveRun(run)
+                return nil
+            }
+        }
+        guard batch.chromeIndex < batch.chromeEdits.count else {
+            try finishSync(&run, batch: batch)
+            return nil
+        }
+        let command = batch.chromeCommand(scope: run.scope)
+        batch.chromePending = command
+        run.sync = batch
+        run.message = "Chromeへ反映中"
+        try store.saveRun(run)
+        return command
+    }
+
+    private func verifySafari(_ safari: BrowserSnapshot, run: inout ApplyPlan, batch: inout SyncBatch) throws {
+        for edit in batch.safariEdits where edit.kind == .added {
+            batch.setExternalID(edit.id.uuidString, for: edit.item, browser: .safari)
+        }
+        batch.expectedSafari = nil
+        batch.safariVerified = true
+        run.safari = safari
+        run.sync = batch
+        try store.saveRun(run)
+    }
+
+    private func finishSync(_ run: inout ApplyPlan, batch: SyncBatch) throws {
+        try batch.verify(run.safari.externalNodes, scope: run.scope, browser: .safari)
+        try batch.verify(run.chrome.externalNodes, scope: run.scope, browser: .chrome)
+        let actual = Dictionary(uniqueKeysWithValues: batch.items.map { ($0.id, $0) })
+        let confirmed = try batch.desired.map { item in
+            var item = item
+            guard let ids = actual[item.id], let safariID = ids.safariID, let chromeID = ids.chromeID else {
+                throw ApplyError.stopped("両ブラウザで項目の作成を確認できません。")
+            }
+            item.safariID = safariID
+            item.chromeID = chromeID
+            return item
+        }
+        run.status = "complete"
+        run.message = "両ブラウザでローカルの同期結果を確認しました。"
+        run.sync = batch
+        run.links = batch.links(in: run)
+        try store.saveRun(run, baseline: confirmed)
+        syncLog.notice("Local sync verified safari=\(batch.safariEdits.count) chrome=\(batch.chromeEdits.count)")
+    }
+}
+
+extension SyncBatch {
+    mutating func setExternalID(_ id: String, for item: UUID, browser: BrowserSource) {
+        let index = items.firstIndex { $0.id == item }!
+        if browser == .safari { items[index].safariID = id }
+        else { items[index].chromeID = id }
+    }
+
+    func links(in run: ApplyPlan) -> [ApplyLink] {
+        let safari = Dictionary(uniqueKeysWithValues: run.safari.nodes.map { ($0.externalID, $0) })
+        let chrome = Dictionary(uniqueKeysWithValues: run.chrome.nodes.map { ($0.externalID, $0) })
+        return items.compactMap { item in
+            guard let safariID = item.safariID, let chromeID = item.chromeID,
+                  let source = safari[safariID], let target = chrome[chromeID] else { return nil }
+            return ApplyLink(sourceID: safariID, targetID: chromeID, source: source, target: target)
+        }
+    }
+
+    func verify(_ nodes: [ExternalNode], scope: ManagedScope, browser: BrowserSource) throws {
+        let root = browser == .safari ? scope.safariRoot : scope.chromeRoot
+        guard nodes.contains(where: { $0.externalID == root && $0.url == nil && !$0.protectedRoot && $0.unmodifiable != true }) else {
+            throw ApplyError.stopped("管理フォルダが見つからないか、保護されています。")
+        }
+        var ids = Dictionary(uniqueKeysWithValues: items.compactMap { item in item.externalID(in: browser).map { (item.id, $0) } })
+        ids[scope.id] = root
+        let groups = Dictionary(grouping: nodes, by: \.parentID)
+        var stack = groups[root] ?? []
+        var actual: [String: ExternalNode] = [:]
+        while let node = stack.popLast() {
+            actual[node.externalID] = node
+            stack.append(contentsOf: groups[node.externalID] ?? [])
+        }
+        guard actual.count == desired.count, desired.allSatisfy({ item in
+            guard let id = ids[item.id], let node = actual[id] else { return false }
+            let value = item.value
+            return node.parentID == ids[value.parent] && node.title == value.title
+                && node.url == value.url && node.position == value.position
+        }) else { throw ApplyError.stopped("\(browser.label)の管理フォルダが計画した状態と一致しません。") }
+    }
+
+    func safariOperations(root: ManagedScope) -> [SafariWriteOperation] {
+        var ids = Dictionary(uniqueKeysWithValues: items.compactMap { item in item.safariID.map { (item.id, $0) } })
+        ids[root.id] = root.safariRoot
+        return safariEdits.map { edit in
+            switch edit.kind {
+            case .added:
+                ids[edit.item] = edit.id.uuidString
+                let value = edit.after!
+                return .create(id: edit.id, parentID: ids[value.parent]!, position: value.position, title: value.title, url: value.url)
+            case .updated:
+                let value = edit.after!
+                return .update(id: ids[edit.item]!, title: value.title, url: value.url)
+            case .moved, .reordered:
+                let value = edit.after!
+                return .move(id: ids[edit.item]!, parentID: ids[value.parent]!, position: value.position)
+            case .deleted:
+                return .delete(id: ids[edit.item]!)
+            }
+        }
+    }
+
+    func chromeCommand(scope: ManagedScope) -> ChromeCommand {
+        let edit = chromeEdits[chromeIndex]
+        let ids = Dictionary(uniqueKeysWithValues: items.compactMap { item in item.chromeID.map { (item.id, $0) } })
+        func parent(_ id: UUID) -> String { id == scope.id ? scope.chromeRoot : ids[id]! }
+        let value = edit.after ?? edit.before!
+        let marker = "BookmarkBridge pending \(edit.id.uuidString)"
+        let phase: String
+        switch edit.kind {
+        case .added: phase = staged ? "finalize" : "create"
+        case .updated: phase = "update"
+        case .moved, .reordered: phase = "move"
+        case .deleted: phase = "delete"
+        }
+        return ChromeCommand(operationID: edit.id, phase: phase, installationID: scope.installationID,
+                             rootID: scope.chromeRoot, parentID: parent(value.parent),
+                             nodeID: phase == "create" ? nil : ids[edit.item],
+                             title: phase == "create" ? marker : value.title, url: value.url,
+                             expectedTitle: staged ? marker : edit.before?.title,
+                             expectedURL: staged ? value.url : edit.before?.url,
+                             index: value.position, expectedParentID: edit.before.map { parent($0.parent) } ?? (staged ? parent(value.parent) : nil),
+                             expectedIndex: edit.before?.position ?? (staged ? value.position : nil))
+    }
+}
+
+enum ChromeSyncExecution {
+    // Match the full re-read against the single command's expected result, including sibling shifts.
+    static func matches(_ after: [ExternalNode], command: ChromeCommand, before: [ExternalNode]) -> String? {
+        let bootstrap = command.phase == "create"
+        let id: String
+        if bootstrap {
+            let markers = after.filter { $0.title == command.title }
+            guard markers.count == 1, let node = markers.first,
+                  !before.contains(where: { $0.externalID == node.externalID }) else { return nil }
+            id = node.externalID
+        } else {
+            guard let nodeID = command.nodeID else { return nil }
+            id = nodeID
+        }
+        var groups = Dictionary(grouping: before, by: \.parentID)
+        guard let index = command.index else { return nil }
+        let oldParent = command.expectedParentID
+        let old = oldParent.flatMap { parent in groups[parent]?.first { $0.externalID == id } }
+        if command.phase == "update" || command.phase == "finalize" {
+            guard let old, let oldIndex = groups[oldParent]?.firstIndex(of: old) else { return nil }
+            groups[oldParent]![oldIndex] = node(old, title: command.title, url: command.url, parent: old.parentID, position: old.position)
+        } else {
+            if !bootstrap {
+                guard let old, let oldIndex = groups[oldParent]?.firstIndex(of: old) else { return nil }
+                groups[oldParent]!.remove(at: oldIndex)
+            }
+            if command.phase == "delete", groups[id]?.isEmpty == false { return nil }
+            if command.phase != "delete" {
+                var siblings = groups[command.parentID] ?? []
+                guard (0...siblings.count).contains(index) else { return nil }
+                let item = old ?? ExternalNode(externalID: id, title: command.title, url: command.url,
+                                               parentID: command.parentID, position: index, protectedRoot: false, unmodifiable: false)
+                siblings.insert(item, at: index)
+                groups[command.parentID] = siblings
+            }
+        }
+        var result: [ExternalNode] = []
+        func visit(_ parent: String?) {
+            for (index, item) in (groups[parent] ?? []).enumerated() {
+                result.append(node(item, title: item.title, url: item.url, parent: parent, position: index))
+                visit(item.externalID)
+            }
+        }
+        visit(nil)
+        return result == after ? id : nil
+    }
+
+    private static func node(_ old: ExternalNode, title: String, url: String?, parent: String?, position: Int) -> ExternalNode {
+        ExternalNode(externalID: old.externalID, title: title, url: url, parentID: parent, position: position,
+                     protectedRoot: old.protectedRoot, unmodifiable: old.unmodifiable)
+    }
+}

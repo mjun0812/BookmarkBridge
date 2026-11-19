@@ -39,12 +39,12 @@ final class SnapshotStore {
         return try JSONDecoder().decode(Observation.self, from: data)
     }
 
-    func accept(_ tree: ParsedTree, for key: SourceKey, at date: Date = Date()) throws -> Observation {
+    func accept(_ tree: ParsedTree, for key: SourceKey, at date: Date = Date(), confirmedChange: Bool = false) throws -> Observation {
         guard tree.warnings.isEmpty else { throw AcquisitionError.incomplete }
         return try database.write { db in
             let saved = try load(key, in: db)
             let previous = saved?.current
-            if let previous {
+            if let previous, !confirmedChange {
                 let incomingIDs = Set(tree.nodes.map(\.externalID))
                 let removed = previous.nodes.filter { !incomingIDs.contains($0.externalID) }
                 if removed.contains(where: \.protectedRoot) || removed.count >= 25
@@ -82,7 +82,13 @@ protocol ObservationRepository: Sendable {
 actor SyncCoordinator: ObservationRepository {
     let store: SnapshotStore
     var paused: Bool
-    init(url: URL, paused: Bool = false) throws { store = try SnapshotStore(url: url); self.paused = paused }
+    let safariTarget: SafariSyncTarget?
+
+    init(url: URL, paused: Bool = false, safariTarget: SafariSyncTarget? = nil) throws {
+        store = try SnapshotStore(url: url)
+        self.paused = paused
+        self.safariTarget = safariTarget
+    }
     func setPaused(_ value: Bool) { paused = value }
     func saved(_ key: SourceKey) throws -> Observation? { try store.observation(for: key) }
     func ingest(_ tree: ParsedTree, for key: SourceKey) throws -> Observation { try store.accept(tree, for: key) }

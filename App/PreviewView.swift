@@ -31,7 +31,7 @@ struct PreviewView: View {
                     ChangesPane(source: .chrome, state: model.chrome)
                 }.tabItem { Text("前回観測からの変化") }
                 crossBrowser.tabItem { Text("ブラウザ間の内容差") }
-                ChromeApplyPane(model: model).tabItem { Text("Safari → Chrome") }
+                SyncPane(model: model).tabItem { Text("同期") }
             }
         }.padding(20)
     }
@@ -148,17 +148,21 @@ private struct ChangesPane: View {
     }
 }
 
-private struct ChromeApplyPane: View {
+private struct SyncPane: View {
     @ObservedObject var model: PreviewModel
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("管理フォルダ内への追加とタイトル・URL更新").font(.headline)
-                Text("移動・並び替え・削除は行いません。実データを両側で再取得し、通常のフォルダを選択してください。")
+                if model.safariWritebackEnabled {
+                    Text("Safariへの書き戻しは有効です。反映時はSafariを終了してください。")
+                } else {
+                    Text("Safariへの書き戻しは無効です。Safari側で必要な変更を手動で反映できます。")
+                        .foregroundStyle(.secondary)
+                }
                 if let source = model.safari.observation?.current, let target = model.chrome.observation?.current {
                     Picker("Safariの管理フォルダ", selection: $model.safariFolder) {
                         Text("選択してください").tag("")
-                        ForEach(source.nodes.filter { $0.url == nil }) { node in Text(source.path(for: node)).tag(node.externalID) }
+                        ForEach(source.nodes.filter { $0.url == nil && !$0.protectedRoot }) { node in Text(source.path(for: node)).tag(node.externalID) }
                     }
                     Picker("Chromeの管理フォルダ", selection: $model.chromeFolder) {
                         Text("選択してください").tag("")
@@ -172,30 +176,45 @@ private struct ChromeApplyPane: View {
                 Button("選択したフォルダ・プロファイルの対応付けを承認") { Task { await model.approveFolders() } }
                     .disabled(!model.canManage || model.safariFolder.isEmpty || model.chromeFolder.isEmpty)
                 if let scope = model.scope {
-                    Text("承認済み: \(scope.safariPath) → \(scope.chromePath)")
+                    Text("承認済み: \(scope.safariPath) ↔ \(scope.chromePath)")
                     Text("Chrome: \(scope.chromeKey.profile) / 拡張: \(scope.installationID.uuidString)").font(.caption).textSelection(.enabled)
                 }
-                Button("反映プレビューを作成") { Task { await model.previewChromeApply() } }.disabled(!model.canManage)
-                if let plan = model.applyPlan {
-                    Text("追加・更新 \(plan.operations.count)件 / 保留 \(plan.held.count)件").font(.headline)
-                    ForEach(plan.operations) { operation in
-                        VStack(alignment: .leading) {
-                            Text("\(operation.label): \(operation.path)")
-                            if let before = operation.before { Text("前: \(before.title) • \(before.url ?? "フォルダ")").font(.caption) }
-                            Text("後: \(operation.source.title) • \(operation.source.url ?? "フォルダ")").font(.caption)
-                        }.textSelection(.enabled)
+                Button("同期プレビューを作成") { Task { await model.previewSync() } }.disabled(!model.canManage)
+                if let plan = model.applyPlan, let batch = plan.sync {
+                    if batch.initial {
+                        let paired = batch.items.filter { $0.safariID != nil && $0.chromeID != nil }.count
+                        Text("初回同期 • 対応付け済み \(paired)件").font(.headline)
                     }
                     ForEach(Array(plan.held.enumerated()), id: \.offset) { _, reason in Text(reason).foregroundStyle(.orange) }
+                    if !batch.conflicts.isEmpty {
+                        ForEach(Array(batch.conflicts.enumerated()), id: \.offset) { _, conflict in
+                            Text(conflict).foregroundStyle(.orange).textSelection(.enabled)
+                        }
+                        HStack {
+                            Button("競合箇所でSafariを採用") { Task { await model.previewSync(preference: .safari) } }
+                            Button("競合箇所でChromeを採用") { Task { await model.previewSync(preference: .chrome) } }
+                        }.disabled(!model.canManage)
+                        if let preference = batch.preference { Text("競合箇所の選択: \(preference.label)") }
+                    }
+                    edits(batch.safariEdits, destination: .safari)
+                    edits(batch.chromeEdits, destination: .chrome)
+                    if !model.safariWritebackEnabled && !batch.safariEdits.isEmpty {
+                        Text("Safariへの変更を手動で反映し、両ブラウザを再取得してください。").foregroundStyle(.orange)
+                    }
+                    if batch.deletes { Toggle("この計画に含まれる削除を承認する", isOn: $model.deletesApproved) }
                     if plan.requiresLargeApproval {
                         Toggle("大量変更の件数を確認し、この計画に限って再承認する", isOn: $model.largeApproved)
                     }
-                    Button("この追加・更新を承認してバックアップを保存") { Task { await model.approveChromeApply() } }
-                        .disabled(!model.canManage || (plan.requiresLargeApproval && !model.largeApproved))
+                    Button("この計画を承認してバックアップを保存") { Task { await model.approveSync() } }
+                        .disabled(!model.canManage || !plan.held.isEmpty || (!batch.conflicts.isEmpty && batch.preference == nil)
+                            || (batch.deletes && !model.deletesApproved) || (plan.requiresLargeApproval && !model.largeApproved)
+                            || (!model.safariWritebackEnabled && !batch.safariEdits.isEmpty))
                 }
                 if let message = model.applyMessage { Text(message).textSelection(.enabled) }
-                if model.applyHistory.contains(where: { $0.status == "prepared" }) {
-                    Text("Chrome拡張の Apply approved plan を押すと、再取得・検証して反映します。")
-                    Button("承認済みの反映を中止") { Task { await model.cancelChromeApply() } }.disabled(model.busyApplying)
+                if let active = model.applyHistory.first(where: { $0.status == "prepared" }) {
+                    if active.sync == nil { Text("Chrome拡張の Check and apply sync を押すと、承認済みの計画を再開します。") }
+                    else { Text("承認済みの同期計画は次回のChrome取得時に処理されます。") }
+                    Button("承認済みの反映を中止") { Task { await model.cancelSync() } }.disabled(model.busyApplying)
                 }
                 Divider()
                 Text("操作記録").font(.headline)
@@ -206,6 +225,12 @@ private struct ChromeApplyPane: View {
                         if let message = run.message { Text(message) }
                         Button("反映前バックアップを書き出す") { Task { await model.exportBackup(run.id) } }
                         ForEach(Array(run.held.enumerated()), id: \.offset) { _, reason in Text(reason).foregroundStyle(.orange) }
+                        if let batch = run.sync {
+                            let safariStatus = batch.safariEdits.isEmpty || batch.safariVerified ? "確認済み" : "確認待ち"
+                            Text("Safari \(batch.safariEdits.count)件 \(safariStatus) / Chrome \(batch.chromeIndex)/\(batch.chromeEdits.count)件").font(.caption)
+                            edits(batch.safariEdits, destination: .safari)
+                            edits(batch.chromeEdits, destination: .chrome)
+                        }
                         ForEach(run.operations) { operation in
                             Text("\(operation.label) • \(operation.status) • \(operation.path) • \(operation.id.uuidString)").font(.caption).textSelection(.enabled)
                         }
@@ -213,5 +238,23 @@ private struct ChromeApplyPane: View {
                 }
             }.padding().frame(maxWidth: .infinity, alignment: .leading)
         }.task { await model.restoreApplyState() }
+    }
+
+    @ViewBuilder
+    private func edits(_ changes: [SyncEdit], destination: BrowserSource) -> some View {
+        if !changes.isEmpty {
+            Text("\(destination.label)への反映 \(changes.count)件").font(.headline)
+            ForEach(changes) { change in
+                VStack(alignment: .leading) {
+                    Text("\(change.kind.label) • \(change.path)")
+                    if let before = change.before {
+                        Text("前  \(before.title) • \(before.url ?? "フォルダ") • 位置 \(before.position + 1)").font(.caption)
+                    }
+                    if let after = change.after {
+                        Text("後  \(after.title) • \(after.url ?? "フォルダ") • 位置 \(after.position + 1)").font(.caption)
+                    }
+                }.textSelection(.enabled)
+            }
+        }
     }
 }

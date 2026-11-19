@@ -53,7 +53,7 @@ struct BrowserSnapshot: Codable, Equatable, Sendable {
     }
 }
 
-enum ChangeKind: String, CaseIterable, Sendable {
+enum ChangeKind: String, Codable, CaseIterable, Sendable {
     case added, updated, moved, reordered, deleted
     var label: String {
         switch self {

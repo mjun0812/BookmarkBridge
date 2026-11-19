@@ -35,6 +35,7 @@ final class PreviewModel: ObservableObject {
     @Published var applyHistory: [ApplyPlan] = []
     @Published var applyMessage: String?
     @Published var largeApproved = false
+    @Published var deletesApproved = false
     @Published var busyApplying = false
     @Published private(set) var paused: Bool
     @Published private(set) var loginStatus = SMAppService.mainApp.status
@@ -52,17 +53,21 @@ final class PreviewModel: ObservableObject {
     private let coordinator: (any ObservationRepository)?
     private let defaults: UserDefaults
     private let safariURL: URL
+    let safariWritebackEnabled: Bool
     private var chromeGeneration = UUID()
     private var server: IPCServer?
     private let sample: Bool
     private var safariKey: SourceKey { SourceKey(source: .safari, profile: sample ? "sample" : "default") }
     private var chromeKey: SourceKey { SourceKey(source: .chrome, profile: sample ? "sample" : profile) }
 
-    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = .standard, safariURL: URL? = nil, sample: Bool = CommandLine.arguments.contains("--sample")) {
+    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = .standard, safariURL: URL? = nil, sample: Bool = CommandLine.arguments.contains("--sample"),
+         safariWriteback: Bool = CommandLine.arguments.contains("--enable-safari-writeback")) {
         umask(0o077)
         self.sample = sample
         self.defaults = defaults
-        paused = !sample && defaults.bool(forKey: "monitorPaused")
+        safariWritebackEnabled = !sample && safariWriteback
+        let monitoringPaused = !sample && defaults.bool(forKey: "monitorPaused")
+        paused = monitoringPaused
         self.safariURL = safariURL ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist")
         let selectedProfile = defaults.string(forKey: "chromeProfile") ?? "chrome-default"
         profile = selectedProfile
@@ -70,7 +75,9 @@ final class PreviewModel: ObservableObject {
         if let repository { coordinator = repository; applyCoordinator = nil }
         else {
             do {
-                let actor = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"), paused: !sample && defaults.bool(forKey: "monitorPaused"))
+                let target = safariWritebackEnabled ? SafariSyncTarget(url: self.safariURL,
+                    backupDirectory: directory.appendingPathComponent("Safari Backups", isDirectory: true)) : nil
+                let actor = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"), paused: monitoringPaused, safariTarget: target)
                 coordinator = actor
                 applyCoordinator = actor
             }
@@ -127,8 +134,10 @@ final class PreviewModel: ObservableObject {
         safari.error = nil
         let url = sample ? Bundle.main.url(forResource: "safari-sample", withExtension: "plist")! : safariURL
         let key = safariKey
+        let apply = sample ? nil : applyCoordinator
         let task = Task {
-            let tree = try await Task.detached { try SafariReader.read(url) }.value
+            let tree = try await Task.detached { try SafariReader.read(url, requireBookmarks: apply == nil) }.value
+            if let apply { return try await apply.ingestForSync(tree, for: key) }
             return try await coordinator.ingest(tree, for: key)
         }
         safariReadTask = task
@@ -298,8 +307,8 @@ final class PreviewModel: ObservableObject {
                 }
                 busyApplying = true
                 defer { busyApplying = false }
-                let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes))
-                let observation = try await coordinator.ingest(tree, for: key)
+                let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes), requireBookmarks: false)
+                let observation = try await applyCoordinator.ingestForSync(tree, for: key, installationID: identity)
                 guard chromeGeneration == generation, !stopped else { throw AcquisitionError.transport }
                 acceptChrome(observation, identity: identity)
                 if paused {
@@ -316,7 +325,7 @@ final class PreviewModel: ObservableObject {
                     return try JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: message.requestId,
                         type: "applyCommand", accepted: true, nodeCount: tree.nodes.count, error: nil, applyStatus: "再取得待ち・一時停止"))
                 }
-                let (command, status) = try await applyCoordinator.pollApply(safari: source.current, chrome: observation.current,
+                let (command, status) = try await applyCoordinator.pollManagedScope(safari: source.current, chrome: observation.current,
                     installationID: identity, receipt: message.receipt, start: message.startApply == true,
                     executionProtocol: message.executionProtocol, attempt: message.attempt)
                 applyMessage = status
@@ -326,8 +335,13 @@ final class PreviewModel: ObservableObject {
                     command: paused || stopped || chromeGeneration != generation ? nil : command, applyStatus: status))
             case .snapshot:
                 chrome.phase = .loading
-                let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes))
-                let observation = try await coordinator.ingest(tree, for: key)
+                let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes), requireBookmarks: applyCoordinator == nil)
+                let observation: Observation
+                if let applyCoordinator {
+                    observation = try await applyCoordinator.ingestForSync(tree, for: key, installationID: message.installationID)
+                } else {
+                    observation = try await coordinator.ingest(tree, for: key)
+                }
                 if chromeGeneration == generation {
                     acceptChrome(observation, identity: message.installationID)
                 }
@@ -384,30 +398,31 @@ final class PreviewModel: ObservableObject {
         } catch { applyMessage = error.localizedDescription }
     }
 
-    func previewChromeApply() async {
+    func previewSync(preference: BrowserSource? = nil) async {
         guard canManage, let actor = applyCoordinator, let source = safari.observation?.current,
               let target = chrome.observation?.current, let identity = installationID else { return }
         do {
-            let plan = try await actor.previewApply(safari: source, chrome: target, installationID: identity)
+            let plan = try await actor.previewSync(safari: source, chrome: target, installationID: identity, preference: preference)
             guard canManage, safari.observation?.current.nodes == source.nodes,
                   chrome.observation?.current.nodes == target.nodes, installationID == identity else { return }
             applyPlan = plan
             largeApproved = false
+            deletesApproved = false
             applyMessage = nil
         } catch { applyPlan = nil; applyMessage = error.localizedDescription }
     }
 
-    func approveChromeApply() async {
+    func approveSync() async {
         guard canManage, let actor = applyCoordinator, let plan = applyPlan else { return }
         do {
-            try await actor.approveApply(plan, largeApproved: largeApproved)
+            try await actor.approveSync(plan, largeApproved: largeApproved, deletesApproved: deletesApproved)
             applyPlan = nil
-            applyMessage = "バックアップと操作記録を保存しました。Chrome拡張の反映ボタンで開始してください。"
+            applyMessage = "バックアップと操作記録を保存しました。次回のChrome取得時に検証して反映します。"
             await restoreApplyState()
         } catch { applyMessage = error.localizedDescription }
     }
 
-    func cancelChromeApply() async {
+    func cancelSync() async {
         guard !sample else { return }
         do { try await applyCoordinator?.cancelApply(); await restoreApplyState() }
         catch { applyMessage = error.localizedDescription }

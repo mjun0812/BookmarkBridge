@@ -64,7 +64,7 @@ installAlarm();
 async function send(type, profileKey, payload, receipt, startApply = false, attempt) {
   const requestId = crypto.randomUUID();
   const response = await chrome.runtime.sendNativeMessage(host, {
-    protocolVersion: 1, requestId, type, profileKey, installationID: await identity, payload, receipt, startApply, executionProtocol: 1, attempt,
+    protocolVersion: 1, requestId, type, profileKey, installationID: await identity, payload, receipt, startApply, executionProtocol: 2, attempt,
   });
   if (response?.protocolVersion !== 1 || response?.requestId?.toLowerCase() !== requestId || !response.accepted) {
     throw new Error(response?.error || "Native Host response rejected. Restart the app and retry.");
@@ -148,13 +148,33 @@ async function executeCommand(command, tree) {
     const existing = [...nodes.values()].some(node => node.title === command.title);
     if (existing) throw new Error("Operation marker already exists; recover through the app.");
     const details = { parentId: parent.id, title: command.title };
+    if (command.index != null) details.index = command.index;
     if (command.url != null) details.url = command.url;
     return chrome.bookmarks.create(details);
   }
-  if (!["update", "finalize"].includes(command.phase)) throw new Error("Unsupported operation.");
   const target = within(command.nodeID, false);
-  if (target.folderType || target.parentId !== parent.id || target.title !== command.expectedTitle ||
+  const oldParent = within(command.expectedParentID ?? parent.id, true);
+  if (target.folderType || target.parentId !== oldParent.id || target.title !== command.expectedTitle ||
+      (command.expectedIndex != null && oldParent.children[command.expectedIndex]?.id !== target.id) ||
       (target.url ?? null) !== (command.expectedURL ?? null)) throw new Error("Target changed or is protected.");
+  if (["delete", "move"].includes(command.phase) &&
+      (!command.expectedParentID || !Number.isInteger(command.expectedIndex) || !Number.isInteger(command.index))) {
+    throw new Error("Missing structural operation preconditions.");
+  }
+  if (command.phase === "delete") {
+    if (target.children?.length) throw new Error("The folder still contains items.");
+    await chrome.bookmarks.remove(target.id);
+    return target;
+  }
+  if (command.phase === "move") {
+    for (let folder = parent; folder; folder = nodes.get(folder.parentId)) {
+      if (folder.id === target.id) throw new Error("Cannot move a folder into its own subtree.");
+    }
+    // Chrome's same-parent index is measured before the item is removed.
+    const index = parent.id === oldParent.id && command.index > command.expectedIndex ? command.index + 1 : command.index;
+    return chrome.bookmarks.move(target.id, { parentId: parent.id, index });
+  }
+  if (!["update", "finalize"].includes(command.phase)) throw new Error("Unsupported operation.");
   const changes = { title: command.title };
   if (command.phase === "update" && command.url != null) changes.url = command.url;
   return chrome.bookmarks.update(target.id, changes);

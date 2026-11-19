@@ -4,7 +4,7 @@ const apply = document.querySelector("#apply");
 const status = document.querySelector("#status");
 chrome.storage.local.get(["profileKey", "monitorStatus"]).then(stored => {
   profile.value = stored.profileKey || "chrome-default";
-  status.textContent = stored.monitorStatus || "Automatic checks run about every two minutes. Start each approved plan with Apply.";
+  status.textContent = stored.monitorStatus || "Automatic checks run about every two minutes. Use Apply to check for changes now.";
 });
 read.addEventListener("click", () => run("read"));
 apply.addEventListener("click", () => run("apply"));

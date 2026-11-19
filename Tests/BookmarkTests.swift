@@ -324,7 +324,7 @@ final class BookmarkTests: XCTestCase {
         model.safariFolder = try XCTUnwrap(model.safari.observation?.current.nodes.first { $0.url == nil && !$0.protectedRoot }).externalID
         model.chromeFolder = "5"
         await model.approveFolders()
-        await model.previewChromeApply()
+        await model.previewSync()
         let planID = try XCTUnwrap(model.applyPlan?.id)
         await model.refreshSafari()
         _ = await model.receive(try JSONEncoder().encode(message))
@@ -747,7 +747,7 @@ final class ChromeApplyTests: XCTestCase {
         let (scope, emptyHistory) = await MainActor.run { (model.scope, model.applyHistory.isEmpty) }
         XCTAssertNil(scope)
         XCTAssertTrue(emptyHistory)
-        await model.cancelChromeApply()
+        await model.cancelSync()
         let history = try await actor.applyState().1
         XCTAssertEqual(history.first?.status, "prepared")
         XCTAssertEqual(history.first?.operations.first?.status, "pending")
@@ -929,7 +929,7 @@ final class ChromeApplyTests: XCTestCase {
             "WebBookmarkUUID": "source-root", "Title": "Safari", "Children": [[
                 "WebBookmarkType": "WebBookmarkTypeList", "WebBookmarkUUID": "source-managed", "Title": "Managed", "Children": [[
                     "WebBookmarkType": "WebBookmarkTypeLeaf", "WebBookmarkUUID": "source-leaf",
-                    "URIDictionary": ["title": "New"], "URLString": "https://new.test",
+                    "URIDictionary": ["title": "New"], "URLString": "https://new.test/",
                 ]],
             ]]]
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: file)
@@ -944,7 +944,7 @@ final class ChromeApplyTests: XCTestCase {
         func request(_ type: MessageEnvelope.Kind, tree: Data, receipt: ApplyReceipt? = nil, start: Bool = false) async throws -> MessageResponse {
             let nodes = try JSONDecoder().decode([ChromeBookmark].self, from: tree)
             let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type, profileKey: model.profile,
-                                          payload: .init(nodes: nodes), installationID: installation, receipt: receipt, startApply: start, executionProtocol: 1)
+                                          payload: .init(nodes: nodes), installationID: installation, receipt: receipt, startApply: start, executionProtocol: 2)
             return try JSONDecoder().decode(MessageResponse.self, from: await model.receive(JSONEncoder().encode(message)))
         }
         let observed = try await request(.snapshot, tree: initial)
@@ -954,15 +954,15 @@ final class ChromeApplyTests: XCTestCase {
         model.chromeFolder = "5"
         await model.approveFolders()
         XCTAssertNotNil(model.scope)
-        await model.previewChromeApply()
-        XCTAssertEqual(model.applyPlan?.operations.count, 1)
-        await model.approveChromeApply()
-        XCTAssertEqual(model.applyHistory.first?.operations.first?.status, "pending")
+        await model.previewSync()
+        XCTAssertFalse(model.safariWritebackEnabled)
+        XCTAssertEqual(model.applyPlan?.sync?.chromeEdits.count, 1)
+        model.largeApproved = true
+        await model.approveSync()
+        XCTAssertEqual(model.applyHistory.first?.sync?.chromeIndex, 0)
         let readOnly = try await request(.snapshot, tree: initial)
         XCTAssertNil(readOnly.command)
-        let automatic = try await request(.applyPoll, tree: initial)
-        XCTAssertNil(automatic.command)
-        let polled = try await request(.applyPoll, tree: initial, start: true)
+        let polled = try await request(.applyPoll, tree: initial)
         let create = try XCTUnwrap(polled.command)
         XCTAssertEqual(create.phase, "create")
         let staged = Data(String(decoding: initial, as: UTF8.self).replacingOccurrences(of: "\"children\":[]", with:
@@ -975,8 +975,8 @@ final class ChromeApplyTests: XCTestCase {
         let verified = try await request(.applyPoll, tree: finalized)
         XCTAssertNil(verified.command)
         XCTAssertEqual(model.applyHistory.first?.status, "complete")
-        await model.previewChromeApply()
-        XCTAssertEqual(model.applyPlan?.operations.count, 0)
+        await model.previewSync()
+        XCTAssertTrue(model.applyPlan?.sync?.chromeEdits.isEmpty == true)
         XCTAssertEqual(try Data(contentsOf: file), try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0))
         let trustedSafari = model.safari.observation?.current
         try FileManager.default.removeItem(at: file)

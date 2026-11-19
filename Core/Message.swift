@@ -77,4 +77,7 @@ struct ChromeCommand: Codable, Sendable {
     let url: String?
     let expectedTitle: String?
     let expectedURL: String?
+    var index: Int? = nil
+    var expectedParentID: String? = nil
+    var expectedIndex: Int? = nil
 }

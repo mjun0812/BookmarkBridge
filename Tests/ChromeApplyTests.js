@@ -28,6 +28,8 @@ async function main() {
       bookmarks: {
         async create(details) { calls.push(["create", details]); return { ...details, id: "new" }; },
         async update(id, changes) { calls.push(["update", id, changes]); return { ...changes, id }; },
+        async move(id, destination) { calls.push(["move", id, destination]); return { id }; },
+        async remove(id) { calls.push(["remove", id]); },
       },
     },
   });
@@ -70,10 +72,31 @@ async function main() {
     expectedTitle: create.title, expectedURL: create.url };
   await vm.runInContext("executeCommand(command, tree)", context);
   assert.deepEqual(JSON.parse(JSON.stringify(calls[2])), ["update", "staged", { title: "Final title" }]);
-  assert.equal(calls.length, 3);
+  const structural = { ...update, expectedParentID: "managed", expectedIndex: 0, index: 1 };
+  context.command = { ...structural, phase: "move" };
+  await vm.runInContext("executeCommand(command, tree)", context);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[3])), ["move", "leaf", { parentId: "managed", index: 2 }]);
+  context.command = { ...structural, phase: "delete", index: 0 };
+  await vm.runInContext("executeCommand(command, tree)", context);
+  assert.deepEqual(calls[4], ["remove", "leaf"]);
+  tree[0].children[0].children[0].children.push({
+    id: "folder", parentId: "managed", title: "Folder", children: [
+      { id: "nested", parentId: "folder", title: "Nested", children: [] },
+    ],
+  });
+  for (const command of [
+    { ...structural, phase: "delete", expectedIndex: 2, index: 2, nodeID: "folder", expectedTitle: "Folder", expectedURL: null },
+    { ...structural, phase: "move", expectedIndex: 2, index: 1, nodeID: "folder", expectedTitle: "Folder", expectedURL: null, parentID: "nested" },
+    { ...structural, phase: "move", parentID: "outside" },
+    { ...structural, phase: "delete", expectedIndex: 1 },
+  ]) {
+    context.command = command;
+    await assert.rejects(vm.runInContext("executeCommand(command, tree)", context));
+  }
+  assert.equal(calls.length, 5);
   for (const profileKey of ["test", "__proto__", "constructor", "toString"]) await testReceiptSurvivesWorkerRestart(profileKey);
-  await testAutomaticEventsCoalesceWithoutStartingNewPlans();
-  console.log("Chrome writer: scoped create/update, protected ancestors, preconditions and marker recovery passed.");
+  await testAutomaticEventsCoalesceWithoutManualStartFlag();
+  console.log("Chrome writer: scoped create/update/move/delete, protected ancestors, preconditions and marker recovery passed.");
 }
 async function testReceiptSurvivesWorkerRestart(profileKey) {
   const installationID = randomUUID();
@@ -98,7 +121,7 @@ async function testReceiptSurvivesWorkerRestart(profileKey) {
         polls++;
         if (!resuming && polls === 1) return { protocolVersion: 1, requestId: message.requestId, accepted: true, type: "applyCommand", command };
         if (!resuming) throw new Error("Native Host disconnected after create");
-        assert.equal(message.executionProtocol, 1);
+        assert.equal(message.executionProtocol, 2);
         assert.equal(message.attempt.operationID, operationID);
         assert.equal(message.attempt.phase, "create");
         assert.equal(message.startApply, false);
@@ -137,7 +160,7 @@ async function testReceiptSurvivesWorkerRestart(profileKey) {
   assert.equal(result.status, "verified");
   assert.equal(creates, 1);
 }
-async function testAutomaticEventsCoalesceWithoutStartingNewPlans() {
+async function testAutomaticEventsCoalesceWithoutManualStartFlag() {
   const installationID = randomUUID();
   const storage = { installationID, profileKey: "resident-test" };
   const timers = new Map();
@@ -192,6 +215,6 @@ async function testAutomaticEventsCoalesceWithoutStartingNewPlans() {
   assert.ok(polls.every(message => message.profileKey === "resident-test"));
   const manual = await vm.runInContext('run({ action: "apply", profileKey: "resident-test" })', worker);
   assert.ok(manual.status);
-  assert.equal(polls.at(-1).startApply, true, "only the explicit Apply action may start an approval");
+  assert.equal(polls.at(-1).startApply, true, "only the explicit Apply action sets the manual start flag");
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -40,7 +40,7 @@ struct ApplyOperation: Codable, Identifiable, Sendable {
 struct ApplyPlan: Codable, Identifiable, Sendable {
     let id: UUID
     let scope: ManagedScope
-    let safari: BrowserSnapshot
+    var safari: BrowserSnapshot
     var chrome: BrowserSnapshot
     var links: [ApplyLink]
     var operations: [ApplyOperation]
@@ -49,6 +49,7 @@ struct ApplyPlan: Codable, Identifiable, Sendable {
     var status = "prepared"
     var message: String?
     var startedAt: Date? = nil
+    var sync: SyncBatch? = nil
 }
 
 enum ApplyError: Error, LocalizedError {
@@ -64,6 +65,7 @@ extension SnapshotStore {
             try db.execute(sql: """
                 CREATE TABLE IF NOT EXISTS managed_scope (id INTEGER PRIMARY KEY CHECK(id = 1), payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS apply_links (scope TEXT PRIMARY KEY, payload BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS sync_baselines (scope TEXT PRIMARY KEY, payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS apply_runs (id TEXT PRIMARY KEY, status TEXT NOT NULL, payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS apply_backups (runID TEXT PRIMARY KEY, safari BLOB NOT NULL, chrome BLOB NOT NULL);
                 """)
@@ -107,7 +109,19 @@ extension SnapshotStore {
         }
     }
 
-    func saveRun(_ run: ApplyPlan, backup: Bool = false) throws {
+    func checkUnresolvedCreates() throws {
+        let data = try database.read { db in
+            try Data.fetchAll(db, sql: "SELECT payload FROM apply_runs WHERE status = 'held'")
+        }
+        for entry in data {
+            let run = try JSONDecoder().decode(ApplyPlan.self, from: entry)
+            if run.operations.contains(where: { $0.status == "held" && $0.before == nil }) {
+                throw ApplyError.stopped("未確定の作成記録があります。操作記録とChromeの一時タイトルを確認してください。")
+            }
+        }
+    }
+
+    func saveRun(_ run: ApplyPlan, backup: Bool = false, baseline: [SyncItem]? = nil) throws {
         try database.write { db in
             if backup {
                 try db.execute(sql: "INSERT INTO apply_backups VALUES (?, ?, ?)", arguments: [run.id.uuidString,
@@ -115,8 +129,8 @@ extension SnapshotStore {
             }
             try db.execute(sql: "INSERT OR REPLACE INTO apply_runs VALUES (?, ?, ?)",
                            arguments: [run.id.uuidString, run.status, try JSONEncoder().encode(run)])
-            try db.execute(sql: "INSERT OR REPLACE INTO apply_links VALUES (?, ?)",
-                           arguments: [run.scope.id.uuidString, try JSONEncoder().encode(run.links)])
+            if run.sync == nil || run.status != "prepared" { try writeApplyLinks(run.links, scope: run.scope, in: db) }
+            if let baseline { try writeSyncBaseline(baseline, scope: run.scope, in: db) }
             if backup || run.status != "prepared" { try pruneBackups(in: db) }
         }
     }
@@ -299,12 +313,10 @@ extension SyncCoordinator {
     func previewApply(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> ApplyPlan {
         try store.prepareApplyStorage()
         guard try store.activeRun() == nil else { throw ApplyError.stopped("承認済みの反映が残っています。拡張から反映を続けるか中止してください。") }
-        guard !(try store.applyHistory()).contains(where: { $0.status == "held" && $0.operations.contains { $0.status == "held" && $0.before == nil } }) else {
-            throw ApplyError.stopped("未確定の作成記録があります。重複を防ぐため新しい反映を停止しています。操作記録とChromeの一時タイトルを手動で確認してください。")
-        }
         guard let scope = try store.managedScope(), scope.installationID == installationID else {
             throw ApplyError.stopped("管理フォルダと拡張インストールの対応付けを承認してください。")
         }
+        try store.checkUnresolvedCreates()
         return try ChromePlanner.plan(scope: scope, safari: safari, chrome: chrome, links: store.applyLinks(scope))
     }
 
@@ -316,13 +328,19 @@ extension SyncCoordinator {
         guard !plan.requiresLargeApproval || largeApproved else { throw ApplyError.stopped("大量変更の再承認が必要です。") }
         do { try store.saveRun(plan, backup: true) }
         catch { applyLog.error("Approval failed; backup and journal unchanged"); throw error }
-        applyLog.notice("Approved operations=\(plan.operations.count) held=\(plan.held.count)")
+        let count = plan.sync.map { $0.safariEdits.count + $0.chromeEdits.count } ?? plan.operations.count
+        applyLog.notice("Approved operations=\(count) held=\(plan.held.count)")
     }
 
     func exportBackup(_ id: UUID, to parent: URL) throws -> URL { try store.exportBackup(id, to: parent) }
 
     func cancelApply() throws {
         guard var run = try store.activeRun() else { return }
+
+        if let batch = run.sync, batch.chromePending != nil || batch.staged || batch.expectedSafari != nil {
+            throw ApplyError.stopped("書き込み結果の確認待ちです。再取得し、操作記録とバックアップを確認してください。")
+        }
+        if let batch = run.sync { run.links = batch.links(in: run) }
         run.status = "held"
         run.message = "ユーザーが中止しました。操作記録とバックアップを保持しています。"
         for index in run.operations.indices where run.operations[index].status != "done" {
@@ -338,7 +356,7 @@ extension SyncCoordinator {
         try store.prepareApplyStorage()
         guard !paused else { return (nil, "一時停止中です。新しい書き込みは送りません。") }
         guard var run = try store.activeRun() else { return (nil, "承認済みの反映はありません。") }
-        guard executionProtocol == 1 else { throw ApplyError.stopped("Chrome拡張を更新して再読み込みしてください。試行記録に対応した拡張が必要です。") }
+        guard executionProtocol == 1 || executionProtocol == 2 else { throw ApplyError.stopped("Chrome拡張を更新して再読み込みしてください。試行記録に対応した拡張が必要です。") }
         guard run.scope.installationID == installationID, run.scope.chromeKey == chrome.key else {
             throw ApplyError.stopped("承認したChromeプロファイルまたは拡張インストールが一致しません。")
         }
