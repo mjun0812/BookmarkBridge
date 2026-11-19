@@ -1,0 +1,6 @@
+body { width: 320px; padding: 14px; font: 14px system-ui; color: #172033; }
+h1 { font-size: 20px; }
+label, input, button { display: block; margin: 10px 0; }
+input { box-sizing: border-box; width: 100%; padding: 8px; }
+button { padding: 9px; }
+#status { white-space: pre-wrap; overflow-wrap: anywhere; }

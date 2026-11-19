@@ -1,0 +1,78 @@
+import Foundation
+
+enum BrowserSource: String, Codable, CaseIterable, Sendable {
+    case safari, chrome
+    var label: String { self == .safari ? "Safari" : "Chrome" }
+}
+
+struct SourceKey: Hashable, Codable, Sendable {
+    let source: BrowserSource
+    let profile: String
+}
+
+struct ExternalNode: Codable, Equatable, Sendable {
+    let externalID: String
+    let title: String
+    let url: String?
+    let parentID: String?
+    let position: Int
+    let protectedRoot: Bool
+}
+
+struct ParsedTree: Sendable {
+    let nodes: [ExternalNode]
+    let warnings: [String]
+}
+
+struct BookmarkNode: Codable, Identifiable, Equatable, Sendable {
+    let id: UUID
+    let externalID: String
+    let title: String
+    let url: String?
+    let parentID: UUID?
+    let position: Int
+    let protectedRoot: Bool
+}
+
+struct BrowserSnapshot: Codable, Equatable, Sendable {
+    let key: SourceKey
+    let observedAt: Date
+    let nodes: [BookmarkNode]
+
+    func path(for node: BookmarkNode) -> String {
+        let byID = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0) })
+        var names = [node.title.isEmpty ? key.source.label : node.title]
+        var parent = node.parentID
+        while let id = parent, let ancestor = byID[id] {
+            if !ancestor.title.isEmpty { names.insert(ancestor.title, at: 0) }
+            parent = ancestor.parentID
+        }
+        return names.joined(separator: " / ")
+    }
+}
+
+enum ChangeKind: String, CaseIterable, Sendable {
+    case added, updated, moved, reordered, deleted
+    var label: String {
+        switch self {
+        case .added: return "追加"
+        case .updated: return "更新"
+        case .moved: return "移動"
+        case .reordered: return "並び替え"
+        case .deleted: return "削除"
+        }
+    }
+}
+
+struct ObservedChange: Identifiable, Sendable {
+    let kind: ChangeKind
+    let before: BookmarkNode?
+    let after: BookmarkNode?
+    var id: String { "\(kind.rawValue)-\((after ?? before!).id)" }
+}
+
+struct Observation: Codable, Sendable {
+    let previous: BrowserSnapshot
+    let current: BrowserSnapshot
+    var changes: [ObservedChange] { DiffEngine.changes(from: previous, to: current) }
+}
