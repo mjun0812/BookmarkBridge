@@ -1,0 +1,81 @@
+[
+  {
+    "children": [
+      {
+        "children": [
+          {
+            "children": [
+              {
+                "dateAdded": 1795052346804,
+                "id": "6",
+                "index": 0,
+                "parentId": "5",
+                "syncing": false,
+                "title": "資料 A",
+                "url": "https://bookmarkbridge.example/guide?lang=ja"
+              },
+              {
+                "children": [
+                  {
+                    "dateAdded": 1795052346805,
+                    "id": "8",
+                    "index": 0,
+                    "parentId": "7",
+                    "syncing": false,
+                    "title": "資料 A の複製",
+                    "url": "https://bookmarkbridge.example/guide?lang=ja"
+                  }
+                ],
+                "dateAdded": 1795052346805,
+                "dateGroupModified": 1795052346805,
+                "id": "7",
+                "index": 1,
+                "parentId": "5",
+                "syncing": false,
+                "title": "子フォルダ"
+              },
+              {
+                "dateAdded": 1795052346805,
+                "id": "9",
+                "index": 2,
+                "parentId": "5",
+                "syncing": false,
+                "title": "資料 B",
+                "url": "https://bookmarkbridge.example/guide#part"
+              }
+            ],
+            "dateAdded": 1795052346803,
+            "dateGroupModified": 1795052346805,
+            "id": "5",
+            "index": 0,
+            "parentId": "1",
+            "syncing": false,
+            "title": "P0 サンプル"
+          }
+        ],
+        "dateAdded": 1795052345825,
+        "dateGroupModified": 1795052346803,
+        "folderType": "bookmarks-bar",
+        "id": "1",
+        "index": 0,
+        "parentId": "0",
+        "syncing": false,
+        "title": "ブックマーク バー"
+      },
+      {
+        "children": [],
+        "dateAdded": 1795052345825,
+        "folderType": "other",
+        "id": "2",
+        "index": 1,
+        "parentId": "0",
+        "syncing": false,
+        "title": "その他のブックマーク"
+      }
+    ],
+    "dateAdded": 1795052345825,
+    "id": "0",
+    "syncing": false,
+    "title": ""
+  }
+]

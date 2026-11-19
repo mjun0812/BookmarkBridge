@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "BookmarkBridge P0",
+  "version": "0.1.0",
+  "permissions": ["bookmarks", "nativeMessaging"],
+  "background": { "service_worker": "service-worker.js" },
+  "action": { "default_popup": "probe.html" },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtRUGuMVOHCg2zzXH1Z3Bw01jgGWvHbcnQbv5HusyaKQlEi4+ffwbezmcU3QB+z82lYkg7IUzQjy6cvi6K8AYeclAMvIFcMX0yj3igFNnFToyhRdLOUV//UsREZ0ZVV4wVFRgnnA1qjB9hooFaamxnrDmFNphYNl7hOQT6x8HUrSNdWO6vC/fOnFLXt///czDOTp6rUiY4BC4l6t8SDoF3xMKhU7PqD1pvZQXHdnwM1RGiAUNSwsnTf8n+FaamP8gYgevXIc4fGiMphYBY9nD8DYZTkcFV6kIKJW7j/2ZH5UPIQzxYIrx4P6Nx/1XXvNhM+5jIAKcc5ye+QBggcEhEwIDAQAB"
+}
