@@ -1,5 +1,8 @@
 import Foundation
 import GRDB
+import OSLog
+
+private let applyLog = Logger(subsystem: "com.mjun0812.BookmarkBridge", category: "apply")
 
 struct ManagedScope: Codable, Sendable {
     let id: UUID
@@ -29,6 +32,7 @@ struct ApplyOperation: Codable, Identifiable, Sendable {
     var targetID: String?
     var stagedNode: BookmarkNode?
     var error: String?
+    var attemptTracked: Bool? = nil
     var marker: String { "BookmarkBridge pending \(id.uuidString)" }
     var label: String { before == nil ? "追加" : "更新" }
 }
@@ -44,6 +48,7 @@ struct ApplyPlan: Codable, Identifiable, Sendable {
     let requiresLargeApproval: Bool
     var status = "prepared"
     var message: String?
+    var startedAt: Date? = nil
 }
 
 enum ApplyError: Error, LocalizedError {
@@ -97,7 +102,7 @@ extension SnapshotStore {
 
     func applyHistory() throws -> [ApplyPlan] {
         try database.read { db in
-            try Data.fetchAll(db, sql: "SELECT payload FROM apply_runs ORDER BY rowid DESC LIMIT 30")
+            try Data.fetchAll(db, sql: "SELECT payload FROM apply_runs ORDER BY rowid DESC")
                 .map { try JSONDecoder().decode(ApplyPlan.self, from: $0) }
         }
     }
@@ -112,7 +117,74 @@ extension SnapshotStore {
                            arguments: [run.id.uuidString, run.status, try JSONEncoder().encode(run)])
             try db.execute(sql: "INSERT OR REPLACE INTO apply_links VALUES (?, ?)",
                            arguments: [run.scope.id.uuidString, try JSONEncoder().encode(run.links)])
+            if backup || run.status != "prepared" { try pruneBackups(in: db) }
         }
+    }
+
+    private func pruneBackups(in db: Database) throws {
+        let rows = try Row.fetchAll(db, sql: """
+            SELECT apply_runs.id, status, length(safari) + length(chrome) AS bytes
+            FROM apply_runs JOIN apply_backups ON apply_runs.id = apply_backups.runID ORDER BY apply_runs.rowid
+            """)
+        var count = rows.count
+        var bytes = rows.reduce(0) { $0 + ($1["bytes"] as Int) }
+        for row in rows where count > 30 || bytes > 100 * 1024 * 1024 {
+            let id: String = row["id"]
+            let status: String = row["status"]
+            guard status != "prepared" else { continue }
+            if status == "held" {
+                // Only held candidates need their payload read to distinguish uncertain writes from cancellations.
+                let data = try Data.fetchOne(db, sql: "SELECT payload FROM apply_runs WHERE id = ?", arguments: [id])!
+                let run = try JSONDecoder().decode(ApplyPlan.self, from: data)
+                guard !run.operations.contains(where: { ["dispatched", "finalizing", "staged", "held"].contains($0.status) }) else { continue }
+            }
+            try db.execute(sql: "DELETE FROM apply_backups WHERE runID = ?", arguments: [id])
+            try db.execute(sql: "DELETE FROM apply_runs WHERE id = ?", arguments: [id])
+            count -= 1
+            bytes -= row["bytes"] as Int
+        }
+        guard bytes <= 100 * 1024 * 1024 else {
+            throw ApplyError.stopped("バックアップが100 MiBの上限に達しました。未確定の操作記録を保持して反映を停止しました。")
+        }
+    }
+
+    func exportBackup(_ id: UUID, to parent: URL) throws -> URL {
+        let (safari, chrome, journal) = try database.read { db -> (BrowserSnapshot, BrowserSnapshot, Data) in
+            guard let row = try Row.fetchOne(db, sql: "SELECT safari, chrome, payload FROM apply_backups JOIN apply_runs ON runID = id WHERE runID = ?", arguments: [id.uuidString]) else {
+                throw ApplyError.stopped("バックアップが見つかりません。")
+            }
+            return (try JSONDecoder().decode(BrowserSnapshot.self, from: row["safari"] as Data),
+                    try JSONDecoder().decode(BrowserSnapshot.self, from: row["chrome"] as Data), row["payload"] as Data)
+        }
+        let exportID = UUID().uuidString
+        let temporary = parent.appendingPathComponent(".BookmarkBridge-export-" + exportID)
+        let directory = parent.appendingPathComponent("BookmarkBridge-backup-" + id.uuidString + "-" + exportID)
+        try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let files = ["safari.html": Data(backupHTML(safari).utf8), "chrome.html": Data(backupHTML(chrome).utf8),
+                     "safari.json": try JSONEncoder().encode(safari), "chrome.json": try JSONEncoder().encode(chrome), "journal.json": journal]
+        for (name, data) in files {
+            let url = temporary.appendingPathComponent(name)
+            try data.write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        }
+        try FileManager.default.moveItem(at: temporary, to: directory)
+        return directory
+    }
+
+    private func backupHTML(_ snapshot: BrowserSnapshot) -> String {
+        func escape(_ text: String) -> String {
+            text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
+                .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        }
+        let children = Dictionary(grouping: snapshot.nodes, by: \.parentID)
+        func render(_ parent: UUID?) -> String {
+            (children[parent] ?? []).sorted { $0.position < $1.position }.map { node in
+                if let url = node.url { return "<DT><A HREF=\"\(escape(url))\">\(escape(node.title))</A>\n" }
+                return "<DT><H3>\(escape(node.title))</H3>\n<DL><p>\n\(render(node.id))</DL><p>\n"
+            }.joined()
+        }
+        return "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>BookmarkBridge backup</TITLE>\n<H1>BookmarkBridge backup</H1>\n<DL><p>\n\(render(nil))</DL><p>\n"
     }
 }
 
@@ -237,12 +309,17 @@ extension SyncCoordinator {
     }
 
     func approveApply(_ plan: ApplyPlan, largeApproved: Bool) throws {
+        guard !paused else { throw ApplyError.stopped("一時停止中です。再開して再取得してください。") }
         guard try store.activeRun() == nil, try store.managedScope()?.id == plan.scope.id else {
             throw ApplyError.stopped("対応付けまたは承認済みの計画が変化しました。プレビューを作り直してください。")
         }
         guard !plan.requiresLargeApproval || largeApproved else { throw ApplyError.stopped("大量変更の再承認が必要です。") }
-        try store.saveRun(plan, backup: true)
+        do { try store.saveRun(plan, backup: true) }
+        catch { applyLog.error("Approval failed; backup and journal unchanged"); throw error }
+        applyLog.notice("Approved operations=\(plan.operations.count) held=\(plan.held.count)")
     }
+
+    func exportBackup(_ id: UUID, to parent: URL) throws -> URL { try store.exportBackup(id, to: parent) }
 
     func cancelApply() throws {
         guard var run = try store.activeRun() else { return }
@@ -253,15 +330,28 @@ extension SyncCoordinator {
             run.operations[index].error = run.message
         }
         try store.saveRun(run)
+        applyLog.notice("Apply cancelled")
     }
 
-    func pollApply(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID, receipt: ApplyReceipt?) throws -> (ChromeCommand?, String) {
+    func pollApply(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID, receipt: ApplyReceipt?, start: Bool = false,
+                   executionProtocol: Int? = nil, attempt: ApplyAttempt? = nil) throws -> (ChromeCommand?, String) {
         try store.prepareApplyStorage()
+        guard !paused else { return (nil, "一時停止中です。新しい書き込みは送りません。") }
         guard var run = try store.activeRun() else { return (nil, "承認済みの反映はありません。") }
+        guard executionProtocol == 1 else { throw ApplyError.stopped("Chrome拡張を更新して再読み込みしてください。試行記録に対応した拡張が必要です。") }
         guard run.scope.installationID == installationID, run.scope.chromeKey == chrome.key else {
             throw ApplyError.stopped("承認したChromeプロファイルまたは拡張インストールが一致しません。")
         }
+        guard run.startedAt != nil || start || run.operations.contains(where: { $0.status != "pending" }) else {
+            return (nil, "承認済みです。Chrome拡張の反映ボタンで開始してください。")
+        }
+        if run.startedAt == nil {
+            run.startedAt = Date()
+            try store.saveRun(run)
+            applyLog.notice("Apply started operations=\(run.operations.count)")
+        }
         do {
+            var retrying = false
             guard safari.key == run.safari.key, safari.nodes == run.safari.nodes else {
                 throw ApplyError.stopped("Safariの入力が承認後に変化しました。再取得してプレビューを作り直してください。")
             }
@@ -272,6 +362,13 @@ extension SyncCoordinator {
                     let phase = operation.status == "finalizing" ? "finalize" : operation.before == nil ? "create" : "update"
                     let currentReceipt = receipt.flatMap { $0.operationID == operation.id && $0.phase == phase ? $0 : nil }
                     if chrome.nodes == run.chrome.nodes, currentReceipt == nil {
+                        if phase == "create" {
+                            guard operation.attemptTracked == true, attempt?.operationID != operation.id else {
+                                throw ApplyError.stopped("作成の成否を確認できません。再送せず操作記録を保留しました。")
+                            }
+                        }
+                        retrying = true
+                        applyLog.notice("Retrying unreceived command phase=\(phase, privacy: .public)")
                         operation.status = phase == "finalize" ? "staged" : "pending"
                     } else {
                         if chrome.nodes == run.chrome.nodes, phase != "finalize", let error = currentReceipt?.error {
@@ -292,6 +389,7 @@ extension SyncCoordinator {
                 run.status = run.held.isEmpty ? "complete" : "partial"
                 run.message = "Chromeを再取得し、承認した反映を確認しました。保留 \(run.held.count)件。"
                 try store.saveRun(run)
+                applyLog.notice("Apply verified status=\(run.status, privacy: .public) held=\(run.held.count)")
                 return (nil, run.message!)
             }
             var operation = run.operations[index]
@@ -307,9 +405,11 @@ extension SyncCoordinator {
                                         url: phase == "finalize" ? nil : operation.source.url,
                                         expectedTitle: expected?.title, expectedURL: expected?.url)
             operation.status = phase == "finalize" ? "finalizing" : "dispatched"
+            operation.attemptTracked = true
             run.operations[index] = operation
             try store.saveRun(run)
-            return (command, "反映中")
+            applyLog.info("Command dispatched phase=\(phase, privacy: .public)")
+            return (command, retrying ? "再試行中" : "反映中")
         } catch {
             run.status = "held"
             run.message = error.localizedDescription
@@ -318,6 +418,7 @@ extension SyncCoordinator {
                 run.operations[index].error = error.localizedDescription
             }
             try store.saveRun(run)
+            applyLog.error("Apply held for review")
             return (nil, error.localizedDescription)
         }
     }

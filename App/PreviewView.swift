@@ -12,6 +12,7 @@ struct PreviewView: View {
             }
             Text("一覧と比較は読み取り専用です。Chromeへの反映は専用タブで承認します。")
                 .foregroundStyle(.secondary)
+            if model.paused { Text("一時停止中: メニューから再開すると両ブラウザを再取得します。").foregroundStyle(.orange) }
             if let error = model.startupError { Text(error).foregroundStyle(.red) }
             HStack {
                 Text("Chromeプロファイルキー")
@@ -189,7 +190,7 @@ private struct ChromeApplyPane: View {
                         Toggle("大量変更の件数を確認し、この計画に限って再承認する", isOn: $model.largeApproved)
                     }
                     Button("この追加・更新を承認してバックアップを保存") { Task { await model.approveChromeApply() } }
-                        .disabled(model.busyApplying || (plan.requiresLargeApproval && !model.largeApproved))
+                        .disabled(!model.canManage || (plan.requiresLargeApproval && !model.largeApproved))
                 }
                 if let message = model.applyMessage { Text(message).textSelection(.enabled) }
                 if model.applyHistory.contains(where: { $0.status == "prepared" }) {
@@ -198,10 +199,12 @@ private struct ChromeApplyPane: View {
                 }
                 Divider()
                 Text("操作記録").font(.headline)
+                Text("バックアップは通常30世代、スナップショット合計100 MiBまで保持します。未確定の証拠は削除しません。書き出したHTMLはブラウザの標準インポートで手動復旧できます。詳細はREADMEを確認してください。")
                 ForEach(model.applyHistory) { run in
                     VStack(alignment: .leading, spacing: 3) {
                         Text("\(run.id.uuidString) • \(run.status)").font(.caption).textSelection(.enabled)
                         if let message = run.message { Text(message) }
+                        Button("反映前バックアップを書き出す") { Task { await model.exportBackup(run.id) } }
                         ForEach(Array(run.held.enumerated()), id: \.offset) { _, reason in Text(reason).foregroundStyle(.orange) }
                         ForEach(run.operations) { operation in
                             Text("\(operation.label) • \(operation.status) • \(operation.path) • \(operation.id.uuidString)").font(.caption).textSelection(.enabled)

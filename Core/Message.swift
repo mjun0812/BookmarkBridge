@@ -19,6 +19,9 @@ struct MessageEnvelope: Codable {
     let payload: Payload?
     var installationID: UUID? = nil
     var receipt: ApplyReceipt? = nil
+    var startApply: Bool? = nil
+    var executionProtocol: Int? = nil
+    var attempt: ApplyAttempt? = nil
 
     enum Kind: String, Codable { case ping, snapshot, readError, applyPoll }
     struct Payload: Codable { let nodes: [ChromeBookmark] }
@@ -56,6 +59,11 @@ struct ApplyReceipt: Codable, Sendable {
     let nodeID: String?
     let error: String?
     var actualURL: String? = nil
+}
+
+struct ApplyAttempt: Codable, Sendable {
+    let operationID: UUID
+    let phase: String
 }
 
 struct ChromeCommand: Codable, Sendable {

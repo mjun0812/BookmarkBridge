@@ -1,6 +1,8 @@
 import AppKit
 import Foundation
 import SwiftUI
+import ServiceManagement
+import OSLog
 
 struct SourceViewState {
     enum Phase { case waiting, saved, loading, fresh, failed }
@@ -13,7 +15,7 @@ struct SourceViewState {
         case .waiting: return "未取得"
         case .saved: return "保存済み・未再取得"
         case .loading: return "取得中"
-        case .fresh: return "最終取得成功・常時接続なし"
+        case .fresh: return "最終取得成功"
         case .failed: return "取得エラー・差分停止"
         }
     }
@@ -34,6 +36,17 @@ final class PreviewModel: ObservableObject {
     @Published var applyMessage: String?
     @Published var largeApproved = false
     @Published var busyApplying = false
+    @Published private(set) var paused: Bool
+    @Published private(set) var loginStatus = SMAppService.mainApp.status
+    @Published var loginError: String?
+    private let log = Logger(subsystem: "com.mjun0812.BookmarkBridge", category: "monitor")
+    private var monitorTask: Task<Void, Never>?
+    private var wakeObserver: NSObjectProtocol?
+    private var safariReadTask: Task<Observation, Error>?
+    private var safariGeneration = UUID()
+    private var sourceEpoch = UUID()
+    private var lastChromeSuccess: Date?
+    private var stopped = false
     @Published private(set) var installationID: UUID?
     private let applyCoordinator: SyncCoordinator?
     private let coordinator: (any ObservationRepository)?
@@ -49,6 +62,7 @@ final class PreviewModel: ObservableObject {
         umask(0o077)
         self.sample = sample
         self.defaults = defaults
+        paused = !sample && defaults.bool(forKey: "monitorPaused")
         self.safariURL = safariURL ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist")
         let selectedProfile = defaults.string(forKey: "chromeProfile") ?? "chrome-default"
         profile = selectedProfile
@@ -56,7 +70,7 @@ final class PreviewModel: ObservableObject {
         if let repository { coordinator = repository; applyCoordinator = nil }
         else {
             do {
-                let actor = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"))
+                let actor = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"), paused: !sample && defaults.bool(forKey: "monitorPaused"))
                 coordinator = actor
                 applyCoordinator = actor
             }
@@ -82,22 +96,128 @@ final class PreviewModel: ObservableObject {
             }
         } catch { startupError = "取得サービスを開始できません。別のBookmarkBridgeが起動していないか確認してください。" }
         await refreshSafari()
-        if sample { await loadChromeSample() }
+        if sample { await loadChromeSample(); return }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in await self?.wake() }
+        }
+        monitorTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(120)) } catch { return }
+                guard let self, !self.stopped else { return }
+                self.refreshLoginStatus()
+                self.expireChrome()
+                if !self.paused { await self.refreshSafari() }
+            }
+        }
     }
 
     func refreshSafari() async {
-        guard let coordinator, safari.phase != .loading else { return }
+        guard !paused, !busyApplying, safariReadTask == nil else { return }
+        _ = try? await acquireSafari()
+    }
+
+    private func acquireSafari() async throws -> Observation {
+        guard let coordinator else { throw AcquisitionError.transport }
+        // An apply needs a read begun after its Chrome acquisition, even if a manual read was already running.
+        if let pending = safariReadTask { _ = try? await pending.value }
+        let generation = UUID()
+        let epoch = sourceEpoch
+        safariGeneration = generation
         safari.phase = .loading
         safari.error = nil
-        do {
-            let url = sample ? Bundle.main.url(forResource: "safari-sample", withExtension: "plist")!
-                : safariURL
+        let url = sample ? Bundle.main.url(forResource: "safari-sample", withExtension: "plist")! : safariURL
+        let key = safariKey
+        let task = Task {
             let tree = try await Task.detached { try SafariReader.read(url) }.value
-            safari.observation = try await coordinator.ingest(tree, for: safariKey)
+            return try await coordinator.ingest(tree, for: key)
+        }
+        safariReadTask = task
+        do {
+            let observation = try await task.value
+            guard safariGeneration == generation, sourceEpoch == epoch, !stopped else { throw AcquisitionError.transport }
+            safariReadTask = nil
+            if safari.observation?.current.nodes != observation.current.nodes { applyPlan = nil; largeApproved = false }
+            safari.observation = observation
             safari.phase = .fresh
-            applyPlan = nil
-        } catch { safari.phase = .failed; safari.error = error.localizedDescription }
+            log.info("Safari acquisition succeeded nodes=\(observation.current.nodes.count)")
+            return observation
+        } catch {
+            if safariGeneration == generation {
+                safariReadTask = nil
+                safari.phase = sourceEpoch == epoch ? .failed : .saved
+                safari.error = sourceEpoch == epoch ? error.localizedDescription : nil
+                applyPlan = nil
+                largeApproved = false
+                log.error("Safari acquisition failed; comparison stopped")
+            }
+            throw error
+        }
     }
+
+    var canPause: Bool { !sample }
+    func setPaused(_ value: Bool) async {
+        guard !sample else { return }
+        paused = value
+        chromeGeneration = UUID()
+        sourceEpoch = UUID()
+        defaults.set(value, forKey: "monitorPaused")
+        applyPlan = nil
+        largeApproved = false
+        await applyCoordinator?.setPaused(value)
+        guard paused == value else { return }
+        applyMessage = value ? "一時停止中です。送信済みの操作は完了する場合があります。" : "再開しました。両ブラウザを再取得します。"
+        log.notice("Monitoring paused=\(value)")
+        guard !value else { return }
+        chrome.phase = chrome.observation == nil ? .waiting : .saved
+        safari.phase = safari.observation == nil ? .waiting : .saved
+        await refreshSafari()
+    }
+
+    func wake() async {
+        chromeGeneration = UUID()
+        sourceEpoch = UUID()
+        safari.phase = safari.observation == nil ? .waiting : .saved
+        chrome.phase = chrome.observation == nil ? .waiting : .saved
+        lastChromeSuccess = nil
+        applyPlan = nil
+        largeApproved = false
+        log.notice("Wake; fresh browser observations required")
+        guard !paused else { return }
+        await refreshSafari()
+    }
+
+    private func expireChrome() {
+        guard chrome.phase == .fresh, let lastChromeSuccess, Date().timeIntervalSince(lastChromeSuccess) > 300 else { return }
+        chrome.phase = .saved
+        chrome.error = "Chromeの定期取得を待っています。起動状態と拡張の接続を確認してください。"
+        applyPlan = nil
+        largeApproved = false
+    }
+
+    var loginEnabled: Bool { loginStatus == .enabled }
+    var loginDescription: String {
+        if sample { return "サンプルモードでは登録しません。" }
+        switch loginStatus {
+        case .enabled: return "ログイン時起動: 有効"
+        case .notRegistered: return "ログイン時起動: 未登録"
+        case .requiresApproval: return "ログイン時起動: システム設定で承認が必要です。"
+        case .notFound: return "ログイン時起動: アプリを確認できません。"
+        @unknown default: return "ログイン時起動: 状態を確認してください。"
+        }
+    }
+    var canSetLogin: Bool { !sample }
+    func refreshLoginStatus() { loginStatus = SMAppService.mainApp.status }
+    func setLoginEnabled(_ value: Bool) async {
+        guard !sample else { return }
+        loginError = nil
+        do {
+            if value { try SMAppService.mainApp.register() }
+            else { try await SMAppService.mainApp.unregister() }
+        } catch { loginError = "ログイン時起動を変更できません: \(error.localizedDescription)" }
+        refreshLoginStatus()
+        log.notice("Login registration status=\(self.loginStatus.rawValue)")
+    }
+    func openLoginSettings() { SMAppService.openSystemSettingsLoginItems() }
 
     private func loadChromeSample() async {
         guard let coordinator else { return }
@@ -121,6 +241,7 @@ final class PreviewModel: ObservableObject {
         profile = profileInput
         defaults.set(profile, forKey: "chromeProfile")
         chromeGeneration = UUID()
+        lastChromeSuccess = nil
         chrome = SourceViewState()
         await restoreChromeObservation(generation: chromeGeneration)
     }
@@ -146,6 +267,7 @@ final class PreviewModel: ObservableObject {
             chromeGeneration = UUID()
             chrome.phase = .failed
             chrome.error = error.localizedDescription
+            applyPlan = nil
             return encodeResponse(UUID(), type: "rejected", accepted: false, error: error.localizedDescription)
         }
         guard message.profileKey == profile else {
@@ -166,63 +288,74 @@ final class PreviewModel: ObservableObject {
                 return encodeResponse(message.requestId, type: "pong", accepted: true)
             case .readError:
                 chrome.phase = .failed
-                chrome.error = "Chromeの取得に失敗しました。拡張の再取得ボタンで試してください。"
+                applyPlan = nil
+                chrome.error = "Chromeの取得に失敗しました。接続を確認して再取得してください。"
+                log.error("Chrome acquisition failed; comparison stopped")
                 return encodeResponse(message.requestId, type: "readErrorReceived", accepted: true)
             case .applyPoll:
                 guard !sample, !busyApplying, let applyCoordinator, let identity = message.installationID else {
-                    throw ApplyError.stopped("実データの拡張インストールIDが必要です。")
+                    throw ApplyError.stopped("反映中、または実データの拡張インストールIDがありません。")
                 }
                 busyApplying = true
                 defer { busyApplying = false }
                 let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes))
                 let observation = try await coordinator.ingest(tree, for: key)
-                chrome.observation = observation
-                chrome.phase = .fresh
-                chrome.error = nil
-                installationID = identity
-                safari.phase = .loading
-                safari.error = nil
+                guard chromeGeneration == generation, !stopped else { throw AcquisitionError.transport }
+                acceptChrome(observation, identity: identity)
+                if paused {
+                    return try JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: message.requestId,
+                        type: "applyCommand", accepted: true, nodeCount: tree.nodes.count, error: nil, applyStatus: "一時停止中"))
+                }
                 let source: Observation
-                do {
-                    let sourceURL = safariURL
-                    let safariTree = try await Task.detached { try SafariReader.read(sourceURL) }.value
-                    source = try await coordinator.ingest(safariTree, for: safariKey)
-                    safari.observation = source
-                    safari.phase = .fresh
-                } catch {
-                    safari.phase = .failed
-                    safari.error = error.localizedDescription
-                    applyPlan = nil
-                    applyMessage = error.localizedDescription
+                do { source = try await acquireSafari() }
+                catch {
+                    applyMessage = "Safariの取得に失敗したため反映を停止しています。次の定期取得で再確認します。"
                     return encodeResponse(message.requestId, type: "rejected", accepted: false, error: error.localizedDescription)
                 }
+                guard chromeGeneration == generation, !paused, !stopped else {
+                    return try JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: message.requestId,
+                        type: "applyCommand", accepted: true, nodeCount: tree.nodes.count, error: nil, applyStatus: "再取得待ち・一時停止"))
+                }
                 let (command, status) = try await applyCoordinator.pollApply(safari: source.current, chrome: observation.current,
-                                                                          installationID: identity, receipt: message.receipt)
+                    installationID: identity, receipt: message.receipt, start: message.startApply == true,
+                    executionProtocol: message.executionProtocol, attempt: message.attempt)
                 applyMessage = status
                 await restoreApplyState()
                 return try JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: message.requestId,
-                                                                type: "applyCommand", accepted: true, nodeCount: tree.nodes.count,
-                                                                error: nil, command: command, applyStatus: status))
+                    type: "applyCommand", accepted: true, nodeCount: tree.nodes.count, error: nil,
+                    command: paused || stopped || chromeGeneration != generation ? nil : command, applyStatus: status))
             case .snapshot:
-                installationID = message.installationID
-                applyPlan = nil
                 chrome.phase = .loading
                 let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes))
                 let observation = try await coordinator.ingest(tree, for: key)
                 if chromeGeneration == generation {
-                    chrome.observation = observation
-                    chrome.phase = .fresh
-                    chrome.error = nil
+                    acceptChrome(observation, identity: message.installationID)
                 }
                 return encodeResponse(message.requestId, type: "snapshotReceived", accepted: true, count: tree.nodes.count)
             }
         } catch {
             if chromeGeneration == generation {
                 chrome.phase = .failed
-                chrome.error = error.localizedDescription
+                chrome.error = "Chromeの取得または反映の検証に失敗しました: \(error.localizedDescription)"
+                applyPlan = nil
+                largeApproved = false
+                log.error("Chrome request failed; dispatch stopped")
             }
             return encodeResponse(message.requestId, type: "rejected", accepted: false, error: error.localizedDescription)
         }
+    }
+
+    private func acceptChrome(_ observation: Observation, identity: UUID?) {
+        if chrome.observation?.current.nodes != observation.current.nodes || installationID != identity {
+            applyPlan = nil
+            largeApproved = false
+        }
+        installationID = identity
+        chrome.observation = observation
+        chrome.phase = .fresh
+        chrome.error = nil
+        lastChromeSuccess = Date()
+        log.info("Chrome acquisition succeeded nodes=\(observation.current.nodes.count)")
     }
 
     private func encodeResponse(_ id: UUID, type: String, accepted: Bool, count: Int? = nil, error: String? = nil) -> Data {
@@ -231,7 +364,7 @@ final class PreviewModel: ObservableObject {
                                                   accepted: accepted, nodeCount: count, error: error))
     }
 
-    var canManage: Bool { !sample && safari.canPreview && chrome.canPreview && installationID != nil && !busyApplying }
+    var canManage: Bool { !sample && !paused && safari.canPreview && chrome.canPreview && installationID != nil && !busyApplying }
 
     func restoreApplyState() async {
         guard !sample else { return }
@@ -255,14 +388,17 @@ final class PreviewModel: ObservableObject {
         guard canManage, let actor = applyCoordinator, let source = safari.observation?.current,
               let target = chrome.observation?.current, let identity = installationID else { return }
         do {
-            applyPlan = try await actor.previewApply(safari: source, chrome: target, installationID: identity)
+            let plan = try await actor.previewApply(safari: source, chrome: target, installationID: identity)
+            guard canManage, safari.observation?.current.nodes == source.nodes,
+                  chrome.observation?.current.nodes == target.nodes, installationID == identity else { return }
+            applyPlan = plan
             largeApproved = false
             applyMessage = nil
         } catch { applyPlan = nil; applyMessage = error.localizedDescription }
     }
 
     func approveChromeApply() async {
-        guard !sample, !busyApplying, let actor = applyCoordinator, let plan = applyPlan else { return }
+        guard canManage, let actor = applyCoordinator, let plan = applyPlan else { return }
         do {
             try await actor.approveApply(plan, largeApproved: largeApproved)
             applyPlan = nil
@@ -277,5 +413,31 @@ final class PreviewModel: ObservableObject {
         catch { applyMessage = error.localizedDescription }
     }
 
-    func stop() { server?.stop(); server = nil }
+    func exportBackup(_ id: UUID) async {
+        guard let actor = applyCoordinator else { return }
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.message = "手動復旧用のHTMLと操作記録の保存先を選択してください。"
+        guard await panel.begin() == .OK, let parent = panel.url else { return }
+        do {
+            let directory = try await actor.exportBackup(id, to: parent)
+            NSWorkspace.shared.activateFileViewerSelecting([directory])
+            applyMessage = "バックアップを書き出しました。READMEの手動復旧手順を確認してください。"
+        } catch { applyMessage = error.localizedDescription }
+    }
+
+    func stop() {
+        stopped = true
+        monitorTask?.cancel()
+        monitorTask = nil
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        wakeObserver = nil
+        safariGeneration = UUID()
+        chromeGeneration = UUID()
+        server?.stop()
+        server = nil
+    }
 }
