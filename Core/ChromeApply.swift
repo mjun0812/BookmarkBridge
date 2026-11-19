@@ -1,0 +1,378 @@
+import Foundation
+import GRDB
+
+struct ManagedScope: Codable, Sendable {
+    let id: UUID
+    let safariKey: SourceKey
+    let chromeKey: SourceKey
+    let safariRoot: String
+    let chromeRoot: String
+    let installationID: UUID
+    let safariPath: String
+    let chromePath: String
+}
+
+struct ApplyLink: Codable, Sendable {
+    let sourceID: String
+    let targetID: String
+    let source: BookmarkNode
+    let target: BookmarkNode
+}
+
+struct ApplyOperation: Codable, Identifiable, Sendable {
+    let id: UUID
+    let source: BookmarkNode
+    let parentSourceID: String
+    let before: BookmarkNode?
+    let path: String
+    var status = "pending"
+    var targetID: String?
+    var stagedNode: BookmarkNode?
+    var error: String?
+    var marker: String { "BookmarkBridge pending \(id.uuidString)" }
+    var label: String { before == nil ? "追加" : "更新" }
+}
+
+struct ApplyPlan: Codable, Identifiable, Sendable {
+    let id: UUID
+    let scope: ManagedScope
+    let safari: BrowserSnapshot
+    var chrome: BrowserSnapshot
+    var links: [ApplyLink]
+    var operations: [ApplyOperation]
+    let held: [String]
+    let requiresLargeApproval: Bool
+    var status = "prepared"
+    var message: String?
+}
+
+enum ApplyError: Error, LocalizedError {
+    case stopped(String)
+    var errorDescription: String? {
+        switch self { case let .stopped(reason): return reason }
+    }
+}
+
+extension SnapshotStore {
+    func prepareApplyStorage() throws {
+        try database.write { db in
+            try db.execute(sql: """
+                CREATE TABLE IF NOT EXISTS managed_scope (id INTEGER PRIMARY KEY CHECK(id = 1), payload BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS apply_links (scope TEXT PRIMARY KEY, payload BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS apply_runs (id TEXT PRIMARY KEY, status TEXT NOT NULL, payload BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS apply_backups (runID TEXT PRIMARY KEY, safari BLOB NOT NULL, chrome BLOB NOT NULL);
+                """)
+        }
+    }
+
+    func managedScope() throws -> ManagedScope? {
+        try database.read { db in
+            try Data.fetchOne(db, sql: "SELECT payload FROM managed_scope WHERE id = 1")
+                .map { try JSONDecoder().decode(ManagedScope.self, from: $0) }
+        }
+    }
+
+    func saveScope(_ scope: ManagedScope) throws {
+        try database.write { db in
+            guard try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM apply_runs WHERE status = 'prepared'") == 0 else {
+                throw ApplyError.stopped("承認済みの反映が残っています。先に反映または中止してください。")
+            }
+            try db.execute(sql: "INSERT OR REPLACE INTO managed_scope VALUES (1, ?)", arguments: [try JSONEncoder().encode(scope)])
+        }
+    }
+
+    func applyLinks(_ scope: ManagedScope) throws -> [ApplyLink] {
+        try database.read { db in
+            guard let data = try Data.fetchOne(db, sql: "SELECT payload FROM apply_links WHERE scope = ?", arguments: [scope.id.uuidString]) else { return [] }
+            return try JSONDecoder().decode([ApplyLink].self, from: data)
+        }
+    }
+
+    func activeRun() throws -> ApplyPlan? {
+        try database.read { db in
+            try Data.fetchOne(db, sql: "SELECT payload FROM apply_runs WHERE status = 'prepared' ORDER BY rowid LIMIT 1")
+                .map { try JSONDecoder().decode(ApplyPlan.self, from: $0) }
+        }
+    }
+
+    func applyHistory() throws -> [ApplyPlan] {
+        try database.read { db in
+            try Data.fetchAll(db, sql: "SELECT payload FROM apply_runs ORDER BY rowid DESC LIMIT 30")
+                .map { try JSONDecoder().decode(ApplyPlan.self, from: $0) }
+        }
+    }
+
+    func saveRun(_ run: ApplyPlan, backup: Bool = false) throws {
+        try database.write { db in
+            if backup {
+                try db.execute(sql: "INSERT INTO apply_backups VALUES (?, ?, ?)", arguments: [run.id.uuidString,
+                    try JSONEncoder().encode(run.safari), try JSONEncoder().encode(run.chrome)])
+            }
+            try db.execute(sql: "INSERT OR REPLACE INTO apply_runs VALUES (?, ?, ?)",
+                           arguments: [run.id.uuidString, run.status, try JSONEncoder().encode(run)])
+            try db.execute(sql: "INSERT OR REPLACE INTO apply_links VALUES (?, ?)",
+                           arguments: [run.scope.id.uuidString, try JSONEncoder().encode(run.links)])
+        }
+    }
+}
+
+enum ChromePlanner {
+    static func descendants(_ root: BookmarkNode, in snapshot: BrowserSnapshot) -> [BookmarkNode] {
+        var ids: Set<UUID> = [root.id]
+        var result: [BookmarkNode] = []
+        var remaining = snapshot.nodes.filter { $0.id != root.id }
+        while true {
+            let children = remaining.filter { $0.parentID.map(ids.contains) == true }
+            if children.isEmpty { return result }
+            result += children.sorted { $0.position < $1.position }
+            ids.formUnion(children.map(\.id))
+            remaining.removeAll { ids.contains($0.id) }
+        }
+    }
+
+    static func folder(_ id: String, in snapshot: BrowserSnapshot, writable: Bool) throws -> BookmarkNode {
+        guard let node = snapshot.nodes.first(where: { $0.externalID == id }), node.url == nil,
+              !writable || (!node.protectedRoot && node.unmodifiable != true) else {
+            throw ApplyError.stopped("管理フォルダが見つからないか、保護されています。通常のフォルダを選択してください。")
+        }
+        return node
+    }
+
+    static func plan(scope: ManagedScope, safari: BrowserSnapshot, chrome: BrowserSnapshot, links: [ApplyLink]) throws -> ApplyPlan {
+        guard safari.key == scope.safariKey, chrome.key == scope.chromeKey else { throw AcquisitionError.invalidProfile }
+        let sourceRoot = try folder(scope.safariRoot, in: safari, writable: false)
+        let targetRoot = try folder(scope.chromeRoot, in: chrome, writable: true)
+        let sources = descendants(sourceRoot, in: safari)
+        let targets = descendants(targetRoot, in: chrome)
+        guard !sources.isEmpty else { throw AcquisitionError.empty }
+        var paired = [sourceRoot.externalID: targetRoot.externalID]
+        var accepted = links
+        var operations: [ApplyOperation] = []
+        var held: [String] = []
+        let sourceByID = Dictionary(uniqueKeysWithValues: safari.nodes.map { ($0.id, $0.externalID) })
+        let targetByExternal = Dictionary(uniqueKeysWithValues: targets.map { ($0.externalID, $0) })
+        let targetByID = Dictionary(uniqueKeysWithValues: chrome.nodes.map { ($0.id, $0.externalID) })
+        let previous = Dictionary(uniqueKeysWithValues: links.map { ($0.sourceID, $0) })
+        for source in sources {
+            let path = safari.path(for: source)
+            let parent = sourceByID[source.parentID!]!
+            guard paired[parent] != nil || operations.contains(where: { $0.source.externalID == parent && $0.source.url == nil }) else {
+                held.append("\(path): 親フォルダが保留です。")
+                continue
+            }
+            if let old = previous[source.externalID] {
+                guard let target = targetByExternal[old.targetID], target.unmodifiable != true, !target.protectedRoot,
+                      targetByID[target.parentID!] == paired[parent] else {
+                    held.append("\(path): 対応先の削除、移動、または保護を検出しました。")
+                    continue
+                }
+                guard target == old.target else {
+                    held.append("\(path): Chrome側の変更を検出しました。")
+                    continue
+                }
+                guard (source.url == nil) == (target.url == nil) else {
+                    held.append("\(path): 項目の種類が変わりました。")
+                    continue
+                }
+                paired[source.externalID] = target.externalID
+                if source.title != old.source.title || source.url != old.source.url {
+                    operations.append(ApplyOperation(id: UUID(), source: source, parentSourceID: parent, before: target,
+                                                     path: path, targetID: target.externalID))
+                }
+                continue
+            }
+            let siblings = targets.filter { targetByID[$0.parentID!] == paired[parent] }
+            let candidates = siblings.filter { ($0.url == nil) == (source.url == nil) && ($0.title == source.title || (source.url != nil && $0.url == source.url)) }
+            let sameSources = sources.filter { $0.parentID == source.parentID && ($0.url == nil) == (source.url == nil) && ($0.title == source.title || (source.url != nil && $0.url == source.url)) }
+            if candidates.count == 1, sameSources.count == 1, let target = candidates.first,
+               target.title == source.title, target.url == source.url, target.unmodifiable != true, !target.protectedRoot,
+               !accepted.contains(where: { $0.targetID == target.externalID }) {
+                paired[source.externalID] = target.externalID
+                accepted.append(ApplyLink(sourceID: source.externalID, targetID: target.externalID, source: source, target: target))
+                continue
+            }
+            if !candidates.isEmpty || source.title.hasPrefix("BookmarkBridge pending ") {
+                held.append("\(path): 既存項目との対応が曖昧です。既存項目を保持しました。")
+                continue
+            }
+            operations.append(ApplyOperation(id: UUID(), source: source, parentSourceID: parent, before: nil, path: path))
+        }
+        // The floor permits a small first import; larger batches always need a second approval.
+        let large = operations.count >= 25 || operations.count >= max(3, Int(ceil(Double(targets.count) * 0.1)))
+        return ApplyPlan(id: UUID(), scope: scope, safari: safari, chrome: chrome, links: accepted,
+                         operations: operations, held: held, requiresLargeApproval: large)
+    }
+}
+
+extension SyncCoordinator {
+    func applyState() throws -> (ManagedScope?, [ApplyPlan]) {
+        try store.prepareApplyStorage()
+        return (try store.managedScope(), try store.applyHistory())
+    }
+
+    func approveScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, safariRoot: String, chromeRoot: String, installationID: UUID) throws -> ManagedScope {
+        try store.prepareApplyStorage()
+        let source = try ChromePlanner.folder(safariRoot, in: safari, writable: false)
+        let target = try ChromePlanner.folder(chromeRoot, in: chrome, writable: true)
+        let previous = try store.managedScope()
+        let sameScope = previous?.safariKey == safari.key && previous?.chromeKey == chrome.key
+            && previous?.safariRoot == safariRoot && previous?.chromeRoot == chromeRoot && previous?.installationID == installationID
+        let scope = ManagedScope(id: sameScope ? previous!.id : UUID(), safariKey: safari.key, chromeKey: chrome.key, safariRoot: safariRoot,
+                                 chromeRoot: chromeRoot, installationID: installationID,
+                                 safariPath: safari.path(for: source), chromePath: chrome.path(for: target))
+        try store.saveScope(scope)
+        return scope
+    }
+
+    func previewApply(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> ApplyPlan {
+        try store.prepareApplyStorage()
+        guard try store.activeRun() == nil else { throw ApplyError.stopped("承認済みの反映が残っています。拡張から反映を続けるか中止してください。") }
+        guard !(try store.applyHistory()).contains(where: { $0.status == "held" && $0.operations.contains { $0.status == "held" && $0.before == nil } }) else {
+            throw ApplyError.stopped("未確定の作成記録があります。重複を防ぐため新しい反映を停止しています。操作記録とChromeの一時タイトルを手動で確認してください。")
+        }
+        guard let scope = try store.managedScope(), scope.installationID == installationID else {
+            throw ApplyError.stopped("管理フォルダと拡張インストールの対応付けを承認してください。")
+        }
+        return try ChromePlanner.plan(scope: scope, safari: safari, chrome: chrome, links: store.applyLinks(scope))
+    }
+
+    func approveApply(_ plan: ApplyPlan, largeApproved: Bool) throws {
+        guard try store.activeRun() == nil, try store.managedScope()?.id == plan.scope.id else {
+            throw ApplyError.stopped("対応付けまたは承認済みの計画が変化しました。プレビューを作り直してください。")
+        }
+        guard !plan.requiresLargeApproval || largeApproved else { throw ApplyError.stopped("大量変更の再承認が必要です。") }
+        try store.saveRun(plan, backup: true)
+    }
+
+    func cancelApply() throws {
+        guard var run = try store.activeRun() else { return }
+        run.status = "held"
+        run.message = "ユーザーが中止しました。操作記録とバックアップを保持しています。"
+        for index in run.operations.indices where run.operations[index].status != "done" {
+            run.operations[index].status = ["pending", "cancelled"].contains(run.operations[index].status) ? "cancelled" : "held"
+            run.operations[index].error = run.message
+        }
+        try store.saveRun(run)
+    }
+
+    func pollApply(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID, receipt: ApplyReceipt?) throws -> (ChromeCommand?, String) {
+        try store.prepareApplyStorage()
+        guard var run = try store.activeRun() else { return (nil, "承認済みの反映はありません。") }
+        guard run.scope.installationID == installationID, run.scope.chromeKey == chrome.key else {
+            throw ApplyError.stopped("承認したChromeプロファイルまたは拡張インストールが一致しません。")
+        }
+        do {
+            guard safari.key == run.safari.key, safari.nodes == run.safari.nodes else {
+                throw ApplyError.stopped("Safariの入力が承認後に変化しました。再取得してプレビューを作り直してください。")
+            }
+            _ = try ChromePlanner.folder(run.scope.chromeRoot, in: chrome, writable: true)
+            if let index = run.operations.firstIndex(where: { $0.status != "done" }) {
+                var operation = run.operations[index]
+                if operation.status == "dispatched" || operation.status == "finalizing" {
+                    let phase = operation.status == "finalizing" ? "finalize" : operation.before == nil ? "create" : "update"
+                    let currentReceipt = receipt.flatMap { $0.operationID == operation.id && $0.phase == phase ? $0 : nil }
+                    if chrome.nodes == run.chrome.nodes, currentReceipt == nil {
+                        operation.status = phase == "finalize" ? "staged" : "pending"
+                    } else {
+                        if chrome.nodes == run.chrome.nodes, phase != "finalize", let error = currentReceipt?.error {
+                            run.operations[index].status = "cancelled"
+                            throw ApplyError.stopped(error)
+                        }
+                        try reconcile(&operation, in: chrome, run: &run, receipt: receipt)
+                    }
+                    run.operations[index] = operation
+                    try store.saveRun(run)
+                } else {
+                    guard chrome.nodes == run.chrome.nodes else { throw ApplyError.stopped("Chromeが承認後に変化しました。反映を保留しました。") }
+                }
+            } else {
+                guard chrome.nodes == run.chrome.nodes else { throw ApplyError.stopped("Chromeの検証結果が一致しません。") }
+            }
+            guard let index = run.operations.firstIndex(where: { $0.status != "done" }) else {
+                run.status = run.held.isEmpty ? "complete" : "partial"
+                run.message = "Chromeを再取得し、承認した反映を確認しました。保留 \(run.held.count)件。"
+                try store.saveRun(run)
+                return (nil, run.message!)
+            }
+            var operation = run.operations[index]
+            let parentID: String
+            if operation.parentSourceID == run.scope.safariRoot { parentID = run.scope.chromeRoot }
+            else if let link = run.links.first(where: { $0.sourceID == operation.parentSourceID }) { parentID = link.targetID }
+            else { throw ApplyError.stopped("反映先の親フォルダを確認できません。") }
+            let phase = operation.status == "staged" ? "finalize" : operation.before == nil ? "create" : "update"
+            let expected = phase == "finalize" ? operation.stagedNode : operation.before
+            let command = ChromeCommand(operationID: operation.id, phase: phase, installationID: installationID,
+                                        rootID: run.scope.chromeRoot, parentID: parentID, nodeID: operation.targetID,
+                                        title: phase == "create" ? operation.marker : operation.source.title,
+                                        url: phase == "finalize" ? nil : operation.source.url,
+                                        expectedTitle: expected?.title, expectedURL: expected?.url)
+            operation.status = phase == "finalize" ? "finalizing" : "dispatched"
+            run.operations[index] = operation
+            try store.saveRun(run)
+            return (command, "反映中")
+        } catch {
+            run.status = "held"
+            run.message = error.localizedDescription
+            for index in run.operations.indices where run.operations[index].status != "done" {
+                run.operations[index].status = ["pending", "cancelled"].contains(run.operations[index].status) ? "cancelled" : "held"
+                run.operations[index].error = error.localizedDescription
+            }
+            try store.saveRun(run)
+            return (nil, error.localizedDescription)
+        }
+    }
+
+    private func reconcile(_ operation: inout ApplyOperation, in chrome: BrowserSnapshot, run: inout ApplyPlan, receipt: ApplyReceipt?) throws {
+        if let receipt, receipt.operationID == operation.id, let error = receipt.error { throw ApplyError.stopped(error) }
+        let expectedParent = operation.parentSourceID == run.scope.safariRoot ? run.scope.chromeRoot
+            : run.links.first { $0.sourceID == operation.parentSourceID }?.targetID
+        let parent = chrome.nodes.first { $0.externalID == expectedParent }
+        guard let parent, parent.url == nil, parent.unmodifiable != true else { throw ApplyError.stopped("親フォルダが不在または保護されています。") }
+        let target: BookmarkNode
+        if operation.before == nil && operation.status == "dispatched" {
+            let matches = chrome.nodes.filter { $0.title == operation.marker && $0.parentID == parent.id && ($0.url == nil) == (operation.source.url == nil) }
+            guard matches.count == 1 else { throw ApplyError.stopped("作成の成否を確認できません。重複を避けるため再送せず保留しました。") }
+            target = matches[0]
+            guard target.unmodifiable != true, !target.protectedRoot else { throw ApplyError.stopped("作成した項目が保護されています。") }
+            if let receipt, receipt.operationID == operation.id {
+                guard receipt.phase == "create", receipt.nodeID == target.externalID, receipt.actualURL == target.url else {
+                    throw ApplyError.stopped("作成結果の操作種別・ID・URLが一致しません。")
+                }
+            } else {
+                guard target.url == operation.source.url else { throw ApplyError.stopped("作成後のURLを承認値として確認できません。") }
+            }
+            let existing = chrome.nodes.filter { $0.externalID != target.externalID }
+            guard existing == run.chrome.nodes else { throw ApplyError.stopped("作成中にChromeの別項目が変化しました。") }
+            operation.targetID = target.externalID
+            operation.stagedNode = target
+            operation.status = "staged"
+        } else {
+            guard let node = chrome.nodes.first(where: { $0.externalID == operation.targetID }), node.parentID == parent.id,
+                  node.title == operation.source.title, node.unmodifiable != true, !node.protectedRoot else {
+                throw ApplyError.stopped("更新の結果を確認できません。操作を保留しました。")
+            }
+            target = node
+            if operation.status == "finalizing" {
+                guard node.url == operation.stagedNode?.url else { throw ApplyError.stopped("作成後のURLが変化しました。") }
+                if let receipt, receipt.operationID == operation.id, receipt.phase == "finalize" {
+                    guard receipt.nodeID == node.externalID, receipt.actualURL == node.url else {
+                        throw ApplyError.stopped("正式タイトルへの更新結果が一致しません。")
+                    }
+                }
+            } else if let receipt, receipt.operationID == operation.id {
+                guard receipt.phase == "update", receipt.nodeID == node.externalID, node.url == receipt.actualURL else {
+                    throw ApplyError.stopped("更新結果の操作種別・ID・URLが一致しません。")
+                }
+            } else {
+                guard node.url == operation.source.url else { throw ApplyError.stopped("中断したURL更新の成否を確認できません。") }
+            }
+            guard chrome.nodes.filter({ $0.externalID != node.externalID }) == run.chrome.nodes.filter({ $0.externalID != node.externalID }) else {
+                throw ApplyError.stopped("反映中にChromeの別項目が変化しました。")
+            }
+            operation.status = "done"
+            run.links.removeAll { $0.sourceID == operation.source.externalID }
+            run.links.append(ApplyLink(sourceID: operation.source.externalID, targetID: target.externalID, source: operation.source, target: target))
+        }
+        run.chrome = chrome
+    }
+}

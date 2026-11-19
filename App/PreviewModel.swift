@@ -26,24 +26,41 @@ final class PreviewModel: ObservableObject {
     @Published var profileInput: String
     @Published private(set) var profile: String
     @Published var startupError: String?
+    @Published var safariFolder = ""
+    @Published var chromeFolder = ""
+    @Published var scope: ManagedScope?
+    @Published var applyPlan: ApplyPlan?
+    @Published var applyHistory: [ApplyPlan] = []
+    @Published var applyMessage: String?
+    @Published var largeApproved = false
+    @Published var busyApplying = false
+    @Published private(set) var installationID: UUID?
+    private let applyCoordinator: SyncCoordinator?
     private let coordinator: (any ObservationRepository)?
     private let defaults: UserDefaults
+    private let safariURL: URL
     private var chromeGeneration = UUID()
     private var server: IPCServer?
-    private let sample = CommandLine.arguments.contains("--sample")
+    private let sample: Bool
     private var safariKey: SourceKey { SourceKey(source: .safari, profile: sample ? "sample" : "default") }
     private var chromeKey: SourceKey { SourceKey(source: .chrome, profile: sample ? "sample" : profile) }
 
-    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = .standard) {
+    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = .standard, safariURL: URL? = nil, sample: Bool = CommandLine.arguments.contains("--sample")) {
         umask(0o077)
+        self.sample = sample
         self.defaults = defaults
+        self.safariURL = safariURL ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist")
         let selectedProfile = defaults.string(forKey: "chromeProfile") ?? "chrome-default"
         profile = selectedProfile
         profileInput = selectedProfile
-        if let repository { coordinator = repository }
+        if let repository { coordinator = repository; applyCoordinator = nil }
         else {
-            do { coordinator = try PreviewCoordinator(url: directory.appendingPathComponent("observations.sqlite")) }
-            catch { coordinator = nil; startupError = "保存先を開けません: \(error.localizedDescription)" }
+            do {
+                let actor = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"))
+                coordinator = actor
+                applyCoordinator = actor
+            }
+            catch { coordinator = nil; applyCoordinator = nil; startupError = "保存先を開けません: \(error.localizedDescription)" }
         }
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { Task { await start() } }
     }
@@ -51,6 +68,7 @@ final class PreviewModel: ObservableObject {
     private func start() async {
         guard let coordinator else { return }
         do {
+            await restoreApplyState()
             safari.observation = try await coordinator.saved(safariKey)
             safari.phase = safari.observation == nil ? .waiting : .saved
             await restoreChromeObservation(generation: chromeGeneration)
@@ -73,10 +91,11 @@ final class PreviewModel: ObservableObject {
         safari.error = nil
         do {
             let url = sample ? Bundle.main.url(forResource: "safari-sample", withExtension: "plist")!
-                : FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist")
+                : safariURL
             let tree = try await Task.detached { try SafariReader.read(url) }.value
             safari.observation = try await coordinator.ingest(tree, for: safariKey)
             safari.phase = .fresh
+            applyPlan = nil
         } catch { safari.phase = .failed; safari.error = error.localizedDescription }
     }
 
@@ -96,6 +115,9 @@ final class PreviewModel: ObservableObject {
             chrome.error = "プロファイルキーは英数字・ハイフン・アンダースコアの1〜64文字にしてください。"
             return
         }
+        guard !busyApplying else { return }
+        installationID = nil
+        applyPlan = nil
         profile = profileInput
         defaults.set(profile, forKey: "chromeProfile")
         chromeGeneration = UUID()
@@ -146,7 +168,44 @@ final class PreviewModel: ObservableObject {
                 chrome.phase = .failed
                 chrome.error = "Chromeの取得に失敗しました。拡張の再取得ボタンで試してください。"
                 return encodeResponse(message.requestId, type: "readErrorReceived", accepted: true)
+            case .applyPoll:
+                guard !sample, !busyApplying, let applyCoordinator, let identity = message.installationID else {
+                    throw ApplyError.stopped("実データの拡張インストールIDが必要です。")
+                }
+                busyApplying = true
+                defer { busyApplying = false }
+                let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes))
+                let observation = try await coordinator.ingest(tree, for: key)
+                chrome.observation = observation
+                chrome.phase = .fresh
+                chrome.error = nil
+                installationID = identity
+                safari.phase = .loading
+                safari.error = nil
+                let source: Observation
+                do {
+                    let sourceURL = safariURL
+                    let safariTree = try await Task.detached { try SafariReader.read(sourceURL) }.value
+                    source = try await coordinator.ingest(safariTree, for: safariKey)
+                    safari.observation = source
+                    safari.phase = .fresh
+                } catch {
+                    safari.phase = .failed
+                    safari.error = error.localizedDescription
+                    applyPlan = nil
+                    applyMessage = error.localizedDescription
+                    return encodeResponse(message.requestId, type: "rejected", accepted: false, error: error.localizedDescription)
+                }
+                let (command, status) = try await applyCoordinator.pollApply(safari: source.current, chrome: observation.current,
+                                                                          installationID: identity, receipt: message.receipt)
+                applyMessage = status
+                await restoreApplyState()
+                return try JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: message.requestId,
+                                                                type: "applyCommand", accepted: true, nodeCount: tree.nodes.count,
+                                                                error: nil, command: command, applyStatus: status))
             case .snapshot:
+                installationID = message.installationID
+                applyPlan = nil
                 chrome.phase = .loading
                 let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes))
                 let observation = try await coordinator.ingest(tree, for: key)
@@ -170,6 +229,52 @@ final class PreviewModel: ObservableObject {
         // Responses contain only fixed metadata and a bounded diagnostic, never the bookmark tree.
         try! JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: id, type: type,
                                                   accepted: accepted, nodeCount: count, error: error))
+    }
+
+    var canManage: Bool { !sample && safari.canPreview && chrome.canPreview && installationID != nil && !busyApplying }
+
+    func restoreApplyState() async {
+        guard !sample else { return }
+        do {
+            if let state = try await applyCoordinator?.applyState() { scope = state.0; applyHistory = state.1 }
+        } catch { applyMessage = error.localizedDescription }
+    }
+
+    func approveFolders() async {
+        guard canManage, let actor = applyCoordinator, let source = safari.observation?.current,
+              let target = chrome.observation?.current, let identity = installationID else { return }
+        do {
+            scope = try await actor.approveScope(safari: source, chrome: target, safariRoot: safariFolder,
+                                                 chromeRoot: chromeFolder, installationID: identity)
+            applyPlan = nil
+            applyMessage = "管理フォルダの対応付けを承認しました。"
+        } catch { applyMessage = error.localizedDescription }
+    }
+
+    func previewChromeApply() async {
+        guard canManage, let actor = applyCoordinator, let source = safari.observation?.current,
+              let target = chrome.observation?.current, let identity = installationID else { return }
+        do {
+            applyPlan = try await actor.previewApply(safari: source, chrome: target, installationID: identity)
+            largeApproved = false
+            applyMessage = nil
+        } catch { applyPlan = nil; applyMessage = error.localizedDescription }
+    }
+
+    func approveChromeApply() async {
+        guard !sample, !busyApplying, let actor = applyCoordinator, let plan = applyPlan else { return }
+        do {
+            try await actor.approveApply(plan, largeApproved: largeApproved)
+            applyPlan = nil
+            applyMessage = "バックアップと操作記録を保存しました。Chrome拡張の反映ボタンで開始してください。"
+            await restoreApplyState()
+        } catch { applyMessage = error.localizedDescription }
+    }
+
+    func cancelChromeApply() async {
+        guard !sample else { return }
+        do { try await applyCoordinator?.cancelApply(); await restoreApplyState() }
+        catch { applyMessage = error.localizedDescription }
     }
 
     func stop() { server?.stop(); server = nil }

@@ -347,10 +347,10 @@ private actor DeferredObservationRepository: ObservationRepository {
         let gate: ObservationGate
         let fails: Bool
     }
-    private let coordinator: PreviewCoordinator
+    private let coordinator: SyncCoordinator
     private var holds: [Hold] = []
 
-    init(url: URL) { coordinator = try! PreviewCoordinator(url: url) }
+    init(url: URL) { coordinator = try! SyncCoordinator(url: url) }
     func holdNext(_ operation: Operation, failing: Bool) -> ObservationGate {
         let gate = ObservationGate()
         holds.append(Hold(operation: operation, gate: gate, fails: failing))
@@ -373,5 +373,427 @@ private actor DeferredObservationRepository: ObservationRepository {
         let observation = try await coordinator.ingest(tree, for: key)
         if let hold { await hold.gate.pause() }
         return observation
+    }
+}
+
+final class ChromeApplyTests: XCTestCase {
+    private var directory: URL!
+    private let safariKey = SourceKey(source: .safari, profile: "test-safari")
+    private let chromeKey = SourceKey(source: .chrome, profile: "test-chrome")
+    private let installation = UUID()
+    private var url: URL { directory.appendingPathComponent("observations.sqlite") }
+
+    override func setUpWithError() throws {
+        directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+    override func tearDownWithError() throws { try FileManager.default.removeItem(at: directory) }
+
+    private func node(_ id: String, _ title: String, url: String? = nil, parent: String? = "managed", position: Int = 0, protected: Bool = false) -> ExternalNode {
+        ExternalNode(externalID: id, title: title, url: url, parentID: parent, position: position, protectedRoot: protected)
+    }
+    private func tree(_ children: [ExternalNode]) -> ParsedTree {
+        ParsedTree(nodes: [node("root", "Root", parent: nil, protected: true), node("managed", "Managed", parent: "root")] + children, warnings: [])
+    }
+    private func setup(_ sources: [ExternalNode], _ targets: [ExternalNode] = []) async throws -> (SyncCoordinator, BrowserSnapshot, BrowserSnapshot) {
+        let actor = try SyncCoordinator(url: url)
+        let safari = try await actor.ingest(tree(sources), for: safariKey).current
+        let chrome = try await actor.ingest(tree(targets), for: chromeKey).current
+        _ = try await actor.approveScope(safari: safari, chrome: chrome, safariRoot: "managed", chromeRoot: "managed", installationID: installation)
+        return (actor, safari, chrome)
+    }
+    private func preview(_ actor: SyncCoordinator, _ safari: BrowserSnapshot, _ chrome: BrowserSnapshot) async throws -> ApplyPlan {
+        try await actor.previewApply(safari: safari, chrome: chrome, installationID: installation)
+    }
+    private func poll(_ actor: SyncCoordinator, _ safari: BrowserSnapshot, _ chrome: BrowserSnapshot, receipt: ApplyReceipt? = nil) async throws -> ChromeCommand? {
+        try await actor.pollApply(safari: safari, chrome: chrome, installationID: installation, receipt: receipt).0
+    }
+
+    func testSourceDuplicatesStaySeparateAndSnapshotsCommitBeforeDispatch() async throws {
+        let (actor, safari, chrome) = try await setup([
+            node("one", "One", url: "https://same.test"), node("two", "Two", url: "https://same.test", position: 1),
+        ], [node("outside-existing", "Existing", url: "https://elsewhere.test")])
+        let plan = try await preview(actor, safari, chrome)
+        XCTAssertEqual(plan.operations.count, 2)
+        XCTAssertFalse(plan.requiresLargeApproval)
+        try await actor.approveApply(plan, largeApproved: false)
+        let db = try DatabaseQueue(path: url.path)
+        let backups = try await db.read { try Row.fetchAll($0, sql: "SELECT safari, chrome FROM apply_backups") }
+        XCTAssertEqual(backups.count, 1)
+        XCTAssertEqual(try JSONDecoder().decode(BrowserSnapshot.self, from: backups[0]["safari"] as Data), safari)
+        XCTAssertEqual(try JSONDecoder().decode(BrowserSnapshot.self, from: backups[0]["chrome"] as Data), chrome)
+        let firstPhase = try await poll(actor, safari, chrome)?.phase
+        XCTAssertEqual(firstPhase, "create")
+        let history = try await actor.applyState().1
+        XCTAssertEqual(history.first?.operations.first?.status, "dispatched")
+        XCTAssertEqual(history.first?.operations.map(\.id), plan.operations.map(\.id))
+    }
+
+    func testCreateRecoveryUsesMarkerThenPersistedIDAndKeepsBrowserURL() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://example.test")])
+        let plan = try await preview(actor, safari, chrome)
+        try await actor.approveApply(plan, largeApproved: false)
+        let createResponse = try await poll(actor, safari, chrome)
+        let create = try XCTUnwrap(createResponse)
+        XCTAssertEqual(create.phase, "create")
+        let staged = try await actor.ingest(tree([node("created", create.title, url: "https://example.test/")]), for: chromeKey).current
+        let restarted = try SyncCoordinator(url: url)
+        let createReceipt = ApplyReceipt(operationID: create.operationID, phase: "create", nodeID: "created", error: nil, actualURL: "https://example.test/")
+        let finalizeResponse = try await poll(restarted, safari, staged, receipt: createReceipt)
+        let finalize = try XCTUnwrap(finalizeResponse)
+        XCTAssertEqual(finalize.phase, "finalize")
+        XCTAssertEqual(finalize.nodeID, "created")
+        XCTAssertNil(finalize.url)
+        let interrupted = try SyncCoordinator(url: url)
+        let repeatedFinalizeResponse = try await poll(interrupted, safari, staged)
+        let repeatedFinalize = try XCTUnwrap(repeatedFinalizeResponse)
+        XCTAssertEqual(repeatedFinalize.phase, "finalize")
+        XCTAssertEqual(repeatedFinalize.operationID, finalize.operationID)
+        XCTAssertEqual(repeatedFinalize.nodeID, finalize.nodeID)
+        let finished = try await restarted.ingest(tree([node("created", "One", url: "https://example.test/")]), for: chromeKey).current
+        let again = try SyncCoordinator(url: url)
+        let completionCommand = try await poll(again, safari, finished)
+        XCTAssertNil(completionCommand)
+        let completedStatus = try await again.applyState().1.first?.status
+        XCTAssertEqual(completedStatus, "complete")
+        let next = try await preview(again, safari, finished)
+        XCTAssertTrue(next.operations.isEmpty)
+        XCTAssertTrue(next.held.isEmpty)
+    }
+
+    func testUnreceivedCreateCommandIsReissuedWithTheSameIdentityWhenTreeIsUnchanged() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://same.test")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        let firstCommand = try await poll(actor, safari, chrome)
+        let first = try XCTUnwrap(firstCommand)
+        let restarted = try SyncCoordinator(url: url)
+        let repeatedCommand = try await poll(restarted, safari, chrome)
+        let repeated = try XCTUnwrap(repeatedCommand)
+        XCTAssertEqual(repeated.phase, "create")
+        XCTAssertEqual(repeated.operationID, first.operationID)
+        XCTAssertEqual(repeated.title, first.title)
+        let history = try await restarted.applyState().1
+        XCTAssertEqual(history.first?.status, "prepared")
+        XCTAssertEqual(history.first?.operations.first?.status, "dispatched")
+    }
+
+    func testMissingCreateMarkerWithAnotherTreeChangeStaysHeld() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://same.test")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        _ = try await poll(actor, safari, chrome)
+        let changed = try await actor.ingest(tree([node("other", "Other", url: "https://other.test")]), for: chromeKey).current
+        let restarted = try SyncCoordinator(url: url)
+        let repeated = try await poll(restarted, safari, changed)
+        XCTAssertNil(repeated)
+        let history = try await restarted.applyState().1
+        XCTAssertEqual(history.first?.status, "held")
+        do { _ = try await preview(restarted, safari, changed); XCTFail("Uncertain create must prevent a replacement plan") } catch {}
+    }
+
+    func testCreateURLChangedAfterAPIResultIsHeldInsteadOfFinalized() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://approved.test/")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        let response = try await poll(actor, safari, chrome)
+        let command = try XCTUnwrap(response)
+        let changed = try await actor.ingest(tree([node("created", command.title, url: "https://changed.test/")]), for: chromeKey).current
+        let receipt = ApplyReceipt(operationID: command.operationID, phase: "create", nodeID: "created", error: nil, actualURL: "https://approved.test/")
+        let finalize = try await poll(actor, safari, changed, receipt: receipt)
+        XCTAssertNil(finalize)
+        let history = try await actor.applyState().1
+        XCTAssertEqual(history.first?.status, "held")
+        XCTAssertEqual(history.first?.operations.first?.status, "held")
+    }
+
+    func testCreateWithoutReceiptRequiresTheApprovedURLExactly() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://approved.test")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        let response = try await poll(actor, safari, chrome)
+        let command = try XCTUnwrap(response)
+        let normalized = try await actor.ingest(tree([node("created", command.title, url: "https://approved.test/")]), for: chromeKey).current
+        let finalize = try await poll(try SyncCoordinator(url: url), safari, normalized)
+        XCTAssertNil(finalize)
+        let history = try await actor.applyState().1
+        XCTAssertEqual(history.first?.status, "held")
+    }
+
+    func testCreateReceiptFromAnotherPhaseCannotConfirmCreation() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://approved.test/")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        let response = try await poll(actor, safari, chrome)
+        let command = try XCTUnwrap(response)
+        let staged = try await actor.ingest(tree([node("created", command.title, url: "https://approved.test/")]), for: chromeKey).current
+        let receipt = ApplyReceipt(operationID: command.operationID, phase: "update", nodeID: "created", error: nil, actualURL: "https://approved.test/")
+        let finalize = try await poll(actor, safari, staged, receipt: receipt)
+        XCTAssertNil(finalize)
+    }
+
+    func testSampleModeCannotShowOrCancelRealApprovedRuns() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://same.test")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        let storageDirectory = directory!
+        let model = await MainActor.run { PreviewModel(directory: storageDirectory, sample: true) }
+        await model.restoreApplyState()
+        let (scope, emptyHistory) = await MainActor.run { (model.scope, model.applyHistory.isEmpty) }
+        XCTAssertNil(scope)
+        XCTAssertTrue(emptyHistory)
+        await model.cancelChromeApply()
+        let history = try await actor.applyState().1
+        XCTAssertEqual(history.first?.status, "prepared")
+        XCTAssertEqual(history.first?.operations.first?.status, "pending")
+    }
+
+    func testSuccessfulCreateReceiptWithMissingNodeIsNotRetried() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://same.test")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        let response = try await poll(actor, safari, chrome)
+        let command = try XCTUnwrap(response)
+        let receipt = ApplyReceipt(operationID: command.operationID, phase: "create", nodeID: "created-and-removed", error: nil, actualURL: "https://same.test/")
+        let repeated = try await poll(actor, safari, chrome, receipt: receipt)
+        XCTAssertNil(repeated)
+        let history = try await actor.applyState().1
+        XCTAssertEqual(history.first?.status, "held")
+        XCTAssertEqual(history.first?.operations.first?.status, "held")
+    }
+
+    func testKnownCreateFailureWithUnchangedTreeAllowsANewPlanWithoutResending() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://same.test")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        let response = try await poll(actor, safari, chrome)
+        let command = try XCTUnwrap(response)
+        let receipt = ApplyReceipt(operationID: command.operationID, phase: "create", nodeID: nil, error: "Chrome API rejected the URL")
+        let repeated = try await poll(actor, safari, chrome, receipt: receipt)
+        XCTAssertNil(repeated)
+        let history = try await actor.applyState().1
+        XCTAssertEqual(history.first?.status, "held")
+        XCTAssertEqual(history.first?.operations.first?.status, "cancelled")
+        let replacement = try await preview(actor, safari, chrome)
+        XCTAssertEqual(replacement.operations.count, 1)
+        XCTAssertNotEqual(replacement.operations.first?.id, command.operationID)
+    }
+
+    func testExistingAmbiguousItemsArePreservedAndUniqueExactItemsCanBeUpdated() async throws {
+        let sources = [node("one", "Exact", url: "https://exact.test"), node("two", "Different", url: "https://ambiguous.test", position: 1)]
+        let (actor, safari, chrome) = try await setup(sources, [node("existing", "Exact", url: "https://exact.test"), node("ambiguous", "Old", url: "https://ambiguous.test", position: 1)])
+        let first = try await preview(actor, safari, chrome)
+        XCTAssertTrue(first.operations.isEmpty)
+        XCTAssertEqual(first.held.count, 1)
+        try await actor.approveApply(first, largeApproved: false)
+        let firstCompletion = try await poll(actor, safari, chrome)
+        XCTAssertNil(firstCompletion)
+        let changed = try await actor.ingest(tree([node("one", "Edited", url: "https://updated.test"), sources[1]]), for: safariKey).current
+        let next = try await preview(actor, changed, chrome)
+        XCTAssertEqual(next.operations.count, 1)
+        XCTAssertEqual(next.operations.first?.before?.externalID, "existing")
+        try await actor.approveApply(next, largeApproved: false)
+        let updateResponse = try await poll(actor, changed, chrome)
+        let command = try XCTUnwrap(updateResponse)
+        XCTAssertEqual(command.phase, "update")
+        XCTAssertEqual(command.nodeID, "existing")
+        let interrupted = try SyncCoordinator(url: url)
+        let repeatedUpdateResponse = try await poll(interrupted, changed, chrome)
+        let repeatedUpdate = try XCTUnwrap(repeatedUpdateResponse)
+        XCTAssertEqual(repeatedUpdate.phase, "update")
+        XCTAssertEqual(repeatedUpdate.operationID, command.operationID)
+        XCTAssertEqual(repeatedUpdate.nodeID, command.nodeID)
+        let updated = try await actor.ingest(tree([node("existing", "Edited", url: "https://updated.test/"), node("ambiguous", "Old", url: "https://ambiguous.test", position: 1)]), for: chromeKey).current
+        let receipt = ApplyReceipt(operationID: command.operationID, phase: "update", nodeID: "existing", error: nil, actualURL: "https://updated.test/")
+        let updateCompletion = try await poll(actor, changed, updated, receipt: receipt)
+        XCTAssertNil(updateCompletion)
+        let noFurtherUpdates = try await preview(actor, changed, updated).operations.isEmpty
+        XCTAssertTrue(noFurtherUpdates)
+    }
+
+    func testConflictingLinkSurvivesAnUnrelatedSuccessfulRunAndScopeReapproval() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://one.test")], [node("existing", "One", url: "https://one.test")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        _ = try await poll(actor, safari, chrome)
+        let conflictingNode = node("existing", "Chrome Edit", url: "https://chrome-edit.test")
+        let conflicting = try await actor.ingest(tree([conflictingNode]), for: chromeKey).current
+        let extraSource = try await actor.ingest(tree([node("one", "One", url: "https://one.test"), node("two", "Two", url: "https://two.test", position: 1)]), for: safariKey).current
+        let next = try await preview(actor, extraSource, conflicting)
+        XCTAssertEqual(next.operations.count, 1)
+        XCTAssertEqual(next.operations.first?.source.externalID, "two")
+        XCTAssertEqual(next.held.count, 1)
+        try await actor.approveApply(next, largeApproved: false)
+        let response = try await poll(actor, extraSource, conflicting)
+        let create = try XCTUnwrap(response)
+        let staged = try await actor.ingest(tree([conflictingNode, node("new-two", create.title, url: create.url, position: 1)]), for: chromeKey).current
+        _ = try await poll(actor, extraSource, staged)
+        let finalized = try await actor.ingest(tree([conflictingNode, node("new-two", "Two", url: create.url, position: 1)]), for: chromeKey).current
+        _ = try await poll(actor, extraSource, finalized)
+        _ = try await actor.approveScope(safari: extraSource, chrome: finalized, safariRoot: "managed", chromeRoot: "managed", installationID: installation)
+        let later = try await preview(try SyncCoordinator(url: url), extraSource, finalized)
+        XCTAssertTrue(later.operations.isEmpty)
+        XCTAssertEqual(later.held.count, 1)
+    }
+
+    func testSourceChangeAfterFolderCreateKeepsUncertainJournal() async throws {
+        let (actor, safari, chrome) = try await setup([node("folder", "New Folder"), node("leaf", "Leaf", url: "https://leaf.test", parent: "folder")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        let folderResponse = try await poll(actor, safari, chrome)
+        let command = try XCTUnwrap(folderResponse)
+        let staged = try await actor.ingest(tree([node("created-folder", command.title)]), for: chromeKey).current
+        let changed = try await actor.ingest(tree([node("folder", "Edited Folder"), node("leaf", "Leaf", url: "https://leaf.test", parent: "folder")]), for: safariKey).current
+        let stoppedCommand = try await poll(actor, changed, staged)
+        XCTAssertNil(stoppedCommand)
+        do { _ = try await preview(actor, changed, staged); XCTFail("A staged folder must not be duplicated") } catch {}
+    }
+
+    func testInputChangeBeforeFirstWriteCanBeReviewedAgain() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://one.test")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        let changed = try await actor.ingest(tree([node("one", "Changed", url: "https://one.test")]), for: safariKey).current
+        let stoppedCommand = try await poll(actor, changed, chrome)
+        XCTAssertNil(stoppedCommand)
+        let revisedCount = try await preview(actor, changed, chrome).operations.count
+        XCTAssertEqual(revisedCount, 1)
+    }
+
+    func testLargeBatchRequiresAdditionalApprovalAndProfileMismatchHasNoCommand() async throws {
+        let (actor, safari, chrome) = try await setup((0..<25).map { node("s\($0)", "Item \($0)", url: "https://item.test/\($0)", position: $0) })
+        let plan = try await preview(actor, safari, chrome)
+        XCTAssertTrue(plan.requiresLargeApproval)
+        do { try await actor.approveApply(plan, largeApproved: false); XCTFail("Expected extra approval") } catch {}
+        let noApprovedRuns = try await actor.applyState().1.isEmpty
+        XCTAssertTrue(noApprovedRuns)
+        try await actor.approveApply(plan, largeApproved: true)
+        do { _ = try await actor.pollApply(safari: safari, chrome: chrome, installationID: UUID(), receipt: nil); XCTFail("Wrong installation") } catch {}
+        let pendingStatus = try await actor.applyState().1.first?.operations.first?.status
+        XCTAssertEqual(pendingStatus, "pending")
+        let approvedPhase = try await poll(actor, safari, chrome)?.phase
+        XCTAssertEqual(approvedPhase, "create")
+    }
+
+    func testNestedCreatesKeepSeparateIDsAndRepeatWithoutChanges() async throws {
+        let (actor, safari, initial) = try await setup([
+            node("folder", "Nested"), node("one", "One", url: "https://same.test", parent: "folder"),
+            node("two", "Two", url: "https://same.test", parent: "folder", position: 1),
+        ])
+        let plan = try await preview(actor, safari, initial)
+        XCTAssertEqual(plan.operations.count, 3)
+        try await actor.approveApply(plan, largeApproved: true)
+        var chrome = initial
+        var nodes = tree([]).nodes
+        var createdIDs: [String] = []
+        var phases: [String] = []
+        while let command = try await poll(actor, safari, chrome) {
+            phases.append(command.phase)
+            XCTAssertLessThanOrEqual(phases.count, 6)
+            if command.phase == "create" {
+                let id = "created-\(createdIDs.count)"
+                createdIDs.append(id)
+                let position = nodes.filter { $0.parentID == command.parentID }.count
+                nodes.append(node(id, command.title, url: command.url, parent: command.parentID, position: position))
+            } else {
+                let index = try XCTUnwrap(nodes.firstIndex { $0.externalID == command.nodeID })
+                let before = nodes[index]
+                nodes[index] = node(before.externalID, command.title, url: before.url, parent: before.parentID, position: before.position)
+            }
+            chrome = try await actor.ingest(ParsedTree(nodes: nodes, warnings: []), for: chromeKey).current
+        }
+        XCTAssertEqual(phases, ["create", "finalize", "create", "finalize", "create", "finalize"])
+        XCTAssertEqual(Set(createdIDs).count, 3)
+        XCTAssertEqual(chrome.nodes.filter { $0.url == "https://same.test" }.count, 2)
+        let next = try await preview(actor, safari, chrome)
+        XCTAssertTrue(next.operations.isEmpty)
+        XCTAssertTrue(next.held.isEmpty)
+    }
+
+    func testCancellationAfterDispatchNeverGeneratesAnotherCreate() async throws {
+        let (actor, safari, chrome) = try await setup([node("folder", "Folder")])
+        try await actor.approveApply(preview(actor, safari, chrome), largeApproved: false)
+        let first = try await poll(actor, safari, chrome)
+        XCTAssertEqual(first?.phase, "create")
+        try await actor.cancelApply()
+        let restarted = try SyncCoordinator(url: url)
+        do { _ = try await preview(restarted, safari, chrome); XCTFail("Uncertain dispatched create must stay held") } catch {}
+        let repeatCommand = try await poll(restarted, safari, chrome)
+        XCTAssertNil(repeatCommand)
+    }
+
+    @MainActor
+    func testAppApprovalAndPullTransportRequireFreshInputsAndKeepReadButtonReadOnly() async throws {
+        let file = directory.appendingPathComponent("safari.plist")
+        let plist: [String: Any] = ["WebBookmarkFileVersion": 1, "WebBookmarkType": "WebBookmarkTypeList",
+            "WebBookmarkUUID": "source-root", "Title": "Safari", "Children": [[
+                "WebBookmarkType": "WebBookmarkTypeList", "WebBookmarkUUID": "source-managed", "Title": "Managed", "Children": [[
+                    "WebBookmarkType": "WebBookmarkTypeLeaf", "WebBookmarkUUID": "source-leaf",
+                    "URIDictionary": ["title": "New"], "URLString": "https://new.test",
+                ]],
+            ]]]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: file)
+        let suite = "BookmarkBridgeApply-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: file)
+        await model.refreshSafari()
+        let initial = Data("""
+            [{"id":"0","title":"","children":[{"id":"1","title":"Bar","parentId":"0","index":0,"folderType":"bookmarks-bar","children":[{"id":"5","title":"Managed","parentId":"1","index":0,"children":[]},{"id":"9","title":"Outside","url":"https://outside.test/","parentId":"1","index":1}]}]}]
+            """.utf8)
+        func request(_ type: MessageEnvelope.Kind, tree: Data, receipt: ApplyReceipt? = nil) async throws -> MessageResponse {
+            let nodes = try JSONDecoder().decode([ChromeBookmark].self, from: tree)
+            let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type, profileKey: model.profile,
+                                          payload: .init(nodes: nodes), installationID: installation, receipt: receipt)
+            return try JSONDecoder().decode(MessageResponse.self, from: await model.receive(JSONEncoder().encode(message)))
+        }
+        let observed = try await request(.snapshot, tree: initial)
+        XCTAssertTrue(observed.accepted)
+        XCTAssertNil(observed.command)
+        model.safariFolder = "source-managed"
+        model.chromeFolder = "5"
+        await model.approveFolders()
+        XCTAssertNotNil(model.scope)
+        await model.previewChromeApply()
+        XCTAssertEqual(model.applyPlan?.operations.count, 1)
+        await model.approveChromeApply()
+        XCTAssertEqual(model.applyHistory.first?.operations.first?.status, "pending")
+        let readOnly = try await request(.snapshot, tree: initial)
+        XCTAssertNil(readOnly.command)
+        let polled = try await request(.applyPoll, tree: initial)
+        let create = try XCTUnwrap(polled.command)
+        XCTAssertEqual(create.phase, "create")
+        let staged = Data(String(decoding: initial, as: UTF8.self).replacingOccurrences(of: "\"children\":[]", with:
+            "\"children\":[{\"id\":\"new-id\",\"title\":\"\(create.title)\",\"url\":\"https://new.test/\",\"parentId\":\"5\",\"index\":0}]").utf8)
+        let createReceipt = ApplyReceipt(operationID: create.operationID, phase: "create", nodeID: "new-id", error: nil, actualURL: "https://new.test/")
+        let resume = try await request(.applyPoll, tree: staged, receipt: createReceipt)
+        XCTAssertEqual(resume.command?.phase, "finalize")
+        XCTAssertEqual(resume.command?.nodeID, "new-id")
+        let finalized = Data(String(decoding: staged, as: UTF8.self).replacingOccurrences(of: create.title, with: "New").utf8)
+        let verified = try await request(.applyPoll, tree: finalized)
+        XCTAssertNil(verified.command)
+        XCTAssertEqual(model.applyHistory.first?.status, "complete")
+        await model.previewChromeApply()
+        XCTAssertEqual(model.applyPlan?.operations.count, 0)
+        XCTAssertEqual(try Data(contentsOf: file), try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0))
+        let trustedSafari = model.safari.observation?.current
+        try FileManager.default.removeItem(at: file)
+        let failedRead = try await request(.applyPoll, tree: finalized)
+        XCTAssertFalse(failedRead.accepted)
+        XCTAssertNil(failedRead.command)
+        XCTAssertTrue(model.safari.phase == .failed)
+        XCTAssertFalse(model.safari.canPreview)
+        XCTAssertNotNil(model.safari.error)
+        XCTAssertEqual(model.safari.observation?.current, trustedSafari)
+        XCTAssertTrue(model.chrome.canPreview)
+    }
+
+    func testChromeParserCarriesManagedProtectionFromAncestors() throws {
+        let data = Data("""
+            [{"id":"0","title":"","children":[{"id":"1","title":"Managed","parentId":"0","unmodifiable":"managed","children":[{"id":"2","title":"Folder","parentId":"1","children":[{"id":"3","title":"Leaf","url":"https://managed.test/","parentId":"2"}]}]}]}]
+            """.utf8)
+        let parsed = try ChromeReader.parse(data)
+        XCTAssertTrue(parsed.nodes.first { $0.externalID == "2" }?.unmodifiable == true)
+        XCTAssertTrue(parsed.nodes.first { $0.externalID == "3" }?.unmodifiable == true)
+    }
+
+    func testProtectedTargetAndEmptySourceCannotProduceOperations() async throws {
+        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://one.test")])
+        do { _ = try await actor.approveScope(safari: safari, chrome: chrome, safariRoot: "managed", chromeRoot: "root", installationID: installation); XCTFail("Protected root") } catch {}
+        var protected = node("managed", "Managed", parent: "root")
+        protected.unmodifiable = true
+        let locked = try await actor.ingest(ParsedTree(nodes: [node("root", "Root", parent: nil, protected: true), protected], warnings: []), for: chromeKey).current
+        do { _ = try await preview(actor, safari, locked); XCTFail("Managed target") } catch {}
+        let empty = try await actor.ingest(tree([]), for: safariKey).current
+        do { _ = try await preview(actor, empty, chrome); XCTFail("Empty source") } catch {}
     }
 }

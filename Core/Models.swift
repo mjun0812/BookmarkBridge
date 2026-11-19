@@ -17,6 +17,7 @@ struct ExternalNode: Codable, Equatable, Sendable {
     let parentID: String?
     let position: Int
     let protectedRoot: Bool
+    var unmodifiable: Bool? = nil
 }
 
 struct ParsedTree: Sendable {
@@ -32,6 +33,7 @@ struct BookmarkNode: Codable, Identifiable, Equatable, Sendable {
     let parentID: UUID?
     let position: Int
     let protectedRoot: Bool
+    var unmodifiable: Bool? = nil
 }
 
 struct BrowserSnapshot: Codable, Equatable, Sendable {

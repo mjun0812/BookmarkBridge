@@ -17,7 +17,7 @@ if path.exists():
     raise SystemExit('Registration already exists; inspect or remove it before registering again.')
 path.write_text(json.dumps({
     'name': 'com.mjun0812.bookmarkbridge',
-    'description': 'Read-only bookmark snapshots for BookmarkBridge',
+    'description': 'Bookmark snapshots and approved Chrome changes for BookmarkBridge',
     'path': sys.argv[1],
     'type': 'stdio',
     'allowed_origins': ['chrome-extension://hgimejephbekmgjfehlmgafofnamihog/'],

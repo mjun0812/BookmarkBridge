@@ -2,7 +2,7 @@ import Foundation
 import GRDB
 
 final class SnapshotStore {
-    private let database: DatabaseQueue
+    let database: DatabaseQueue
 
     init(url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
@@ -58,7 +58,7 @@ final class SnapshotStore {
             let current = BrowserSnapshot(key: key, observedAt: date, nodes: tree.nodes.map {
                 BookmarkNode(id: ids[$0.externalID]!, externalID: $0.externalID, title: $0.title,
                              url: $0.url, parentID: $0.parentID.flatMap { ids[$0] },
-                             position: $0.position, protectedRoot: $0.protectedRoot)
+                             position: $0.position, protectedRoot: $0.protectedRoot, unmodifiable: $0.unmodifiable)
             })
             let observation = Observation(previous: previous ?? current, current: current)
             try db.execute(sql: "INSERT OR REPLACE INTO observations VALUES (?, ?, ?)",
@@ -73,8 +73,8 @@ protocol ObservationRepository: Sendable {
     func ingest(_ tree: ParsedTree, for key: SourceKey) async throws -> Observation
 }
 
-actor PreviewCoordinator: ObservationRepository {
-    private let store: SnapshotStore
+actor SyncCoordinator: ObservationRepository {
+    let store: SnapshotStore
     init(url: URL) throws { store = try SnapshotStore(url: url) }
     func saved(_ key: SourceKey) throws -> Observation? { try store.observation(for: key) }
     func ingest(_ tree: ParsedTree, for key: SourceKey) throws -> Observation { try store.accept(tree, for: key) }

@@ -1,12 +1,13 @@
 import Foundation
 
-struct ChromeBookmark: Codable {
+struct ChromeBookmark: Codable, Sendable {
     let id: String
     let title: String
     let url: String?
     let parentId: String?
     let index: Int?
     let folderType: String?
+    var unmodifiable: String? = nil
     let children: [ChromeBookmark]?
 }
 
@@ -16,14 +17,16 @@ struct MessageEnvelope: Codable {
     let type: Kind
     let profileKey: String
     let payload: Payload?
+    var installationID: UUID? = nil
+    var receipt: ApplyReceipt? = nil
 
-    enum Kind: String, Codable { case ping, snapshot, readError }
+    enum Kind: String, Codable { case ping, snapshot, readError, applyPoll }
     struct Payload: Codable { let nodes: [ChromeBookmark] }
 
     func validate() throws {
         guard protocolVersion == 1,
               profileKey.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil,
-              type != .snapshot || payload != nil else { throw AcquisitionError.malformed }
+              ![.snapshot, .applyPoll].contains(type) || payload != nil else { throw AcquisitionError.malformed }
     }
 }
 
@@ -34,6 +37,8 @@ struct MessageResponse: Codable {
     let accepted: Bool
     let nodeCount: Int?
     let error: String?
+    var command: ChromeCommand? = nil
+    var applyStatus: String? = nil
 }
 
 enum BridgePaths {
@@ -43,4 +48,25 @@ enum BridgePaths {
     }
     static var socket: String { directory.appendingPathComponent("bridge.sock").path }
     static let origin = "chrome-extension://hgimejephbekmgjfehlmgafofnamihog/"
+}
+
+struct ApplyReceipt: Codable, Sendable {
+    let operationID: UUID
+    let phase: String
+    let nodeID: String?
+    let error: String?
+    var actualURL: String? = nil
+}
+
+struct ChromeCommand: Codable, Sendable {
+    let operationID: UUID
+    let phase: String
+    let installationID: UUID
+    let rootID: String
+    let parentID: String
+    let nodeID: String?
+    let title: String
+    let url: String?
+    let expectedTitle: String?
+    let expectedURL: String?
 }

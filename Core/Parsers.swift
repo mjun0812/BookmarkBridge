@@ -72,7 +72,8 @@ enum ChromeReader {
                   (raw.url == nil && raw.children != nil) || (raw.url != nil && raw.children == nil),
                   raw.parentId == parent, raw.index == nil || raw.index == position else { throw AcquisitionError.malformed }
             nodes.append(ExternalNode(externalID: raw.id, title: raw.title, url: raw.url, parentID: parent,
-                                      position: position, protectedRoot: depth == 0 || (depth == 1 && raw.url == nil)))
+                                      position: position, protectedRoot: depth == 0 || raw.folderType != nil || (depth == 1 && raw.url == nil),
+                                      unmodifiable: raw.unmodifiable != nil || (parent.flatMap { id in nodes.first { $0.externalID == id }?.unmodifiable } ?? false)))
             for (index, child) in (raw.children ?? []).enumerated() {
                 try visit(child, parent: raw.id, position: index, depth: depth + 1)
             }

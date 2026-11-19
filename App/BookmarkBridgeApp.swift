@@ -19,7 +19,7 @@ private struct MenuContent: View {
     @ObservedObject var model: PreviewModel
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Text("読み取り専用")
+        Text("比較・手動Chrome反映")
         Text("Safari: \(model.safari.status)")
         Text("Chrome: \(model.chrome.status)")
         if let error = model.startupError { Text(error) }

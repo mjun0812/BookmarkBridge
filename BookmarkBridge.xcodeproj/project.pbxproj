@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		111111111111111111111111 /* ChromeApply.swift in Sources */ = {isa = PBXBuildFile; fileRef = 222222222222222222222222 /* ChromeApply.swift */; };
 		14C36546E4408122A54322D3 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A72E5DB8F52BCF38EB1A4B95 /* Cocoa.framework */; };
 		1DF49A79CC8E57A864B299D9 /* AcquisitionError.swift in Sources */ = {isa = PBXBuildFile; fileRef = 977EA380C4098B94A01B127F /* AcquisitionError.swift */; };
 		228932961FCF61AF87C24E02 /* safari-bookmarks.plist in Resources */ = {isa = PBXBuildFile; fileRef = 8C6B27D6AEF021B5505F3CE3 /* safari-bookmarks.plist */; };
@@ -52,6 +53,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		222222222222222222222222 /* ChromeApply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeApply.swift; sourceTree = "<group>"; };
 		1AA2B16E34E7FA2170A31B11 /* chrome-get-tree.json */ = {isa = PBXFileReference; includeInIndex = 1; path = "chrome-get-tree.json"; sourceTree = "<group>"; };
 		1D34266A7988523DFEB1882A /* DiffEngine.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DiffEngine.swift; sourceTree = "<group>"; };
 		2AE6CDAAA55F226D795610B8 /* BookmarkBridge.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BookmarkBridge.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -126,6 +128,7 @@
 		6660F2C0AF8739093DEA542D /* Core */ = {
 			isa = PBXGroup;
 			children = (
+				222222222222222222222222 /* ChromeApply.swift */,
 				977EA380C4098B94A01B127F /* AcquisitionError.swift */,
 				1D34266A7988523DFEB1882A /* DiffEngine.swift */,
 				4BFFFE0682F000F8F34710C7 /* Message.swift */,
@@ -336,6 +339,7 @@
 				7B0ED6C27634A242B597CB40 /* Message.swift in Sources */,
 				AAE9A3BEB5E18361F3828098 /* Models.swift in Sources */,
 				F09F1BA9D7C605E1425EDE34 /* Parsers.swift in Sources */,
+				111111111111111111111111 /* ChromeApply.swift in Sources */,
 				EBA9D0E7A4B0B6A7E80B19F4 /* SnapshotStore.swift in Sources */,
 				D3FD21C7F207BA00A036BFA5 /* Transport.swift in Sources */,
 			);

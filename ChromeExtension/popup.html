@@ -3,10 +3,11 @@
 <head><meta charset="utf-8"><title>BookmarkBridge</title><link rel="stylesheet" href="popup.css"></head>
 <body>
   <h1>BookmarkBridge</h1>
-  <p>Read-only snapshot. No bookmark changes.</p>
+  <p>Read snapshots, or apply a plan approved in the Mac app.</p>
   <label for="profile">Profile key (same as Mac app)</label>
   <input id="profile" value="chrome-default" maxlength="64" pattern="[A-Za-z0-9_-]+">
   <button id="send">Read and send to app</button>
+  <button id="apply">Apply approved plan / Resume</button>
   <p id="status" role="status">Start BookmarkBridge first.</p>
   <script src="popup.js"></script>
 </body>
