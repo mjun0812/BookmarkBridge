@@ -2,6 +2,10 @@ import Foundation
 
 enum SafariReader {
     static func read(_ url: URL) throws -> ParsedTree {
+        try parse(readData(url))
+    }
+
+    static func readData(_ url: URL) throws -> Data {
         do {
             for _ in 0..<3 {
                 let before = try FileManager.default.attributesOfItem(atPath: url.path)
@@ -10,7 +14,7 @@ enum SafariReader {
                 if before[.systemFileNumber] as? NSNumber == after[.systemFileNumber] as? NSNumber,
                    before[.modificationDate] as? Date == after[.modificationDate] as? Date,
                    before[.size] as? NSNumber == after[.size] as? NSNumber,
-                   after[.size] as? Int == data.count { return try parse(data) }
+                   after[.size] as? Int == data.count { return data }
             }
             throw AcquisitionError.changedDuringRead
         } catch {
@@ -26,8 +30,14 @@ enum SafariReader {
     }
 
     static func parse(_ data: Data) throws -> ParsedTree {
-        guard let root = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              root["WebBookmarkFileVersion"] as? Int == 1,
+        guard let root = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
+            throw AcquisitionError.malformed
+        }
+        return try parseDocument(root)
+    }
+
+    static func parseDocument(_ root: [String: Any], requireBookmarks: Bool = true) throws -> ParsedTree {
+        guard root["WebBookmarkFileVersion"] as? Int == 1,
               root["WebBookmarkType"] as? String == "WebBookmarkTypeList" else {
             throw AcquisitionError.malformed
         }
@@ -57,7 +67,7 @@ enum SafariReader {
             }
         }
         try visit(root, parent: nil, position: 0, depth: 0)
-        return try validateTree(ParsedTree(nodes: nodes, warnings: warnings))
+        return try validateTree(ParsedTree(nodes: nodes, warnings: warnings), requireBookmarks: requireBookmarks)
     }
 }
 
@@ -83,8 +93,8 @@ enum ChromeReader {
     }
 }
 
-private func validateTree(_ tree: ParsedTree) throws -> ParsedTree {
+private func validateTree(_ tree: ParsedTree, requireBookmarks: Bool = true) throws -> ParsedTree {
     guard Set(tree.nodes.map(\.externalID)).count == tree.nodes.count else { throw AcquisitionError.malformed }
-    guard tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
+    guard !requireBookmarks || tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
     return tree
 }
