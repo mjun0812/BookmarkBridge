@@ -277,6 +277,7 @@ scripts/check-app.sh .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
 ```
 
 Safariの読み取りとChrome Native Messagingの初期検証については、[P0の検証記録](docs/p0.md)を参照。
+Safariへの書き戻し方式と専用環境での試験手順は、[P3 Safari Writerの事前検証](docs/p3-safari-writer.md)を参照。
 不具合は [GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues) に、macOS・Safari・Chromeのバージョン、再現手順、期待した動作と実際の動作を記載する。
 ブックマークのタイトル・URLが入ったデータベース、バックアップ、スクリーンショットを添付するときは、共有できる合成データで再現する。
 
