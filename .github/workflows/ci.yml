@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build and test the app and Native Host
+        run: |
+          xcodebuild -version
+          xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
+            -configuration Debug -destination 'platform=macOS' \
+            -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
+          codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+          codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridgeNativeHost
+          resources=.build/DerivedData/Build/Products/Debug/BookmarkBridge.app/Contents/Resources
+          cmp LICENSE "$resources/LICENSE"
+          cmp THIRD_PARTY_NOTICES "$resources/THIRD_PARTY_NOTICES"
+      - name: Test the Safari reader and Chrome extension with fixtures
+        run: |
+          scripts/check-safari.sh
+          node --check ChromeExtension/service-worker.js
+          node --check ChromeExtension/popup.js
+          node Tests/ChromeApplyTests.js

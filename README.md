@@ -1,37 +1,45 @@
 # BookmarkBridge
 
-SafariとChromeのブックマークを読み取り、階層一覧と差分を表示するmacOSのメニューバーアプリ。
-管理対象のフォルダを承認すると、SafariからChromeへ追加とタイトルとURLの更新を反映できる。
-各計画を拡張のボタンで開始した後は、定期取得と保存済みの操作記録から中断した反映を再開する。
-同じURLの項目も、ブラウザのIDとプロファイルを使って別々に保持する。
+BookmarkBridgeは、SafariとChromeのブックマークを比較するmacOSのメニューバーアプリ。
+両ブラウザの階層を表示し、前回の取得から変わった項目と、ブラウザ間の内容差を確認できる。
+アプリで計画を承認してChrome拡張から開始すると、選択したフォルダ内で、SafariからChromeへ項目の追加やタイトル・URLの更新を反映できる。
+
+Safariは読み取り専用。Chromeへの書き込みは追加と更新に限る。
+反映前に両ブラウザのバックアップを保存し、開始済みの計画は再取得したデータと操作記録から再開する。
+比較・バックアップ・反映はMac内で処理する。
 
 ## ビルドと起動
 
-macOS 14以降とXcodeが必要。
-検証環境はXcode 27.2。GRDB 6.29.3を固定し、解決結果を共有ワークスペースに保存している。
-GRDBの初回取得にはネットワーク接続が必要になる。
+ソースからアプリとChrome用のNative Hostをビルドする。
+Xcodeプロジェクトの実行対象はmacOS 14以降で、手動検証はApple SiliconのmacOS 27.2.1とXcode 27.2で行った。
+初回ビルドではSwift Package ManagerがGRDB 6.29.3を取得するため、インターネット接続が必要になる。
+実際のChromeと接続する場合はGoogle ChromeとPython 3も用意する。
 
 ```sh
+git clone https://github.com/mjun0812/BookmarkBridge.git
+cd BookmarkBridge
 xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -configuration Debug -destination 'platform=macOS' \
-  -derivedDataPath .build/DerivedData test
-open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+  -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile build
 ```
 
 Xcodeで `BookmarkBridge.xcodeproj` を開き、共有スキーム `BookmarkBridge` を実行してもよい。
-メニューバーの本のアイコンから「比較と差分を開く」を選ぶ。
 アプリはApp Sandboxを使わず、ローカル開発用のアドホック署名でビルドする。
 
-実データの取得をせずに画面を確認するには、起動中のBookmarkBridgeを終了してからサンプルモードで起動する。
-サンプルの観測は `sample` プロファイルへ保存するため、通常の観測と区別して保存する。
+画面を試すには、起動中のBookmarkBridgeを終了してからサンプルモードで起動する。
+メニューバーの本のアイコンから「比較と差分を開く」を選ぶ。
+サンプルモードは同梱データを使い、観測を `sample` プロファイルに保存する。
+同梱データは [Safariの合成plist](Tests/Fixtures/safari-sample.plist) と [試験用Chromeプロファイルの取得結果](P0/fixtures/chrome-get-tree.json)。
 
 ```sh
 open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app --args --sample
 ```
 
-サンプルは [Safariの合成plist](Tests/Fixtures/safari-sample.plist) と [Chromeの取得ツリー](P0/fixtures/chrome-get-tree.json) を使う。
-SafariのサンプルはP0の合成データから未知の項目だけを除いたものである。
-元のP0検証は [docs/p0.md](docs/p0.md) に残している。
+実データを取得するには、サンプルモードを終了して、引数を付けずに起動する。
+
+```sh
+open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+```
 
 ## Safariの取得
 
@@ -48,23 +56,24 @@ Safariのplistは非公開形式なので、未知の項目を含む取得は差
 ## Chromeの接続
 
 Chromeは1プロファイルずつ扱う。
+Chrome Web Storeへの登録は不要。リポジトリの `ChromeExtension/` をデベロッパーモードで読み込む。
 拡張のボタンから `getTree()` を実行し、Native Hostと同一ユーザー専用のUNIXソケットを通してアプリへ送る。
 拡張の起動時、ブックマークの変更時、約2分ごとのアラームでも全件を取得する。
 拡張の処理は直列に実行し、重なった変更イベントをまとめる。
 読み取りボタンは `getTree()` だけを実行する。専用の反映ボタンでは、アプリで承認した計画に限って `create()` と `update()` を使う。
 
-1. アプリを通常モードで起動する。
-2. 使用するChromeプロファイルの `chrome://extensions` でデベロッパーモードを有効にし、`ChromeExtension/` を「パッケージ化されていない拡張機能を読み込む」で選ぶ。
-3. Native Hostを登録する。次のコマンドは通常版Chromeのユーザー単位の登録先を使う。試験用ブラウザでは、そのブラウザ専用の `NativeMessagingHosts` ディレクトリを指定する。
+1. アプリを通常モードで起動し、「比較と差分を開く」を選ぶ。
+2. 使用するChromeプロファイルの `chrome://extensions` でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」で `ChromeExtension/` を選ぶ。
+3. リポジトリのルートで次のコマンドを実行し、Native Hostを登録する。この登録先は通常版Chromeのユーザー単位のパス。試験用ブラウザでは、そのブラウザ専用の `NativeMessagingHosts` ディレクトリを指定する。
 
-```sh
-scripts/register-native-host.sh \
-  "$PWD/.build/DerivedData/Build/Products/Debug/BookmarkBridgeNativeHost" \
-  "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
-```
+   ```sh
+   scripts/register-native-host.sh \
+     "$PWD/.build/DerivedData/Build/Products/Debug/BookmarkBridgeNativeHost" \
+     "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
+   ```
 
-4. アプリの「Chromeプロファイルキー」を指定して「選択」を押す。拡張の `Profile key` にも同じ値を指定する。初期値は `chrome-default`。英数字・ハイフン・アンダースコアの1〜64文字を使う。
-5. 拡張の `Read and send to app` を押す。成功すると受信件数を表示し、アプリ側の一覧が更新される。
+4. プロファイルキーの初期値はアプリ、Chrome拡張ともに `chrome-default`。別のキーを使う場合は、アプリの「Chromeプロファイルキー」に入力して「選択」を押し、拡張の `Profile key` にも同じ値を入力する。キーには英数字・ハイフン・アンダースコアの1〜64文字を使う。
+5. Chromeの拡張機能メニューからBookmarkBridgeを開き、`Read and send to app` を押す。成功すると受信件数を表示し、アプリ側の一覧が更新される。
 
 拡張IDは `hgimejephbekmgjfehlmgafofnamihog`、ホスト名は `com.mjun0812.bookmarkbridge`。
 ホストの登録スクリプトは、このIDの `allowed_origins` だけを指定し、既存の登録ファイルがある場合は上書きを停止する。
@@ -73,8 +82,8 @@ P0の拡張も同じIDなので、同じプロファイルへ同時に読み込�
 キーは利用者が付ける識別名であり、Chromeによるプロファイル認証ではない。
 
 接続できない場合は、アプリの起動、両側のプロファイルキー、ホスト登録先、実行ファイルの絶対パスを確認する。
-ビルド先を移動した場合は、登録ファイルのパスも更新する。
-登録を解除するには、指定した登録先の `com.mjun0812.bookmarkbridge.json` を削除する。
+ビルド先を移動した場合は、登録ファイルに書かれたNative Hostのパスも更新する。
+Chromeの管理ポリシーで開発用拡張やNative Messagingが制限されている環境では、管理者に設定を確認する。
 
 ## 一覧とプレビュー
 
@@ -85,11 +94,11 @@ P0の拡張も同じIDなので、同じプロファイルへ同時に読み込�
 Chromeから5分以上正常な取得が届かない場合は、アプリの定期確認で未再取得に戻す。
 同じ内容の定期取得では、直前に検出した変化と反映プレビューを維持し、最終観測時刻だけを更新する。
 
-| タブ | 比較対象 |
-| --- | --- |
-| 階層一覧 | 各ブラウザの最終正常取得。配列の順序と重複を保持 |
+| タブ               | 比較対象                                                                                           |
+| ------------------ | -------------------------------------------------------------------------------------------------- |
+| 階層一覧           | 各ブラウザの最終正常取得。配列の順序と重複を保持                                                   |
 | 前回観測からの変化 | 同じブラウザ・プロファイルの直前の正常取得と今回の正常取得。追加・更新・移動・並び替え・削除を表示 |
-| ブラウザ間の内容差 | 両側を今回の起動中に正常取得した場合の、全階層パス・タイトル・URLと重複数の厳密比較 |
+| ブラウザ間の内容差 | 両側を今回の起動中に正常取得した場合の、全階層パス・タイトル・URLと重複数の厳密比較                |
 
 初回取得は比較の起点を保存し、変化なしと表示する。
 編集と移動が同時に起きた項目は両方を表示する。
@@ -212,26 +221,43 @@ Safariの `Bookmarks.plist` をバックアップで直接置き換えない。
 log stream --info --predicate 'subsystem == "com.mjun0812.BookmarkBridge"'
 ```
 
-## 保存先と検証
+## データの保存先
 
 観測とID対応は `~/Library/Application Support/BookmarkBridge/observations.sqlite` にGRDBとSQLiteのWALモードで保存する。
 保存先ディレクトリはユーザー専用とし、アプリだけがDBへ書き込む。
 ブラウザ・プロファイル・外部IDからUUIDを割り当て、直前と最新の観測を保存する。
 管理フォルダの対応付け、反映済み項目の対応と両側の基準値、承認済み計画、操作ID付きのジャーナル、反映直前の両側のスナップショットも同じDBに保存する。
-アプリ終了後に保存先ディレクトリを削除すると、観測とID対応をリセットできる。
+SQLiteのデータと書き出したバックアップにはブックマークのタイトルやURLが含まれる。
+Chrome拡張は取得したデータをNative Host経由で同じMac上のアプリに渡し、プロファイルキー・インストールID・反映の試行記録と結果をChrome内に保存する。
+ブラウザでiCloudやGoogleアカウントとの同期を設定している場合、別端末への反映は各ブラウザが行う。
+
+## アンインストール
+
+1. メニューで「ログイン時に起動」をオフにしてBookmarkBridgeを終了する。
+2. Chromeの `chrome://extensions` からBookmarkBridge拡張を削除する。
+3. 登録先の `com.mjun0812.bookmarkbridge.json` を削除する。通常版Chromeの登録先は `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`。
+4. ビルドしたアプリとNative Hostを削除する。フルディスクアクセスを許可した場合は、システム設定からBookmarkBridgeの許可を取り消す。
+
+観測・操作記録・反映前のバックアップも消す場合は、必要なバックアップを書き出したうえで、アプリの終了後に `~/Library/Application Support/BookmarkBridge/` を削除する。
+アプリで反映したブックマークはブラウザの画面で管理する。
+
+## 開発と検証
 
 試験用に保存先を分ける場合は、アプリとNative Hostの両方で `BOOKMARKBRIDGE_HOME` に同じ絶対パスを指定する。
 UNIXソケットの制限があるため、保存先と `/bridge.sock` を合わせて103バイト以内のパスを使う。
 通常のChrome登録では環境変数を渡せないため、試験用のホスト起動ラッパーが必要になる。
 
-共有スキームのテストは、階層・重複、差分、失敗後の観測保持、再起動後の比較、プロファイル分離、WAL、Safariの権限拒否を確認する。
+GitHub Actionsは共有スキームのテスト、アプリとNative Hostの署名検証、ライセンスの同梱確認、Safariパーサーの検証、Chrome拡張のテストを実行する。ローカルで同じ手順を実行するには、Xcode、`jq`、Node.jsが必要になる。
+共有スキームのテストでは、階層・重複、差分、失敗後の観測保持、再起動後の比較、プロファイル分離、WAL、Safariの権限拒否を確認する。
 Native Hostの実行ファイルを子プロセスとして起動し、長さ付きメッセージからUNIXソケットとアプリの受信処理までを通す統合テストも含む。
-既存のSafariパーサー検証は次のコマンドで実行できる。
 
 ```sh
-scripts/check-safari.sh
-scripts/check-app.sh .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
+  -configuration Debug -destination 'platform=macOS' \
+  -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
 codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridgeNativeHost
+scripts/check-safari.sh
 ```
 
 Chrome反映のテストは、実際の計画作成・SQLite保存・再起動後の比較を呼び出す。
@@ -243,3 +269,19 @@ node --check ChromeExtension/service-worker.js
 node --check ChromeExtension/popup.js
 node Tests/ChromeApplyTests.js
 ```
+
+Macにログインした状態でサンプルモードの起動を確認するには、Python 3で次のスクリプトを実行する。アプリは一時ディレクトリに合成データを保存する。
+
+```sh
+scripts/check-app.sh .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+```
+
+Safariの読み取りとChrome Native Messagingの初期検証については、[P0の検証記録](docs/p0.md)を参照。
+不具合は [GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues) に、macOS・Safari・Chromeのバージョン、再現手順、期待した動作と実際の動作を記載する。
+ブックマークのタイトル・URLが入ったデータベース、バックアップ、スクリーンショットを添付するときは、共有できる合成データで再現する。
+
+## ライセンス
+
+BookmarkBridgeは [MIT License](LICENSE) で配布する。
+依存ライブラリのライセンスは [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) を参照。
+アプリの `Contents/Resources/` には両方を同梱する。
