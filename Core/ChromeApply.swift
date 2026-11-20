@@ -186,7 +186,7 @@ extension SnapshotStore {
         return directory
     }
 
-    private func backupHTML(_ snapshot: BrowserSnapshot) -> String {
+    func backupHTML(_ snapshot: BrowserSnapshot) -> String {
         func escape(_ text: String) -> String {
             text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
                 .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")

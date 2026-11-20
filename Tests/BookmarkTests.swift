@@ -84,9 +84,13 @@ final class BookmarkTests: XCTestCase {
         malformed[0]["children"] = [["id": "1", "title": "Broken", "parentId": "0", "children": "missing"]]
         XCTAssertThrowsError(try ChromeReader.parse(JSONSerialization.data(withJSONObject: malformed)))
         let duplicate = ParsedTree(nodes: try tree().nodes, warnings: ["Unknown item"])
-        XCTAssertThrowsError(try store.accept(duplicate, for: key))
+        XCTAssertThrowsError(try store.accept(duplicate, for: key)) { error in
+            guard case AcquisitionError.incomplete = error else { return XCTFail("Unexpected error: \(error)") }
+        }
         let missingRoot = ParsedTree(nodes: try tree().nodes.filter { $0.externalID != "2" }, warnings: [])
-        XCTAssertThrowsError(try store.accept(missingRoot, for: key))
+        XCTAssertThrowsError(try store.accept(missingRoot, for: key)) { error in
+            guard case AcquisitionError.incomplete = error else { return XCTFail("Unexpected error: \(error)") }
+        }
         let reduced = ParsedTree(nodes: try tree().nodes.filter { ["0", "1", "2", "6"].contains($0.externalID) }, warnings: [])
         XCTAssertThrowsError(try store.accept(reduced, for: key))
         XCTAssertEqual(try store.observation(for: key)?.current, trusted.current)
@@ -223,6 +227,59 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(Set(differences.map(\.path)).count, 2)
         XCTAssertTrue(differences.contains { $0.safariCount == 1 && $0.chromeCount == 0 })
         XCTAssertTrue(differences.contains { $0.safariCount == 0 && $0.chromeCount == 1 })
+    }
+
+    @MainActor
+    func testModelConfirmsOnlyTheDisplayedChromeAcquisition() async throws {
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let plist = directory.appendingPathComponent("Bookmarks.plist")
+        let original = try fixture("safari-sample", "plist")
+        try original.write(to: plist)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: plist, sample: false)
+        await model.refreshSafari()
+
+        let identity = UUID()
+        func send(_ data: Data, type: MessageEnvelope.Kind = .snapshot) async throws -> MessageResponse {
+            let nodes = try JSONDecoder().decode([ChromeBookmark].self, from: data)
+            let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type,
+                                          profileKey: model.profile, payload: .init(nodes: nodes), installationID: identity)
+            return try JSONDecoder().decode(MessageResponse.self, from: await model.receive(JSONEncoder().encode(message)))
+        }
+        let full = try await send(fixture("chrome-get-tree", "json"))
+        XCTAssertTrue(full.accepted)
+        model.safariFolder = "4"
+        model.chromeFolder = "5"
+        await model.approveFolders()
+        let reduced = Data("""
+            [{"id":"0","title":"","children":[
+              {"id":"1","title":"Bar","parentId":"0","children":[
+                {"id":"5","title":"Managed","parentId":"1","children":[
+                  {"id":"6","title":"Kept","parentId":"5","url":"https://kept.test/"}
+                ]}
+              ]},
+              {"id":"2","title":"Other","parentId":"0","children":[]}
+            ]}]
+            """.utf8)
+        let first = try await send(reduced)
+        XCTAssertFalse(first.accepted)
+        XCTAssertFalse(model.canManage)
+        let displayed = try XCTUnwrap(model.pendingDrop(for: .chrome))
+        XCTAssertEqual(displayed.drop.removedIDs.count, 3)
+        XCTAssertEqual(displayed.drop.managedRemovalCount(scope: model.scope, installationID: displayed.installationID), 3)
+
+        let second = try await send(reduced, type: .applyPoll)
+        XCTAssertFalse(second.accepted)
+        let latest = try XCTUnwrap(model.pendingDrop(for: .chrome))
+        await model.confirmDrop(for: .chrome, id: displayed.drop.id)
+        XCTAssertFalse(model.canManage)
+        await model.confirmDrop(for: .chrome, id: latest.drop.id)
+        XCTAssertTrue(model.canManage)
+        XCTAssertNil(model.pendingDrop(for: .chrome))
+        await model.previewSync()
+        XCTAssertNotNil(model.applyPlan)
+        XCTAssertEqual(try Data(contentsOf: plist), original)
     }
 
     @MainActor

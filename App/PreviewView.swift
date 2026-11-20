@@ -159,6 +159,21 @@ private struct SyncPane: View {
                     Text("サンプルモードでは同梱データを表示します。")
                         .foregroundStyle(.secondary)
                 }
+                ForEach(BrowserSource.allCases, id: \.self) { browser in
+                    if let pending = model.pendingDrop(for: browser) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("\(browser.label)で前回の取得から\(pending.drop.removedIDs.count)件減少しました。").foregroundStyle(.orange)
+                            if let count = pending.drop.managedRemovalCount(scope: model.scope, installationID: pending.installationID) {
+                                Text("管理フォルダに影響する消失は\(count)件です。")
+                            } else {
+                                Text("この取得に対応する管理フォルダは未承認です。")
+                            }
+                            Button("意図した削除として確認し、取得前バックアップを保存") {
+                                Task { await model.confirmDrop(for: browser, id: pending.drop.id) }
+                            }.disabled(model.paused || model.busyApplying)
+                        }
+                    }
+                }
                 if let source = model.safari.observation?.current, let target = model.chrome.observation?.current {
                     Picker("Safariの管理フォルダ", selection: $model.safariFolder) {
                         Text("選択してください").tag("")

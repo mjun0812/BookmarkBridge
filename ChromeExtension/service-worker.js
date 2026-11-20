@@ -75,17 +75,12 @@ async function send(type, profileKey, payload, receipt, startApply = false, atte
 async function handle(request) {
   await chrome.storage.local.set({ profileKey: request.profileKey });
   if (request.action === "read") {
-    let pinged = false;
-    try {
-      await send("ping", request.profileKey);
-      pinged = true;
-      const nodes = await chrome.bookmarks.getTree();
-      const response = await send("snapshot", request.profileKey, { nodes });
-      return { status: `Accepted ${response.nodeCount} items. No changes were made.` };
-    } catch (error) {
-      if (pinged) { try { await send("readError", request.profileKey); } catch {} }
-      throw error;
-    }
+    await send("ping", request.profileKey);
+    let nodes;
+    try { nodes = await chrome.bookmarks.getTree(); }
+    catch (error) { try { await send("readError", request.profileKey); } catch {} throw error; }
+    const response = await send("snapshot", request.profileKey, { nodes });
+    return { status: `Accepted ${response.nodeCount} items. No changes were made.` };
   }
   const saved = await chrome.storage.local.get("lastApplyReceipt");
   let receipt = saved.lastApplyReceipt?.profileKey === request.profileKey ? saved.lastApplyReceipt.receipt : undefined;

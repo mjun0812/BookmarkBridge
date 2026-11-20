@@ -61,10 +61,11 @@ extension SyncCoordinator {
     }
 
     func ingestForSync(_ tree: ParsedTree, for key: SourceKey, installationID: UUID? = nil) throws -> Observation {
+        guard tree.warnings.isEmpty else { throw AcquisitionError.incomplete }
         try store.prepareApplyStorage()
         let run = try store.activeRun()
-        let previouslyConfirmed = try store.observation(for: key)?.current.externalNodes == tree.nodes
-        var confirmed = previouslyConfirmed
+        let previous = try store.observation(for: key)?.current
+        var confirmed = previous?.externalNodes == tree.nodes
         if let run, let batch = run.sync {
             if key == run.safari.key, batch.expectedSafari == tree.nodes {
                 confirmed = true
@@ -74,7 +75,10 @@ extension SyncCoordinator {
                 confirmed = true
             }
         }
-        guard confirmed || tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
+        let firstChromeWithFolder = key.source == .chrome && previous == nil && tree.nodes.contains {
+            $0.url == nil && !$0.protectedRoot && $0.unmodifiable != true
+        }
+        guard confirmed || firstChromeWithFolder || tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
         return try store.accept(tree, for: key, confirmedChange: confirmed)
     }
 
