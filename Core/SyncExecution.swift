@@ -40,17 +40,17 @@ extension SnapshotStore {
 
 extension SyncCoordinator {
     func previewSync(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID,
-                     preference: BrowserSource? = nil) throws -> ApplyPlan {
+                     choices: [SyncConflict.ID: BrowserSource] = [:]) throws -> ApplyPlan {
         try store.prepareApplyStorage()
         guard try store.activeRun() == nil else { throw ApplyError.stopped("開始済みの計画を完了するか中止してください。") }
         let scope = try syncScope(safari: safari, chrome: chrome, installationID: installationID)
         try store.checkUnresolvedCreates()
         return try SyncPlanner.plan(scope: scope, safari: safari, chrome: chrome,
-                                    baseline: store.syncBaseline(for: scope), links: store.applyLinks(scope), preference: preference)
+                                    baseline: store.syncBaseline(for: scope), links: store.applyLinks(scope), choices: choices)
     }
 
     func approveSync(_ plan: ApplyPlan, largeApproved: Bool, deletesApproved: Bool) throws {
-        guard let batch = plan.sync, plan.held.isEmpty, batch.conflicts.isEmpty || batch.preference != nil else {
+        guard let batch = plan.sync, let preview = batch.preview, plan.held.isEmpty, !preview.hasUnresolvedConflicts else {
             throw ApplyError.stopped("保留中の対応付けや競合を解決してください。")
         }
         guard !batch.deletes || deletesApproved else { throw ApplyError.stopped("削除の確認が必要です。") }
@@ -117,9 +117,9 @@ extension SyncCoordinator {
             return (nil, "初回同期のプレビューを承認してください。")
         }
         let run = try SyncPlanner.plan(scope: scope, safari: safari, chrome: chrome, baseline: baseline,
-                                       links: store.applyLinks(scope), preference: nil)
+                                       links: store.applyLinks(scope))
         let batch = run.sync!
-        if !run.held.isEmpty || !batch.conflicts.isEmpty { return (nil, "同期を保留しました。プレビューで競合と対応付けを確認してください。") }
+        if !run.held.isEmpty || batch.preview!.hasUnresolvedConflicts { return (nil, "同期を保留しました。プレビューで競合と対応付けを確認してください。") }
         if batch.deletes || run.requiresLargeApproval { return (nil, "同期を保留しました。プレビューで削除または大量変更を承認してください。") }
         if !batch.safariEdits.isEmpty && safariTarget == nil { return (nil, "Safariへの書き戻しは無効です。プレビューで手動反映の内容を確認してください。") }
         if batch.safariEdits.isEmpty && batch.chromeEdits.isEmpty {

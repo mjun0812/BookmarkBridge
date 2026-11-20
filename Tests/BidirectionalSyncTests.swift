@@ -28,6 +28,15 @@ final class BidirectionalSyncTests: XCTestCase {
         let edits = try XCTUnwrap(preview.sync?.safariEdits)
         XCTAssertEqual(Set(edits.map(\.kind)), [.added, .updated, .moved, .reordered, .deleted])
         XCTAssertTrue(preview.requiresLargeApproval)
+        let move = try XCTUnwrap(edits.first { $0.kind == .moved })
+        XCTAssertEqual(move.movePaths?.before, "Managed / A")
+        XCTAssertEqual(move.movePaths?.after, "Managed / B")
+        let impact = try XCTUnwrap(preview.sync?.preview?.safariImpact)
+        XCTAssertEqual(impact.affected, 3)
+        XCTAssertEqual(impact.existing, 5)
+        XCTAssertEqual(impact.percentage, 0.6)
+        XCTAssertTrue(impact.reachesPercentageLimit)
+        XCTAssertFalse(impact.reachesCountLimit)
         let waiting = try await poll(actor, chrome: currentChrome)
         XCTAssertNil(waiting.0)
         XCTAssertEqual(try Data(contentsOf: plist), original)
@@ -176,22 +185,35 @@ final class BidirectionalSyncTests: XCTestCase {
         let actor = try coordinator(writeback: true)
         _ = try seedSafari()
         try await establishBaseline(actor)
-        _ = try seedSafari(a: [leaf("one", "Safari title", "safari-url"), leaf("two", "Two", "two"), leaf("three", "Three", "three")])
-        let current = chromeTree(a: [leaf("one", "Chrome title", "one"), leaf("two", "Two", "two"), leaf("three", "Three", "three")])
+        _ = try seedSafari(a: [leaf("one", "Safari title", "safari-url"), leaf("two", "Safari two", "two"), leaf("three", "Three", "three")])
+        let current = chromeTree(a: [leaf("one", "Chrome title", "one"), leaf("two", "Chrome two", "two"), leaf("three", "Three", "three")])
         let conflict = try await preview(actor, chrome: current)
-        XCTAssertEqual(conflict.sync?.conflicts.count, 1)
+        let conflicts = try XCTUnwrap(conflict.sync?.preview?.conflicts)
+        XCTAssertEqual(conflicts.count, 2)
+        let first = try XCTUnwrap(conflicts.first { $0.id.safari == "one" })
+        let second = try XCTUnwrap(conflicts.first { $0.id.safari == "two" })
+        XCTAssertEqual(first.id.kind, .title)
+        XCTAssertEqual(first.safariPath, "Managed / A / Safari title")
+        XCTAssertEqual(first.chromePath, "Bookmarks Bar / Managed / A / Chrome title")
+        XCTAssertEqual(first.safariValue, "Safari title")
+        XCTAssertEqual(first.chromeValue, "Chrome title")
         XCTAssertTrue(conflict.sync?.chromeEdits.isEmpty == true)
         await assertApprovalRejected(actor, conflict, large: true, deletes: true)
-        let resolved = try await preview(actor, chrome: current, preference: .chrome)
+        let partial = try await preview(actor, chrome: current, choices: [first.id: .chrome])
+        XCTAssertTrue(partial.sync?.preview?.hasUnresolvedConflicts == true)
+        await assertApprovalRejected(actor, partial, large: true, deletes: true)
+        let resolved = try await preview(actor, chrome: current, choices: [first.id: .chrome, second.id: .safari])
+        XCTAssertFalse(try XCTUnwrap(resolved.sync?.preview?.hasUnresolvedConflicts))
         let safariEdit = try XCTUnwrap(resolved.sync?.safariEdits.first?.after)
-        let chromeEdit = try XCTUnwrap(resolved.sync?.chromeEdits.first?.after)
+        let chromeEdits = try XCTUnwrap(resolved.sync?.chromeEdits.compactMap(\.after))
         XCTAssertEqual(safariEdit.title, "Chrome title")
-        XCTAssertEqual(chromeEdit.url, "https://sync.example/safari-url")
+        XCTAssertTrue(chromeEdits.contains { $0.title == "Chrome title" && $0.url == "https://sync.example/safari-url" })
+        XCTAssertTrue(chromeEdits.contains { $0.title == "Safari two" })
 
         let moved = chromeTree(a: [leaf("two", "Two", "two"), leaf("three", "Three", "three")],
                                outside: [leaf("one", "Chrome title", "one")])
         do {
-            _ = try await preview(actor, chrome: moved, preference: .safari)
+            _ = try await preview(actor, chrome: moved)
             XCTFail("A mapped item outside the managed folder must stop the plan")
         } catch let error as ApplyError {
             XCTAssertTrue(error.localizedDescription.contains("外へ移動"))
@@ -208,10 +230,40 @@ final class BidirectionalSyncTests: XCTestCase {
         let withoutFolder = ParsedTree(nodes: originalChrome.nodes.filter { $0.externalID != "a" && $0.parentID != "a" }
             .map { $0.parentID == "managed" ? place($0, in: "managed", at: $0.position - 1) : $0 }, warnings: [])
         let conflict = try await preview(actor, chrome: withoutFolder)
-        XCTAssertTrue(conflict.sync?.conflicts.contains { $0.contains("A") } == true)
-        let keep = try await preview(actor, chrome: withoutFolder, preference: .safari)
+        let conflicts = try XCTUnwrap(conflict.sync?.preview?.conflicts)
+        XCTAssertEqual(conflicts.count, 1)
+        let subtree = try XCTUnwrap(conflicts.first)
+        XCTAssertEqual(subtree.id.kind, .subtree)
+        XCTAssertEqual(subtree.safariPath, "Managed / A")
+        XCTAssertEqual(subtree.chromePath, "Bookmarks Bar / Managed / A")
+        let keep = try await preview(actor, chrome: withoutFolder, choices: [subtree.id: .safari])
         XCTAssertEqual(keep.sync?.chromeEdits.filter { $0.kind == .added }.count, 4)
         XCTAssertTrue(keep.sync?.safariEdits.isEmpty == true)
+        let remove = try await preview(actor, chrome: withoutFolder, choices: [subtree.id: .chrome])
+        XCTAssertEqual(remove.sync?.safariEdits.filter { $0.kind == .deleted }.count, 4)
+        await assertApprovalRejected(actor, remove, large: true, deletes: false)
+    }
+
+    func testOrderConflictShowsBothPathsAndOrders() async throws {
+        let actor = try coordinator()
+        let children = defaultChildren()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        _ = try seedSafari(a: [children[1], children[0], children[2]])
+        let reorderedChrome = chromeTree(a: [children[0], children[2], children[1]])
+        let result = try await preview(actor, chrome: reorderedChrome)
+        let conflict = try XCTUnwrap(result.sync?.preview?.conflicts.first)
+        XCTAssertEqual(conflict.id.kind, .order)
+        XCTAssertEqual(conflict.safariPath, "Managed / A")
+        XCTAssertEqual(conflict.chromePath, "Bookmarks Bar / Managed / A")
+        func titles(_ value: String) -> [Substring] {
+            value.split(separator: "\n").map { $0.prefix { $0 != " " } }
+        }
+        XCTAssertEqual(titles(conflict.safariValue), ["Two", "One", "Three"])
+        XCTAssertEqual(titles(conflict.chromeValue), ["One", "Three", "Two"])
+        let chosen = try await preview(actor, chrome: reorderedChrome, choices: [conflict.id: .chrome])
+        let items = try XCTUnwrap(chosen.sync?.desired.filter { $0.value.url != nil }.sorted { $0.value.position < $1.value.position })
+        XCTAssertEqual(items.map(\.value.title), ["One", "Three", "Two"])
     }
 
     func testCancelledRunKeepsTheIDsOfAWriteAlreadyVerifiedInSafari() async throws {
@@ -228,7 +280,7 @@ final class BidirectionalSyncTests: XCTestCase {
                                           leaf("new-chrome", "Renamed after cancel", "new")], extra: 12)
         let preview = try await preview(actor, chrome: editedChrome)
         XCTAssertEqual(preview.sync?.items.first { $0.chromeID == "new-chrome" }?.safariID, newSafariID)
-        XCTAssertEqual(preview.sync?.conflicts.count, 1)
+        XCTAssertEqual(preview.sync?.preview?.conflicts.count, 1)
         XCTAssertTrue(preview.sync?.safariEdits.isEmpty == true)
     }
 
@@ -259,6 +311,59 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertTrue(done.1.contains("同期結果"))
         let (repeatCommand, _) = try await poll(actor, chrome: edited)
         XCTAssertNil(repeatCommand)
+    }
+
+    func testSingleChangeInSmallScopeAutoAppliesButSingleDeletionRequiresApproval() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        _ = try seedSafari(a: Array(defaultChildren().dropLast()))
+        let deletion = try await preview(actor, chrome: chromeTree())
+        XCTAssertFalse(deletion.requiresLargeApproval)
+        XCTAssertTrue(deletion.sync?.deletes == true)
+        await assertApprovalRejected(actor, deletion, large: false, deletes: false)
+        let waiting = try await poll(actor, chrome: chromeTree())
+        XCTAssertNil(waiting.0)
+
+        _ = try seedSafari(a: defaultChildren(), b: [leaf("new", "New", "new")])
+        let addition = try await preview(actor, chrome: chromeTree())
+        XCTAssertFalse(addition.requiresLargeApproval)
+        let automatic = try await poll(actor, chrome: chromeTree())
+        XCTAssertEqual(automatic.0?.phase, "create")
+        XCTAssertEqual(automatic.0?.parentID, "b")
+    }
+
+    func testImpactForAnEmptyDestinationAndTheAbsoluteCountLimit() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari(a: [defaultChildren()[0]])
+        let empty = chromeTree(a: [])
+        let (safari, chrome) = try await acquire(actor, chrome: empty)
+        _ = try await actor.approveScope(safari: safari, chrome: chrome, safariRoot: "a", chromeRoot: "a", installationID: installation)
+        let single = try await preview(actor, chrome: empty)
+        let impact = try XCTUnwrap(single.sync?.preview?.chromeImpact)
+        XCTAssertEqual(impact.affected, 1)
+        XCTAssertEqual(impact.existing, 0)
+        XCTAssertNil(impact.percentage)
+        XCTAssertFalse(single.requiresLargeApproval)
+
+        _ = try seedSafari()
+        let multiple = try await preview(actor, chrome: empty)
+        XCTAssertTrue(multiple.requiresLargeApproval)
+        XCTAssertTrue(multiple.sync?.preview?.chromeImpact.addsMultipleToEmptyFolder == true)
+
+        let largeTree = chromeTree(extra: 260)
+        _ = try seedSafari(a: defaultChildren() + (0..<25).map {
+            leaf("added-\($0)", "Added \($0)", "added-\($0)")
+        }, extra: 260)
+        let (largeSafari, largeChrome) = try await acquire(actor, chrome: largeTree)
+        _ = try await actor.approveScope(safari: largeSafari, chrome: largeChrome, safariRoot: "managed", chromeRoot: "managed", installationID: installation)
+        let large = try await preview(actor, chrome: largeTree)
+        XCTAssertTrue(large.requiresLargeApproval)
+        let largeImpact = try XCTUnwrap(large.sync?.preview?.chromeImpact)
+        XCTAssertEqual(largeImpact.affected, 25)
+        XCTAssertEqual(largeImpact.existing, 265)
+        XCTAssertTrue(largeImpact.reachesCountLimit)
+        XCTAssertFalse(largeImpact.reachesPercentageLimit)
     }
 
     func testUncertainChromeCreateIsHeldWithoutReissuingItsCommand() async throws {
@@ -309,9 +414,9 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertTrue(finish.1.contains("同期結果"), finish.1)
     }
 
-    private func preview(_ actor: SyncCoordinator, chrome tree: ParsedTree, preference: BrowserSource? = nil) async throws -> ApplyPlan {
+    private func preview(_ actor: SyncCoordinator, chrome tree: ParsedTree, choices: [SyncConflict.ID: BrowserSource] = [:]) async throws -> ApplyPlan {
         let (s, c) = try await acquire(actor, chrome: tree)
-        return try await actor.previewSync(safari: s, chrome: c, installationID: installation, preference: preference)
+        return try await actor.previewSync(safari: s, chrome: c, installationID: installation, choices: choices)
     }
 
     private func poll(_ actor: SyncCoordinator, chrome tree: ParsedTree) async throws -> (ChromeCommand?, String) {
