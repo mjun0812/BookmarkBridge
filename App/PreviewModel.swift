@@ -60,12 +60,11 @@ final class PreviewModel: ObservableObject {
     private var safariKey: SourceKey { SourceKey(source: .safari, profile: sample ? "sample" : "default") }
     private var chromeKey: SourceKey { SourceKey(source: .chrome, profile: sample ? "sample" : profile) }
 
-    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = .standard, safariURL: URL? = nil, sample: Bool = CommandLine.arguments.contains("--sample"),
-         safariWriteback: Bool = CommandLine.arguments.contains("--enable-safari-writeback")) {
+    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = .standard, safariURL: URL? = nil, sample: Bool = CommandLine.arguments.contains("--sample")) {
         umask(0o077)
         self.sample = sample
         self.defaults = defaults
-        safariWritebackEnabled = !sample && safariWriteback
+        safariWritebackEnabled = !sample
         let monitoringPaused = !sample && defaults.bool(forKey: "monitorPaused")
         paused = monitoringPaused
         self.safariURL = safariURL ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist")

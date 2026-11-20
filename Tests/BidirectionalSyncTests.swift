@@ -149,7 +149,7 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: backups.path))
     }
 
-    func testSafariWritebackDefaultsToDisabledAndAnInvalidReadCannotProduceAPlan() async throws {
+    func testMissingSafariTargetAndInvalidReadCannotProduceAWrite() async throws {
         let actor = try coordinator()
         let original = try seedSafari(extra: 12)
         try await establishBaseline(actor, chrome: chromeTree(extra: 12))

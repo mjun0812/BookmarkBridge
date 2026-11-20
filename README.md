@@ -4,7 +4,7 @@ BookmarkBridgeは、SafariとChromeのブックマークを比較し、選んだ
 フォルダとブックマークの追加、更新、移動、並び替え、削除に対応する。
 初回同期、競合、削除、大量変更の内容は、同期プレビューで確認できる。
 
-初期設定では、Safariへの書き戻しを無効にしている。比較、バックアップ、同期はMac内で処理する。
+比較、バックアップ、同期はMac内で処理する。
 処理の途中で停止した場合は、再取得した状態を操作記録と比べてから続行する。
 
 ## ビルドと起動
@@ -45,7 +45,6 @@ open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
 通常起動では `~/Library/Safari/Bookmarks.plist` を約2分ごととMacのスリープ復帰時に読み取る。
 メニューまたは比較画面の「Safariを再取得」でも更新できる。
 読み取り前後にファイルのサイズ・更新時刻・ファイル番号を比較する。
-通常起動でのSafariは読み取り専用。
 
 権限が不足すると、Safari側にエラーと設定手順を表示する。
 利用者が実データの取得を許可する場合は、システム設定の「プライバシーとセキュリティ」から「フルディスクアクセス」を開き、ビルドしたBookmarkBridgeを追加して再起動する。
@@ -147,13 +146,7 @@ Chromeへの作成は一時タイトルで発行し、再取得で作成IDを確
 
 ### Safariへの書き戻し
 
-既定の設定では、Safariへの変更が必要な計画を保留する。「同期」タブのプレビューで反映内容を確認し、Safari側で手動反映してから両ブラウザを再取得する。
-
-専用環境でGoと判定した後、通常起動の代わりに次の引数を付けて起動すると、そのプロセスで書き戻しが有効になる。 [専用環境での検証手順](docs/p3-safari-plist-verification.md)
-
-```sh
-open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app --args --enable-safari-writeback
-```
+通常起動では、承認した管理フォルダへのSafari書き戻しが有効になる。サンプルモードでは同梱データだけを読み取る。 [P3の検証結果とGo判定](docs/p3-safari-plist-verification.md#p3の実データ検証とgo判定)
 
 書き戻しにはSafariの終了が必要。アプリは書き込み前のplistを「Safari Backups」ディレクトリへコピーし、ブックマークと `Sync.Changes` を同じ置換で保存する。
 アプリの操作記録は、両ブラウザを再取得して確認したMac上の結果を示す。iPhoneとiPadへの反映は、それぞれの端末で確認する。

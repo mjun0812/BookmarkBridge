@@ -362,6 +362,7 @@ final class BookmarkTests: XCTestCase {
         XCTAssertTrue(model.safari.canPreview)
         let sample = PreviewModel(directory: directory, defaults: defaults, sample: true)
         XCTAssertFalse(sample.canSetLogin)
+        XCTAssertFalse(sample.safariWritebackEnabled)
     }
 
     @MainActor
@@ -955,7 +956,6 @@ final class ChromeApplyTests: XCTestCase {
         await model.approveFolders()
         XCTAssertNotNil(model.scope)
         await model.previewSync()
-        XCTAssertFalse(model.safariWritebackEnabled)
         XCTAssertEqual(model.applyPlan?.sync?.chromeEdits.count, 1)
         model.largeApproved = true
         await model.approveSync()
@@ -977,10 +977,30 @@ final class ChromeApplyTests: XCTestCase {
         XCTAssertEqual(model.applyHistory.first?.status, "complete")
         await model.previewSync()
         XCTAssertTrue(model.applyPlan?.sync?.chromeEdits.isEmpty == true)
-        XCTAssertEqual(try Data(contentsOf: file), try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0))
+        let original = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        XCTAssertEqual(try Data(contentsOf: file), original)
+
+        let edited = Data(String(decoding: finalized, as: UTF8.self).replacingOccurrences(of: "\"title\":\"New\"", with: "\"title\":\"Edited in Chrome\"").utf8)
+        _ = try await request(.snapshot, tree: edited)
+        await model.previewSync()
+        XCTAssertEqual(model.applyPlan?.sync?.safariEdits.map(\.kind), [.updated])
+        model.largeApproved = true
+        await model.approveSync()
+        XCTAssertEqual(model.applyHistory.first?.status, "prepared")
+        XCTAssertEqual(try Data(contentsOf: file), original)
+        let write = try await request(.applyPoll, tree: edited)
+        XCTAssertTrue(write.accepted)
+        XCTAssertNil(write.command)
+        XCTAssertEqual(try SafariReader.read(file).nodes.first { $0.externalID == "source-leaf" }?.title, "Edited in Chrome")
+        let backups = try FileManager.default.contentsOfDirectory(at: directory.appendingPathComponent("Safari Backups"), includingPropertiesForKeys: nil)
+        XCTAssertEqual(backups.count, 1)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(backups.first).appendingPathComponent("Bookmarks.plist")), original)
+        _ = try await request(.applyPoll, tree: edited)
+        XCTAssertEqual(model.applyHistory.first?.status, "complete")
+
         let trustedSafari = model.safari.observation?.current
         try FileManager.default.removeItem(at: file)
-        let failedRead = try await request(.applyPoll, tree: finalized)
+        let failedRead = try await request(.applyPoll, tree: edited)
         XCTAssertFalse(failedRead.accepted)
         XCTAssertNil(failedRead.command)
         XCTAssertTrue(model.safari.phase == .failed)

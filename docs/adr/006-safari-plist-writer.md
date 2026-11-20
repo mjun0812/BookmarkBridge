@@ -12,4 +12,8 @@ BookMacsterとSynkmarkはSafariのブックマークファイルを直接扱う�
 
 Writerはユーザーが選ぶフォルダを境界とし、項目の追加、更新、移動、並び替え、削除をUUIDで指定する。元のplistの形式と、編集対象外の項目、既存の同期情報、未知のキーを保持する。切り離された読み取り結果から操作を検証し、書き込み時はファイルコーディネーションとSafariのロックを使う。ロックの先約がある場合や適用前に元ファイルが変わった場合は停止する。実ファイルの置換はSafariを終了した状態で行い、置換直前のバイト列を専用のバックアップに保存する。 [Safari Bookmarks Syncのロック処理](https://github.com/lengmuning/bookmarks/blob/145a1ef81b7103e02b2fe9aef06001e57242a01d/macos-app/BookmarksSyncCore/BookmarksFile.swift#L134)
 
-`Sync.Changes` に記録した操作は、Safari側が処理するまで保留になる。P3では専用環境でSafari標準UIの操作による保存を起こし、別端末への到着を確かめる。P4ではWriterを同期フローに組み込み、ローカルでの適用とiCloud上の観測を区別する。ファイル形式はSafariの非公開仕様であり、macOSやSafariの更新後はコピーと専用環境で再検証する。 [専用環境での試験手順](../p3-safari-plist-verification.md)
+`Sync.Changes` に記録した操作は、Safari側が処理するまで保留になる。アプリはMac上での適用結果を記録する。iCloudでの伝播は別端末で確認する。ファイル形式はSafariの非公開仕様であり、macOSやSafariの更新後はコピーと専用環境で再検証する。 [専用環境での試験手順](../p3-safari-plist-verification.md)
+
+## P3のGo判定
+
+2026-11-20に、作者は普段使いのMacとiPhoneでの実データ検証をもとにP3をGoと判定した。この判断を受け、通常起動でSafariへの書き戻しを有効にする。検証の範囲、手順書の基準に達していない点、未確認事項は検証記録に記載する。 [P3の実データ検証とGo判定](../p3-safari-plist-verification.md#p3の実データ検証とgo判定)

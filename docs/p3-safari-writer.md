@@ -1,8 +1,8 @@
 # P3 Safari Writerの事前検証
 
-この文書は2026-11-19時点の候補比較を記録したもの。採用方式は [ADR-006](adr/006-safari-plist-writer.md)、現行の実機試験は [plist書き戻しの検証手順](p3-safari-plist-verification.md) を参照。
+この文書は2026-11-19時点の候補比較を記録したもの。採用方式、検証手順、翌日の判断はそれぞれの記録を参照。 [ADR-006](adr/006-safari-plist-writer.md) · [plist書き戻しの検証手順](p3-safari-plist-verification.md) · [P3の実データ検証とGo判定](p3-safari-plist-verification.md#p3の実データ検証とgo判定)
 
-専用環境では、Safariの標準UIをAccessibility APIで操作する方式を先に試す。合成データを入れたAppKitの入力欄では、別プロセスから値を書き換えて再取得できた。手動反映の候補にはSafariのHTMLインポートがあり、BookmarkBridgeの既存のバックアップ機能で同形式のHTMLを書き出せる。Safari実機での操作とiCloud伝播は未検証のため、Go/No-Goは保留とする。
+当時は、専用環境でSafariの標準UIをAccessibility APIで操作する方式を先に試す方針だった。合成データを入れたAppKitの入力欄では、別プロセスから値を書き換えて再取得できた。手動反映の候補にはSafariのHTMLインポートがあり、BookmarkBridgeの既存のバックアップ機能で同形式のHTMLを書き出せる。事前検証の時点ではSafari実機での操作とiCloud伝播が未検証だったため、Go/No-Goは保留した。
 
 2026-11-19に、Apple Silicon、macOS 27.2.1 (26B131)、Safari 27.2 (22625.2.8.11.9)、Xcode 27.2 (27B52)で調査した。Safari本体に対してはアプリのバージョンとスクリプト用語辞書を調べた。実行した検証は合成データに限定し、普段使いのSafariのブックマークとiCloudは操作していない。対象はP3の事前検証までとする。[Issue #15](https://github.com/mjun0812/note/issues/15) · [技術設計書 §7.3・§15.3](https://github.com/mjun0812/note/blob/main/sources/dev/2026-11-16_bookmarkbridge-technical-design.md)
 

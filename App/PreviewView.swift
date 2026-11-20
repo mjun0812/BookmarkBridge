@@ -5,12 +5,12 @@ struct PreviewView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Label("ブックマーク比較とChrome反映", systemImage: "eye")
+                Label("ブックマークの比較と同期", systemImage: "eye")
                     .font(.title2.bold())
                 Spacer()
                 Button("Safariを再取得") { Task { await model.refreshSafari() } }
             }
-            Text("一覧と比較は読み取り専用です。Chromeへの反映は専用タブで承認します。")
+            Text("一覧と比較は読み取り専用です。管理フォルダの同期は「同期」タブで設定します。")
                 .foregroundStyle(.secondary)
             if model.paused { Text("一時停止中: メニューから再開すると両ブラウザを再取得します。").foregroundStyle(.orange) }
             if let error = model.startupError { Text(error).foregroundStyle(.red) }
@@ -154,9 +154,9 @@ private struct SyncPane: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if model.safariWritebackEnabled {
-                    Text("Safariへの書き戻しは有効です。反映時はSafariを終了してください。")
+                    Text("Safariへの反映時はSafariを終了してください。")
                 } else {
-                    Text("Safariへの書き戻しは無効です。Safari側で必要な変更を手動で反映できます。")
+                    Text("サンプルモードでは同梱データを表示します。")
                         .foregroundStyle(.secondary)
                 }
                 if let source = model.safari.observation?.current, let target = model.chrome.observation?.current {
@@ -198,17 +198,13 @@ private struct SyncPane: View {
                     }
                     edits(batch.safariEdits, destination: .safari)
                     edits(batch.chromeEdits, destination: .chrome)
-                    if !model.safariWritebackEnabled && !batch.safariEdits.isEmpty {
-                        Text("Safariへの変更を手動で反映し、両ブラウザを再取得してください。").foregroundStyle(.orange)
-                    }
                     if batch.deletes { Toggle("この計画に含まれる削除を承認する", isOn: $model.deletesApproved) }
                     if plan.requiresLargeApproval {
                         Toggle("大量変更の件数を確認し、この計画に限って再承認する", isOn: $model.largeApproved)
                     }
                     Button("この計画を承認してバックアップを保存") { Task { await model.approveSync() } }
                         .disabled(!model.canManage || !plan.held.isEmpty || (!batch.conflicts.isEmpty && batch.preference == nil)
-                            || (batch.deletes && !model.deletesApproved) || (plan.requiresLargeApproval && !model.largeApproved)
-                            || (!model.safariWritebackEnabled && !batch.safariEdits.isEmpty))
+                            || (batch.deletes && !model.deletesApproved) || (plan.requiresLargeApproval && !model.largeApproved))
                 }
                 if let message = model.applyMessage { Text(message).textSelection(.enabled) }
                 if let active = model.applyHistory.first(where: { $0.status == "prepared" }) {
