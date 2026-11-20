@@ -14,12 +14,17 @@ struct PreviewView: View {
                 .foregroundStyle(.secondary)
             if model.paused { Text("一時停止中。再取得と同期プレビューで、書き込まずに変更を確認できます。").foregroundStyle(.orange) }
             if let error = model.startupError { Text(error).foregroundStyle(.red) }
-            HStack {
-                Text("Chromeプロファイルキー")
-                TextField("chrome-default", text: $model.profileInput).frame(width: 200)
-                Button("選択") { Task { await model.selectProfile() } }
-                Text("Chromeの拡張でも同じキーを指定して再取得してください。")
+            if model.sample {
+                Text("サンプルモードで同梱のSafariとChromeのデータを表示しています。")
                     .font(.caption).foregroundStyle(.secondary)
+            } else {
+                HStack {
+                    Text("Chromeプロファイルキー")
+                    TextField("chrome-default", text: $model.profileInput).frame(width: 200)
+                    Button("選択") { Task { await model.selectProfile() } }
+                    Text("同期に使うChromeプロファイルの拡張でキーを「\(model.profile)」に設定し、「Read and send to app」を押してください。")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             TabView {
                 HSplitView {
@@ -63,6 +68,7 @@ struct PreviewView: View {
 private struct SourceHeader: View {
     let source: BrowserSource
     let state: SourceViewState
+    @Environment(\.openURL) private var openURL
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(source.label).font(.title3.bold())
@@ -72,6 +78,11 @@ private struct SourceHeader: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let error = state.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
+            if state.phase == .failed && state.needsFullDiskAccess {
+                Button("フルディスクアクセスの設定を開く") {
+                    openURL(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")!)
+                }
+            }
         }
     }
 }
@@ -155,9 +166,6 @@ private struct SyncPane: View {
             VStack(alignment: .leading, spacing: 14) {
                 if model.safariWritebackEnabled {
                     Text("Safariへの反映時はSafariを終了してください。")
-                } else {
-                    Text("サンプルモードでは同梱データを表示します。")
-                        .foregroundStyle(.secondary)
                 }
                 ForEach(BrowserSource.allCases, id: \.self) { browser in
                     if let pending = model.pendingDrop(for: browser) {
@@ -186,10 +194,14 @@ private struct SyncPane: View {
                                 Text(target.path(for: node)).tag(node.externalID)
                             }
                         }
-                    }.disabled(model.busyApplying || model.previewingSync)
+                    }.disabled(model.sample || model.busyApplying || model.previewingSync)
                     Text("Safari: \(source.key.profile) / Chrome: \(target.key.profile)").textSelection(.enabled)
                 }
                 if let identity = model.installationID { Text("拡張インストール: \(identity.uuidString)").font(.caption).textSelection(.enabled) }
+                if model.sample {
+                    Text("サンプルモードでは同梱データの一覧と比較を確認できます。管理フォルダの承認、同期プレビュー、競合の解決、操作記録の確認には通常モードでの接続が必要です。")
+                        .foregroundStyle(.secondary)
+                }
                 Button("選択したフォルダ・プロファイルの対応付けを承認") { Task { await model.approveFolders() } }
                     .disabled(!model.canReviewSync || model.previewingSync || model.safariFolder.isEmpty || model.chromeFolder.isEmpty)
                 if let scope = model.scope {

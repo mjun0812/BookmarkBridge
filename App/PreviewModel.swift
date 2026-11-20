@@ -10,6 +10,7 @@ struct SourceViewState {
     var observation: Observation?
     var error: String?
     var pendingDrop: (drop: AcquisitionDrop, installationID: UUID?)?
+    var needsFullDiskAccess = false
     var canPreview: Bool { phase == .fresh }
     var status: String {
         switch phase {
@@ -25,6 +26,7 @@ struct SourceViewState {
         phase = .failed
         self.error = error.localizedDescription
         pendingDrop = (error as? AcquisitionDrop).map { ($0, installationID) }
+        needsFullDiskAccess = error as? AcquisitionError == .permissionDenied
     }
 }
 
@@ -71,7 +73,7 @@ final class PreviewModel: ObservableObject {
     let safariWritebackEnabled: Bool
     private var chromeGeneration = UUID()
     private var server: IPCServer?
-    private let sample: Bool
+    let sample: Bool
     private var safariKey: SourceKey { SourceKey(source: .safari, profile: sample ? "sample" : "default") }
     private var chromeKey: SourceKey { SourceKey(source: .chrome, profile: sample ? "sample" : profile) }
 
@@ -147,6 +149,7 @@ final class PreviewModel: ObservableObject {
         safari.phase = .loading
         safari.error = nil
         safari.pendingDrop = nil
+        safari.needsFullDiskAccess = false
         let url = sample ? Bundle.main.url(forResource: "safari-sample", withExtension: "plist")! : safariURL
         let key = safariKey
         let apply = sample ? nil : applyCoordinator
@@ -209,7 +212,6 @@ final class PreviewModel: ObservableObject {
     func setPaused(_ value: Bool) async {
         guard !sample else { return }
         paused = value
-        pollStatus = nil
         invalidateSyncInputs()
         defaults.set(value, forKey: "monitorPaused")
         await applyCoordinator?.setPaused(value)
@@ -225,10 +227,8 @@ final class PreviewModel: ObservableObject {
         sourceEpoch = UUID()
         chrome.phase = chrome.observation == nil ? .waiting : .saved
         safari.phase = safari.observation == nil ? .waiting : .saved
-        applyPlan = nil
-        recoveryIDChanges = nil
-        largeApproved = false
-        deletesApproved = false
+        pollStatus = nil
+        clearSyncPreview()
     }
 
     func wake() async {
@@ -375,7 +375,9 @@ final class PreviewModel: ObservableObject {
                 catch {
                     if message.attempt != nil { await restoreApplyState() }
                     if paused { return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: .paused) }
-                    let status = SyncPollStatus(.safariUnavailable, "Safariの取得に失敗したため反映を停止しています。次の定期取得で再確認します。")
+                    let status = error is AcquisitionDrop
+                        ? SyncPollStatus(.acquisitionReview, error.localizedDescription)
+                        : SyncPollStatus(.safariUnavailable, "Safariの取得に失敗したため反映を停止しています。次の定期取得で再確認します。")
                     applyMessage = status.message
                     return encodeSyncResponse(message.requestId, count: tree.nodes.count,
                         status: status, error: error.localizedDescription)
@@ -408,19 +410,24 @@ final class PreviewModel: ObservableObject {
                 return encodeResponse(message.requestId, type: "snapshotReceived", accepted: true, count: tree.nodes.count)
             }
         } catch {
+            let drop = error as? AcquisitionDrop
             if chromeGeneration == generation {
                 chrome.fail(error, installationID: message.installationID)
                 clearSyncPreview()
-                if error is AcquisitionDrop, message.attempt != nil || message.receipt != nil {
+                if drop != nil, message.attempt != nil || message.receipt != nil {
                     await restoreApplyState()
                 }
                 log.error("Chrome request failed; dispatch stopped")
+            }
+            if let drop, message.type == .applyPoll {
+                return encodeSyncResponse(message.requestId, status: .init(.acquisitionReview, drop.localizedDescription),
+                                          error: drop.localizedDescription)
             }
             return encodeResponse(message.requestId, type: "rejected", accepted: false, error: error.localizedDescription)
         }
     }
 
-    private func encodeSyncResponse(_ id: UUID, count: Int, status: SyncPollStatus, command: ChromeCommand? = nil, error: String? = nil) -> Data {
+    private func encodeSyncResponse(_ id: UUID, count: Int? = nil, status: SyncPollStatus, command: ChromeCommand? = nil, error: String? = nil) -> Data {
         try! JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: id,
             type: error == nil ? "applyCommand" : "rejected", accepted: error == nil, nodeCount: count, error: error,
             command: command, syncPhase: status.phase,
@@ -471,6 +478,7 @@ final class PreviewModel: ObservableObject {
             case .safari: acceptSafari(observation)
             case .chrome: acceptChrome(observation, identity: pending.installationID)
             }
+            pollStatus = nil
             applyMessage = "\(browser.label)の取得前バックアップを保存しました。同期プレビューで反映内容を確認してください。"
         } catch { applyMessage = error.localizedDescription }
     }

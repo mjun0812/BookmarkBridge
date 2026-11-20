@@ -93,7 +93,7 @@ struct SyncBatch: Codable, Sendable {
 
     // Conflict choices and approval details are used before the run is saved.
     private enum CodingKeys: String, CodingKey {
-        case initial, items, desired, safariEdits, chromeEdits, chromeIndex, staged, chromePending
+        case initial, items, desired, safariEdits, chromeEdits, chromeIndex, staged, chromePending, uncertainCreateAttempt
         case expectedSafari, safariVerified, failure
     }
 

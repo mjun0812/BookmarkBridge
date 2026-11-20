@@ -262,7 +262,7 @@ async function testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime() {
       onMessage: event(),
       async sendNativeMessage(host, message) {
         if (phase === "disconnected") throw new Error("private bookmark URL");
-        const accepted = phase !== "safariUnavailable";
+        const accepted = !["safariUnavailable", "acquisitionReview"].includes(phase);
         return { protocolVersion: 1, requestId: message.requestId, accepted,
           type: accepted ? "applyCommand" : "rejected", syncPhase: phase, lastSyncedAt, error: "private bookmark URL" };
       },
@@ -281,6 +281,7 @@ async function testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime() {
     ["paused", /resume.*app/i],
     ["waitingForApproval", /approve/i],
     ["safariUnavailable", /Safari.*app/i],
+    ["acquisitionReview", /app.*Sync tab.*review the acquisition/i],
   ]) {
     phase = state;
     await refresh();

@@ -12,7 +12,10 @@ BookmarkBridgeは、SafariとChromeのブックマークを比較し、選んだ
 ソースからアプリとChrome用のNative Hostをビルドする。
 Xcodeプロジェクトの実行対象はmacOS 14以降で、手動検証はApple SiliconのmacOS 27.2.1とXcode 27.2で行った。
 初回ビルドではSwift Package ManagerがGRDB 6.29.3を取得するため、インターネット接続が必要になる。
-実際のChromeと接続する場合はGoogle ChromeとPython 3も用意する。
+Chromeに接続する場合はGoogle ChromeとPython 3も用意する。
+
+ビルド前にリポジトリを置く場所を決める。Chromeはそのリポジトリの `ChromeExtension/` から拡張を読み込む。
+アプリとNative Hostはビルド後に固定の場所へコピーする。以下の手順では `~/Applications/BookmarkBridge/` を使う。
 
 ```sh
 git clone https://github.com/mjun0812/BookmarkBridge.git
@@ -22,8 +25,10 @@ xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile build
 ```
 
-Xcodeで `BookmarkBridge.xcodeproj` を開き、共有スキーム `BookmarkBridge` を実行してもよい。
+Xcodeで `BookmarkBridge.xcodeproj` を開き、共有スキーム `BookmarkBridge` を実行してもよい。以降のコマンドは上の `xcodebuild` の出力先を使う。
 アプリはApp Sandboxを使わず、ローカル開発用のアドホック署名でビルドする。
+
+## サンプルモード
 
 画面を試すには、起動中のBookmarkBridgeを終了してからサンプルモードで起動する。
 メニューバーの本のアイコンから「比較と差分を開く」を選ぶ。
@@ -34,11 +39,49 @@ Xcodeで `BookmarkBridge.xcodeproj` を開き、共有スキーム `BookmarkBrid
 open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app --args --sample
 ```
 
-実データを取得するには、サンプルモードを終了して、引数を付けずに起動する。
+「階層一覧」と「ブラウザ間の内容差」で同梱データを確認できる。固定データを使うため、「前回観測からの変化」は変化なしになる。
+Safariの許可やChrome拡張の導入は不要。管理フォルダの承認、同期プレビュー、競合の解決、承認後の操作記録の確認には通常モードでの接続が必要になる。
 
-```sh
-open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
-```
+## 初回の接続
+
+1. 起動中のBookmarkBridgeを終了する。リポジトリのルートで次のコマンドを実行し、アプリとNative Hostを配置する。
+
+   ```sh
+   products="$PWD/.build/DerivedData/Build/Products/Debug"
+   install_dir="$HOME/Applications/BookmarkBridge"
+   mkdir -p "$install_dir"
+   ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
+   install -m 755 "$products/BookmarkBridgeNativeHost" "$install_dir/BookmarkBridgeNativeHost"
+   ```
+
+2. 配置した `BookmarkBridge.app` を引数なしで起動する。メニューの「比較と差分を開く」から「階層一覧」を開き、Safariの取得状態を確認する。
+
+   Safariの権限エラーが出たら「フルディスクアクセスの設定を開く」を押す。手動で開く場合は、システム設定の「プライバシーとセキュリティ」から「フルディスクアクセス」を選ぶ。配置した `BookmarkBridge.app` を追加して許可し、アプリを再起動する。
+
+3. 同期に使うChromeプロファイルで `chrome://extensions` を開く。デベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」でリポジトリの `ChromeExtension/` を選ぶ。
+4. リポジトリのルートで、配置したNative Hostの絶対パスを登録する。以下は通常版Chromeのユーザー単位の登録先。試験用ブラウザでは、そのブラウザ専用の `NativeMessagingHosts` ディレクトリを指定する。
+
+   ```sh
+   scripts/register-native-host.sh \
+     "$HOME/Applications/BookmarkBridge/BookmarkBridgeNativeHost" \
+     "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
+   ```
+
+5. アプリと拡張のプロファイルキーをそろえる。初期値は両方とも `chrome-default`。変更する場合は、アプリの「Chromeプロファイルキー」に入力して「選択」を押し、拡張の `Profile key` にも同じ値を入力する。英数字・ハイフン・アンダースコアの1〜64文字を使う。
+6. アプリの「比較と差分を開く」から「階層一覧」を開き、「Safariを再取得」を押す。Chromeでは手順3のプロファイルで拡張を開き、「Read and send to app」を押す。拡張に受信件数が表示され、アプリで両側が「最終取得成功」になり、Chrome側に対象のプロファイルキーが表示されれば接続できている。
+
+接続できない場合は、「階層一覧」の取得状態を確認する。Chrome側が更新されないときは、アプリの起動、拡張を読み込んだプロファイルと両側のキー、登録先、Native Hostの絶対パスを確認する。
+
+### 更新・移設後の再接続
+
+更新時はアプリを終了し、固定の場所にあるアプリとNative Hostを新しいビルドで置き換える。同じ絶対パスにNative Hostを置く場合、登録はそのまま使える。
+拡張を更新した場合は対象プロファイルの `chrome://extensions` で再読み込みする。`ChromeExtension/` の場所を移した場合は、新しいディレクトリを読み込む。
+アプリの更新や移設後にSafariの権限エラーが出たら、現在のアプリの許可を確認して再起動する。
+
+Native Hostを移設した場合は、登録先の `com.mjun0812.bookmarkbridge.json` を確認し、別の場所へ退避する。登録スクリプトは既存ファイルがあると停止する。
+手順4のコマンドを新しいNative Hostの絶対パスで実行する。
+
+更新や移設が終わったら、アプリを通常モードで起動し、手順6で再接続を確認する。
 
 ## Safariの取得
 
@@ -47,8 +90,6 @@ open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
 読み取り前後にファイルのサイズ・更新時刻・ファイル番号を比較する。
 
 権限が不足すると、Safari側にエラーと設定手順を表示する。
-利用者が実データの取得を許可する場合は、システム設定の「プライバシーとセキュリティ」から「フルディスクアクセス」を開き、ビルドしたBookmarkBridgeを追加して再起動する。
-サンプルモードと自動テストには、この許可は必要ない。
 Safariのplistは非公開形式なので、未知の項目を含む取得は差分の更新に使わない。
 
 ## Chromeの接続
@@ -61,27 +102,12 @@ Chrome Web Storeへの登録は不要。リポジトリの `ChromeExtension/` �
 「Read and send to app」は取得だけを実行する。「Check and apply sync」は取得に続いて同期を確認する。
 アプリが計画を承認済みか、自動反映の条件を満たしていれば、拡張はブックマークAPIで変更を適用する。
 
-1. アプリを通常モードで起動し、「比較と差分を開く」を選ぶ。
-2. 使用するChromeプロファイルの `chrome://extensions` でデベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」で `ChromeExtension/` を選ぶ。
-3. リポジトリのルートで次のコマンドを実行し、Native Hostを登録する。この登録先は通常版Chromeのユーザー単位のパス。試験用ブラウザでは、そのブラウザ専用の `NativeMessagingHosts` ディレクトリを指定する。
-
-   ```sh
-   scripts/register-native-host.sh \
-     "$PWD/.build/DerivedData/Build/Products/Debug/BookmarkBridgeNativeHost" \
-     "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
-   ```
-
-4. プロファイルキーの初期値はアプリ、Chrome拡張ともに `chrome-default`。別のキーを使う場合は、アプリの「Chromeプロファイルキー」に入力して「選択」を押し、拡張の `Profile key` にも同じ値を入力する。キーには英数字・ハイフン・アンダースコアの1〜64文字を使う。
-5. Chromeの拡張機能メニューからBookmarkBridgeを開き、`Read and send to app` を押す。成功すると受信件数を表示し、アプリ側の一覧が更新される。
-
 拡張IDは `hgimejephbekmgjfehlmgafofnamihog`、ホスト名は `com.mjun0812.bookmarkbridge`。
 ホストの登録スクリプトは、このIDの `allowed_origins` だけを指定し、既存の登録ファイルがある場合は上書きを停止する。
 P0の拡張も同じIDなので、同じプロファイルへ同時に読み込まない。
 プロファイルを切り替えるときは別のキーを指定し、以前のプロファイルの拡張からの送信を止める。
 キーは利用者が付ける識別名であり、Chromeによるプロファイル認証ではない。
 
-接続できない場合は、アプリの起動、両側のプロファイルキー、ホスト登録先、実行ファイルの絶対パスを確認する。
-ビルド先を移動した場合は、登録ファイルに書かれたNative Hostのパスも更新する。
 Chromeの管理ポリシーで開発用拡張やNative Messagingが制限されている環境では、管理者に設定を確認する。
 
 ## 一覧とプレビュー

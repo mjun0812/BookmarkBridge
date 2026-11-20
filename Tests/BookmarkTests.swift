@@ -265,12 +265,14 @@ final class BookmarkTests: XCTestCase {
         let first = try await send(reduced)
         XCTAssertFalse(first.accepted)
         XCTAssertFalse(model.canManage)
+        XCTAssertTrue(model.syncStatus.contains("取得が確認待ち"))
         let displayed = try XCTUnwrap(model.pendingDrop(for: .chrome))
         XCTAssertEqual(displayed.drop.removedIDs.count, 3)
         XCTAssertEqual(displayed.drop.managedRemovalCount(scope: model.scope, installationID: displayed.installationID), 3)
 
         let second = try await send(reduced, type: .applyPoll)
         XCTAssertFalse(second.accepted)
+        XCTAssertEqual(second.syncPhase, .acquisitionReview)
         let latest = try XCTUnwrap(model.pendingDrop(for: .chrome))
         await model.confirmDrop(for: .chrome, id: displayed.drop.id)
         XCTAssertFalse(model.canManage)
@@ -279,6 +281,22 @@ final class BookmarkTests: XCTestCase {
         XCTAssertNil(model.pendingDrop(for: .chrome))
         await model.previewSync()
         XCTAssertNotNil(model.applyPlan)
+        XCTAssertEqual(try Data(contentsOf: plist), original)
+
+        await model.setPaused(true)
+        await model.refreshSafari()
+        _ = try await send(fixture("chrome-get-tree", "json"))
+        _ = try await send(reduced)
+        let pausedDrop = try XCTUnwrap(model.pendingDrop(for: .chrome))
+        await model.confirmDrop(for: .chrome, id: pausedDrop.drop.id)
+        XCTAssertTrue(model.paused)
+        XCTAssertNil(model.pendingDrop(for: .chrome))
+        XCTAssertTrue(model.canPreviewSync)
+        await model.previewSync()
+        XCTAssertNotNil(model.applyPlan)
+        XCTAssertFalse(model.canApproveSync)
+        await model.approveSync()
+        XCTAssertTrue(model.applyHistory.isEmpty)
         XCTAssertEqual(try Data(contentsOf: plist), original)
     }
 
@@ -447,6 +465,27 @@ final class BookmarkTests: XCTestCase {
         XCTAssertNotNil(model.applyPlan)
         await model.approveSync()
         XCTAssertTrue(model.applyHistory.isEmpty)
+    }
+
+    @MainActor
+    func testSafariPermissionGuidanceClearsAfterSuccessfulRead() async throws {
+        let input = directory.appendingPathComponent("restricted.plist")
+        try fixture("safari-sample", "plist").write(to: input)
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
+        await model.refreshSafari()
+        XCTAssertFalse(model.safari.canPreview)
+        XCTAssertTrue(model.safari.needsFullDiskAccess)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: input.path)
+        await model.refreshSafari()
+        XCTAssertTrue(model.safari.canPreview)
+        XCTAssertFalse(model.safari.needsFullDiskAccess)
+        XCTAssertNil(model.safari.error)
     }
 
     @MainActor

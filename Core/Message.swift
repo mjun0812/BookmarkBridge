@@ -47,7 +47,7 @@ struct MessageResponse: Codable {
 }
 
 enum SyncPhase: String, Codable, Sendable {
-    case waitingForApproval, waitingForSafari, waitingForChrome, paused, safariUnavailable
+    case waitingForApproval, waitingForSafari, waitingForChrome, paused, safariUnavailable, acquisitionReview
     case applying, synced, upToDate, review, reloadExtension, startInExtension
 }
 

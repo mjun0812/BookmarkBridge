@@ -5,6 +5,7 @@ const syncStatuses = {
   waitingForChrome: "Keep Chrome open and wait for the next Chrome check, or click Check and apply sync.",
   paused: "Sync is paused. Resume it from the BookmarkBridge menu in the app.",
   safariUnavailable: "Could not read Safari bookmarks. Check the error in the app and retry.",
+  acquisitionReview: "Some items disappeared from a bookmark tree. Open the app’s Sync tab to review the acquisition.",
   applying: "Applying approved changes. Keep Chrome open for the next check.",
   synced: "Approved changes were verified on this Mac.",
   upToDate: "Managed folders are up to date.",
@@ -90,8 +91,8 @@ async function send(type, profileKey, payload, receipt, startApply = false, atte
   const response = await chrome.runtime.sendNativeMessage(host, {
     protocolVersion: 1, requestId, type, profileKey, installationID: await identity, payload, receipt, startApply, executionProtocol: 2, attempt,
   });
-  if (response?.protocolVersion !== 1 || response?.requestId?.toLowerCase() !== requestId ||
-      (!response.accepted && !(type === "applyPoll" && response.syncPhase === "safariUnavailable"))) {
+  const reportedFailure = type === "applyPoll" && ["safariUnavailable", "acquisitionReview"].includes(response?.syncPhase);
+  if (response?.protocolVersion !== 1 || response?.requestId?.toLowerCase() !== requestId || (!response.accepted && !reportedFailure)) {
     throw new Error(response?.error || "Native Host response rejected. Restart the app and retry.");
   }
   return response;
