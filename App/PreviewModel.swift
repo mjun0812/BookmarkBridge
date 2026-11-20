@@ -46,6 +46,8 @@ final class PreviewModel: ObservableObject {
     @Published private(set) var recoveryIDChanges: [RecoveryIDChange]?
     @Published var applyHistory: [ApplyPlan] = []
     @Published var applyMessage: String?
+    @Published private var pollStatus: SyncPollStatus?
+    @Published private var scopeSyncedAt: Date?
     @Published var largeApproved = false
     @Published var deletesApproved = false
     @Published var busyApplying = false
@@ -183,9 +185,31 @@ final class PreviewModel: ObservableObject {
     }
 
     var canPause: Bool { !sample }
+    var lastSyncedAt: Date? {
+        guard scope?.chromeKey == chromeKey, installationID == nil || scope?.installationID == installationID else { return nil }
+        return scopeSyncedAt
+    }
+
+    var syncStatus: String {
+        if sample { return "サンプルモード" }
+        if paused { return SyncPollStatus.paused.message }
+        if startupError != nil { return "同期サービスを開始できませんでした。" }
+        if let browser = BrowserSource.allCases.first(where: { pendingDrop(for: $0) != nil }) {
+            return "\(browser.label)の取得が確認待ちです。「同期」タブで消失件数を確認してください。"
+        }
+        if safari.phase == .failed { return "Safariの取得エラーで同期を停止しています。比較画面でエラーを確認してください。" }
+        if chrome.phase == .failed { return "Chromeの取得または同期に失敗しました。比較画面でエラーを確認してください。" }
+        if let pollStatus, chrome.canPreview || pollStatus.phase == .waitingForSafari { return pollStatus.message }
+        if chrome.canPreview, scope?.chromeKey != chromeKey || scope?.installationID != installationID {
+            return "アプリの「同期」タブで管理フォルダの対応付けを承認してください。"
+        }
+        return SyncPollStatus.waitingForChrome.message
+    }
+
     func setPaused(_ value: Bool) async {
         guard !sample else { return }
         paused = value
+        pollStatus = nil
         invalidateSyncInputs()
         defaults.set(value, forKey: "monitorPaused")
         await applyCoordinator?.setPaused(value)
@@ -213,6 +237,7 @@ final class PreviewModel: ObservableObject {
         safari.phase = safari.observation == nil ? .waiting : .saved
         chrome.phase = chrome.observation == nil ? .waiting : .saved
         lastChromeSuccess = nil
+        pollStatus = nil
         applyPlan = nil
         largeApproved = false
         log.notice("Wake; fresh browser observations required")
@@ -274,6 +299,7 @@ final class PreviewModel: ObservableObject {
         let changedProfile = profile != profileInput
         installationID = nil
         applyPlan = nil
+        pollStatus = nil
         profile = profileInput
         if changedProfile { restoreFolderSelection() }
         defaults.set(profile, forKey: "chromeProfile")
@@ -342,28 +368,31 @@ final class PreviewModel: ObservableObject {
                 acceptChrome(observation, identity: identity)
                 if paused {
                     if message.attempt != nil { await restoreApplyState() }
-                    return try JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: message.requestId,
-                        type: "applyCommand", accepted: true, nodeCount: tree.nodes.count, error: nil, applyStatus: "一時停止中"))
+                    return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: .paused)
                 }
                 let source: Observation
                 do { source = try await acquireSafari() }
                 catch {
                     if message.attempt != nil { await restoreApplyState() }
-                    applyMessage = "Safariの取得に失敗したため反映を停止しています。次の定期取得で再確認します。"
-                    return encodeResponse(message.requestId, type: "rejected", accepted: false, error: error.localizedDescription)
+                    if paused { return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: .paused) }
+                    let status = SyncPollStatus(.safariUnavailable, "Safariの取得に失敗したため反映を停止しています。次の定期取得で再確認します。")
+                    applyMessage = status.message
+                    return encodeSyncResponse(message.requestId, count: tree.nodes.count,
+                        status: status, error: error.localizedDescription)
                 }
                 guard chromeGeneration == generation, !paused, !stopped else {
-                    return try JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: message.requestId,
-                        type: "applyCommand", accepted: true, nodeCount: tree.nodes.count, error: nil, applyStatus: "再取得待ち・一時停止"))
+                    return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: paused ? .paused : .waitingForChrome)
                 }
                 let (command, status) = try await applyCoordinator.pollManagedScope(safari: source.current, chrome: observation.current,
                     installationID: identity, receipt: message.receipt, start: message.startApply == true,
                     executionProtocol: message.executionProtocol, attempt: message.attempt)
-                applyMessage = status
                 await restoreApplyState()
-                return try JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: message.requestId,
-                    type: "applyCommand", accepted: true, nodeCount: tree.nodes.count, error: nil,
-                    command: paused || stopped || chromeGeneration != generation ? nil : command, applyStatus: status))
+                guard chromeGeneration == generation, !paused, !stopped else {
+                    return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: paused ? .paused : .waitingForChrome)
+                }
+                pollStatus = status
+                applyMessage = status.message
+                return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: status, command: command)
             case .snapshot:
                 chrome.phase = .loading
                 let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes), requireBookmarks: applyCoordinator == nil)
@@ -381,15 +410,25 @@ final class PreviewModel: ObservableObject {
         } catch {
             if chromeGeneration == generation {
                 chrome.fail(error, installationID: message.installationID)
-                applyPlan = nil
-                largeApproved = false
+                clearSyncPreview()
+                if error is AcquisitionDrop, message.attempt != nil || message.receipt != nil {
+                    await restoreApplyState()
+                }
                 log.error("Chrome request failed; dispatch stopped")
             }
             return encodeResponse(message.requestId, type: "rejected", accepted: false, error: error.localizedDescription)
         }
     }
 
+    private func encodeSyncResponse(_ id: UUID, count: Int, status: SyncPollStatus, command: ChromeCommand? = nil, error: String? = nil) -> Data {
+        try! JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: id,
+            type: error == nil ? "applyCommand" : "rejected", accepted: error == nil, nodeCount: count, error: error,
+            command: command, syncPhase: status.phase,
+            lastSyncedAt: lastSyncedAt.map { Int64($0.timeIntervalSince1970 * 1000) }))
+    }
+
     private func acceptChrome(_ observation: Observation, identity: UUID?) {
+        if installationID != identity { pollStatus = nil }
         if chrome.observation?.current.nodes != observation.current.nodes || installationID != identity {
             applyPlan = nil
             largeApproved = false
@@ -455,10 +494,11 @@ final class PreviewModel: ObservableObject {
         guard !sample else { return }
         do {
             if let state = try await applyCoordinator?.applyState() {
-                let changedScope = scope?.id != state.0?.id
-                scope = state.0
+                let changedScope = scope?.id != state.scope?.id
+                scope = state.scope
                 if changedScope { restoreFolderSelection() }
-                applyHistory = state.1
+                scopeSyncedAt = state.lastSyncedAt
+                applyHistory = state.history
             }
         } catch { applyMessage = error.localizedDescription }
     }
@@ -475,8 +515,13 @@ final class PreviewModel: ObservableObject {
         busyApplying = true
         defer { busyApplying = false }
         do {
-            scope = try await actor.approveScope(safari: source, chrome: target, safariRoot: safariFolder,
-                                                 chromeRoot: chromeFolder, installationID: identity)
+            let approved = try await actor.approveScope(safari: source, chrome: target, safariRoot: safariFolder,
+                                                        chromeRoot: chromeFolder, installationID: identity)
+            if scope?.id != approved.id {
+                scopeSyncedAt = nil
+                pollStatus = .initialApproval
+            }
+            scope = approved
             clearSyncPreview()
             applyMessage = "管理フォルダの対応付けを承認しました。"
         } catch { applyMessage = error.localizedDescription }
@@ -527,6 +572,7 @@ final class PreviewModel: ObservableObject {
         do {
             try await actor.approveSync(plan, largeApproved: largeApproved, deletesApproved: deletesApproved)
             clearSyncPreview()
+            pollStatus = .waitingForChrome
             applyMessage = "バックアップと操作記録を保存しました。次回のChrome取得時に検証して反映します。"
             await restoreApplyState()
         } catch { applyMessage = error.localizedDescription }
@@ -534,7 +580,12 @@ final class PreviewModel: ObservableObject {
 
     func cancelSync() async {
         guard !sample else { return }
-        do { try await applyCoordinator?.cancelApply(); await restoreApplyState() }
+        do {
+            try await applyCoordinator?.cancelApply()
+            pollStatus = nil
+            applyMessage = nil
+            await restoreApplyState()
+        }
         catch { applyMessage = error.localizedDescription }
     }
 

@@ -339,6 +339,9 @@ private struct SyncPane: View {
                     Toggle("大量変更の内訳を確認し、この計画に限って再承認する", isOn: $model.largeApproved)
                 }
             }
+            if batch.initial {
+                Text("初回同期が完了すると、削除や競合を含まない少数の変更は定期取得時に自動で反映されます。Chromeを開いたままにし、Safariに反映する変更があるときはSafariを終了してください。次の定期取得を待つか、Chrome拡張の Check and apply sync を押してください。")
+            }
             Button("この計画を承認してバックアップを保存") { Task { await model.approveSync() } }
                 .disabled(!model.canApproveSync)
         }

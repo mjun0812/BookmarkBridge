@@ -1,4 +1,17 @@
 const host = "com.mjun0812.bookmarkbridge";
+const syncStatuses = {
+  waitingForApproval: "Open the app’s Sync tab to review and approve the managed folders or proposed changes.",
+  waitingForSafari: "Quit Safari and keep Chrome open. Wait for the next Chrome check or click Check and apply sync.",
+  waitingForChrome: "Keep Chrome open and wait for the next Chrome check, or click Check and apply sync.",
+  paused: "Sync is paused. Resume it from the BookmarkBridge menu in the app.",
+  safariUnavailable: "Could not read Safari bookmarks. Check the error in the app and retry.",
+  applying: "Applying approved changes. Keep Chrome open for the next check.",
+  synced: "Approved changes were verified on this Mac.",
+  upToDate: "Managed folders are up to date.",
+  review: "Sync needs attention. Open the app’s Sync tab and check the operation history.",
+  reloadExtension: "Reload the BookmarkBridge extension in chrome://extensions and retry.",
+  startInExtension: "An approved plan is waiting. Click Check and apply sync to start it.",
+};
 let running = false;
 let pendingRefresh = false;
 let refreshTimer;
@@ -23,8 +36,25 @@ async function run(request) {
     return { status: "A refresh or apply is already running. Retry after it finishes." };
   }
   running = true;
-  try { return await handle(request); }
-  finally {
+  try {
+    let result;
+    try {
+      result = await handle(request);
+    } catch (error) {
+      if (request.action === "read") throw error;
+      // Browser diagnostics can contain bookmark content; keep only a fixed local status.
+      result = { status: "Sync check failed. Check that the app is open, the profile key matches, and the Native Host is connected." };
+    }
+    if (request.action === "read") return result;
+    const { syncMonitor: previous } = await chrome.storage.local.get("syncMonitor");
+    const syncMonitor = {
+      profileKey: request.profileKey, status: result.status, checkedAt: Date.now(),
+      lastSyncedAt: result.lastSyncedAt === undefined && previous?.profileKey === request.profileKey
+        ? previous.lastSyncedAt : result.lastSyncedAt ?? null,
+    };
+    await chrome.storage.local.set({ syncMonitor });
+    return { syncMonitor };
+  } finally {
     running = false;
     if (pendingRefresh) { pendingRefresh = false; scheduleRefresh(); }
   }
@@ -38,13 +68,7 @@ function scheduleRefresh() {
 async function automaticRefresh() {
   const stored = await chrome.storage.local.get("profileKey");
   const profileKey = stored.profileKey || "chrome-default";
-  try {
-    await run({ action: "resume", profileKey });
-    await chrome.storage.local.set({ monitorStatus: "Last automatic refresh succeeded.", monitorCheckedAt: Date.now() });
-  } catch {
-    // Browser diagnostics can contain bookmark content; keep only a fixed local status.
-    await chrome.storage.local.set({ monitorStatus: "Automatic refresh failed. Check the app and Native Host connection.", monitorCheckedAt: Date.now() });
-  }
+  await run({ action: "resume", profileKey });
 }
 
 async function installAlarm() {
@@ -66,7 +90,8 @@ async function send(type, profileKey, payload, receipt, startApply = false, atte
   const response = await chrome.runtime.sendNativeMessage(host, {
     protocolVersion: 1, requestId, type, profileKey, installationID: await identity, payload, receipt, startApply, executionProtocol: 2, attempt,
   });
-  if (response?.protocolVersion !== 1 || response?.requestId?.toLowerCase() !== requestId || !response.accepted) {
+  if (response?.protocolVersion !== 1 || response?.requestId?.toLowerCase() !== requestId ||
+      (!response.accepted && !(type === "applyPoll" && response.syncPhase === "safariUnavailable"))) {
     throw new Error(response?.error || "Native Host response rejected. Restart the app and retry.");
   }
   return response;
@@ -88,6 +113,7 @@ async function handle(request) {
   let attempt = (await chrome.storage.local.get(attemptKey))[attemptKey];
   const issued = new Set();
   let startApply = request.action === "apply";
+  let lastSyncedAt = null;
   // Yield long approved batches to later alarms so worker shutdown never requires a new plan.
   for (let step = 0; step < 100; step++) {
     let nodes;
@@ -95,11 +121,16 @@ async function handle(request) {
     catch (error) { try { await send("readError", request.profileKey); } catch {} throw error; }
     const response = await send("applyPoll", request.profileKey, { nodes }, receipt, startApply, attempt);
     startApply = false;
-    if (response.type !== "applyCommand") throw new Error("Unexpected apply response.");
-    if (!response.command) return { status: response.applyStatus || "No approved operations." };
+    if (response.accepted && response.type !== "applyCommand") throw new Error("Unexpected apply response.");
+    lastSyncedAt = response.lastSyncedAt ?? null;
+    if (!response.accepted || !response.command) {
+      const status = Object.hasOwn(syncStatuses, response.syncPhase) ? syncStatuses[response.syncPhase]
+        : "The app did not report a sync status. Update the app and reload the extension.";
+      return { status, lastSyncedAt };
+    }
     const command = response.command;
     const commandKey = `${command.operationID}:${command.phase}`;
-    if (issued.has(commandKey)) throw new Error("Repeated command stopped. Review the app operation history.");
+    if (issued.has(commandKey)) return { status: syncStatuses.review, lastSyncedAt };
     issued.add(commandKey);
     // Persist arrival before any API call: absence can then prove a command never reached the writer.
     attempt = { operationID: command.operationID, phase: command.phase };
@@ -115,7 +146,7 @@ async function handle(request) {
     } catch (error) { receipt.error = error.message; }
     await chrome.storage.local.set({ lastApplyReceipt: { profileKey: request.profileKey, receipt } });
   }
-  return { status: "Approved plan will continue at the next refresh." };
+  return { status: "Approved changes will continue at the next Chrome check. Keep Chrome open.", lastSyncedAt };
 }
 
 async function executeCommand(command, tree) {
