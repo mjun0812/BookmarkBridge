@@ -340,6 +340,27 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    func testSafariPermissionGuidanceClearsAfterSuccessfulRead() async throws {
+        let input = directory.appendingPathComponent("restricted.plist")
+        try fixture("safari-sample", "plist").write(to: input)
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
+        await model.refreshSafari()
+        XCTAssertFalse(model.safari.canPreview)
+        XCTAssertTrue(model.safari.needsFullDiskAccess)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: input.path)
+        await model.refreshSafari()
+        XCTAssertTrue(model.safari.canPreview)
+        XCTAssertFalse(model.safari.needsFullDiskAccess)
+        XCTAssertNil(model.safari.error)
+    }
+
+    @MainActor
     func testPausePersistsAndResumeAndWakeRequireNewChromeObservation() async throws {
         let input = directory.appendingPathComponent("safari.plist")
         try fixture("safari-sample", "plist").write(to: input)

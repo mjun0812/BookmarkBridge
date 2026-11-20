@@ -9,6 +9,7 @@ struct SourceViewState {
     var phase: Phase = .waiting
     var observation: Observation?
     var error: String?
+    var needsFullDiskAccess = false
     var canPreview: Bool { phase == .fresh }
     var status: String {
         switch phase {
@@ -56,7 +57,7 @@ final class PreviewModel: ObservableObject {
     let safariWritebackEnabled: Bool
     private var chromeGeneration = UUID()
     private var server: IPCServer?
-    private let sample: Bool
+    let sample: Bool
     private var safariKey: SourceKey { SourceKey(source: .safari, profile: sample ? "sample" : "default") }
     private var chromeKey: SourceKey { SourceKey(source: .chrome, profile: sample ? "sample" : profile) }
 
@@ -131,6 +132,7 @@ final class PreviewModel: ObservableObject {
         safariGeneration = generation
         safari.phase = .loading
         safari.error = nil
+        safari.needsFullDiskAccess = false
         let url = sample ? Bundle.main.url(forResource: "safari-sample", withExtension: "plist")! : safariURL
         let key = safariKey
         let apply = sample ? nil : applyCoordinator
@@ -154,6 +156,7 @@ final class PreviewModel: ObservableObject {
                 safariReadTask = nil
                 safari.phase = sourceEpoch == epoch ? .failed : .saved
                 safari.error = sourceEpoch == epoch ? error.localizedDescription : nil
+                safari.needsFullDiskAccess = sourceEpoch == epoch && error as? AcquisitionError == .permissionDenied
                 applyPlan = nil
                 largeApproved = false
                 log.error("Safari acquisition failed; comparison stopped")
