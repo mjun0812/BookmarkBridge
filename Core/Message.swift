@@ -41,7 +41,14 @@ struct MessageResponse: Codable {
     let nodeCount: Int?
     let error: String?
     var command: ChromeCommand? = nil
-    var applyStatus: String? = nil
+    var syncPhase: SyncPhase? = nil
+    // Unix milliseconds for JavaScript Date.
+    var lastSyncedAt: Int64? = nil
+}
+
+enum SyncPhase: String, Codable, Sendable {
+    case waitingForApproval, waitingForSafari, waitingForChrome, paused, safariUnavailable
+    case applying, synced, upToDate, review, reloadExtension, startInExtension
 }
 
 enum BridgePaths {

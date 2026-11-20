@@ -66,6 +66,7 @@ extension SnapshotStore {
                 CREATE TABLE IF NOT EXISTS managed_scope (id INTEGER PRIMARY KEY CHECK(id = 1), payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS apply_links (scope TEXT PRIMARY KEY, payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS sync_baselines (scope TEXT PRIMARY KEY, payload BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS sync_completions (scope TEXT PRIMARY KEY, completedAt DATETIME NOT NULL);
                 CREATE TABLE IF NOT EXISTS apply_runs (id TEXT PRIMARY KEY, status TEXT NOT NULL, payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS apply_backups (runID TEXT PRIMARY KEY, safari BLOB NOT NULL, chrome BLOB NOT NULL);
                 """)
@@ -130,7 +131,10 @@ extension SnapshotStore {
             try db.execute(sql: "INSERT OR REPLACE INTO apply_runs VALUES (?, ?, ?)",
                            arguments: [run.id.uuidString, run.status, try JSONEncoder().encode(run)])
             if run.sync == nil || run.status != "prepared" { try writeApplyLinks(run.links, scope: run.scope, in: db) }
-            if let baseline { try writeSyncBaseline(baseline, scope: run.scope, in: db) }
+            if let baseline {
+                try writeSyncBaseline(baseline, scope: run.scope, in: db)
+                try db.execute(sql: "INSERT OR REPLACE INTO sync_completions VALUES (?, ?)", arguments: [run.scope.id.uuidString, Date()])
+            }
             if backup || run.status != "prepared" { try pruneBackups(in: db) }
         }
     }
@@ -291,9 +295,11 @@ enum ChromePlanner {
 }
 
 extension SyncCoordinator {
-    func applyState() throws -> (ManagedScope?, [ApplyPlan]) {
+    func applyState() throws -> (scope: ManagedScope?, history: [ApplyPlan], lastSyncedAt: Date?) {
         try store.prepareApplyStorage()
-        return (try store.managedScope(), try store.applyHistory())
+        let scope = try store.managedScope()
+        let lastSyncedAt = try scope.flatMap { try store.lastSyncedAt(for: $0) }
+        return (scope, try store.applyHistory(), lastSyncedAt)
     }
 
     func approveScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, safariRoot: String, chromeRoot: String, installationID: UUID) throws -> ManagedScope {
@@ -352,16 +358,16 @@ extension SyncCoordinator {
     }
 
     func pollApply(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID, receipt: ApplyReceipt?, start: Bool = false,
-                   executionProtocol: Int? = nil, attempt: ApplyAttempt? = nil) throws -> (ChromeCommand?, String) {
+                   executionProtocol: Int? = nil, attempt: ApplyAttempt? = nil) throws -> (ChromeCommand?, SyncPollStatus) {
         try store.prepareApplyStorage()
-        guard !paused else { return (nil, "一時停止中です。新しい書き込みは送りません。") }
-        guard var run = try store.activeRun() else { return (nil, "承認済みの反映はありません。") }
+        guard !paused else { return (nil, .paused) }
+        guard var run = try store.activeRun() else { return (nil, .init(.upToDate, "承認済みの反映はありません。")) }
         guard executionProtocol == 1 || executionProtocol == 2 else { throw ApplyError.stopped("Chrome拡張を更新して再読み込みしてください。試行記録に対応した拡張が必要です。") }
         guard run.scope.installationID == installationID, run.scope.chromeKey == chrome.key else {
             throw ApplyError.stopped("承認したChromeプロファイルまたは拡張インストールが一致しません。")
         }
         guard run.startedAt != nil || start || run.operations.contains(where: { $0.status != "pending" }) else {
-            return (nil, "承認済みです。Chrome拡張の反映ボタンで開始してください。")
+            return (nil, .init(.startInExtension, "承認済みです。Chrome拡張の反映ボタンで開始してください。"))
         }
         if run.startedAt == nil {
             run.startedAt = Date()
@@ -408,7 +414,7 @@ extension SyncCoordinator {
                 run.message = "Chromeを再取得し、承認した反映を確認しました。保留 \(run.held.count)件。"
                 try store.saveRun(run)
                 applyLog.notice("Apply verified status=\(run.status, privacy: .public) held=\(run.held.count)")
-                return (nil, run.message!)
+                return (nil, .init(run.held.isEmpty ? .synced : .review, run.message!))
             }
             var operation = run.operations[index]
             let parentID: String
@@ -427,7 +433,7 @@ extension SyncCoordinator {
             run.operations[index] = operation
             try store.saveRun(run)
             applyLog.info("Command dispatched phase=\(phase, privacy: .public)")
-            return (command, retrying ? "再試行中" : "反映中")
+            return (command, .init(.applying, retrying ? "再試行中" : "反映中"))
         } catch {
             run.status = "held"
             run.message = error.localizedDescription
@@ -437,7 +443,7 @@ extension SyncCoordinator {
             }
             try store.saveRun(run)
             applyLog.error("Apply held for review")
-            return (nil, error.localizedDescription)
+            return (nil, .init(.review, error.localizedDescription))
         }
     }
 

@@ -96,7 +96,9 @@ async function main() {
   assert.equal(calls.length, 5);
   for (const profileKey of ["test", "__proto__", "constructor", "toString"]) await testReceiptSurvivesWorkerRestart(profileKey);
   await testAutomaticEventsCoalesceWithoutManualStartFlag();
-  console.log("Chrome writer: scoped create/update/move/delete, protected ancestors, preconditions and marker recovery passed.");
+  await testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime();
+  await testPopupShowsLastCheckAndLastSyncSeparately();
+  console.log("Chrome writer and sync monitor tests passed.");
 }
 async function testReceiptSurvivesWorkerRestart(profileKey) {
   const installationID = randomUUID();
@@ -130,7 +132,7 @@ async function testReceiptSurvivesWorkerRestart(profileKey) {
         assert.equal(message.receipt.nodeID, "created");
         assert.equal(message.receipt.actualURL, "https://normalized.test/");
         assert.equal(message.receipt.error, null);
-        return { protocolVersion: 1, requestId: message.requestId, accepted: true, type: "applyCommand", command: null, applyStatus: "verified" };
+        return { protocolVersion: 1, requestId: message.requestId, accepted: true, type: "applyCommand", command: null, syncPhase: "synced" };
       },
     },
     bookmarks: {
@@ -157,7 +159,7 @@ async function testReceiptSurvivesWorkerRestart(profileKey) {
   resuming = true;
   const second = openWorker();
   const result = await vm.runInContext(`handle({ action: "resume", profileKey: ${JSON.stringify(profileKey)} })`, second);
-  assert.equal(result.status, "verified");
+  assert.match(result.status, /verified/);
   assert.equal(creates, 1);
 }
 async function testAutomaticEventsCoalesceWithoutManualStartFlag() {
@@ -204,6 +206,7 @@ async function testAutomaticEventsCoalesceWithoutManualStartFlag() {
   await chrome.bookmarks.onChanged.fire();
   await chrome.alarms.onAlarm.fire({ name: "bookmarkbridge-refresh" });
   assert.equal(polls.length, 1, "overlapping events must share one native request");
+  assert.equal(storage.syncMonitor, undefined, "a skipped poll must not publish a result");
   release();
   await first;
   assert.equal(timers.size, 1, "events during acquisition must coalesce to one follow-up");
@@ -214,7 +217,85 @@ async function testAutomaticEventsCoalesceWithoutManualStartFlag() {
   assert.ok(polls.every(message => message.type === "applyPoll" && message.startApply === false));
   assert.ok(polls.every(message => message.profileKey === "resident-test"));
   const manual = await vm.runInContext('run({ action: "apply", profileKey: "resident-test" })', worker);
-  assert.ok(manual.status);
+  assert.ok(manual.syncMonitor.status);
   assert.equal(polls.at(-1).startApply, true, "only the explicit Apply action sets the manual start flag");
+}
+
+async function testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime() {
+  const installationID = randomUUID();
+  const profileKey = "monitor-test";
+  const storage = { installationID, profileKey };
+  let phase = "waitingForApproval";
+  let lastSyncedAt;
+  const chrome = {
+    storage: { local: {
+      async get(key) { return { [key]: structuredClone(storage[key]) }; },
+      async set(values) { Object.assign(storage, structuredClone(values)); },
+    } },
+    runtime: {
+      onMessage: event(),
+      async sendNativeMessage(host, message) {
+        if (phase === "disconnected") throw new Error("private bookmark URL");
+        const accepted = phase !== "safariUnavailable";
+        return { protocolVersion: 1, requestId: message.requestId, accepted,
+          type: accepted ? "applyCommand" : "rejected", syncPhase: phase, lastSyncedAt, error: "private bookmark URL" };
+      },
+    },
+    bookmarks: { async getTree() { return [{ id: "0", title: "Root", children: [] }]; } },
+  };
+  const worker = workerContext({ crypto: { randomUUID }, chrome });
+  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), worker);
+  const refresh = () => chrome.alarms.onAlarm.fire({ name: "bookmarkbridge-refresh" });
+  await refresh();
+  assert.match(storage.syncMonitor.status, /approve/i);
+  assert.equal(storage.syncMonitor.lastSyncedAt, null);
+  for (const [state, instruction] of [
+    ["waitingForSafari", /quit Safari.*keep Chrome open/i],
+    ["waitingForChrome", /next Chrome check/i],
+    ["paused", /resume.*app/i],
+    ["waitingForApproval", /approve/i],
+    ["safariUnavailable", /Safari.*app/i],
+  ]) {
+    phase = state;
+    await refresh();
+    assert.match(storage.syncMonitor.status, instruction);
+    assert.equal(storage.syncMonitor.lastSyncedAt, null);
+  }
+  phase = "synced";
+  lastSyncedAt = 1795152000000;
+  await vm.runInContext('run({ action: "apply", profileKey: "monitor-test" })', worker);
+  assert.equal(storage.syncMonitor.lastSyncedAt, lastSyncedAt);
+  phase = "upToDate";
+  await refresh();
+  assert.equal(storage.syncMonitor.lastSyncedAt, lastSyncedAt);
+  phase = "disconnected";
+  await refresh();
+  assert.match(storage.syncMonitor.status, /Native Host/);
+  assert.doesNotMatch(storage.syncMonitor.status, /private bookmark URL/);
+  assert.equal(storage.syncMonitor.lastSyncedAt, lastSyncedAt);
+  phase = "waitingForApproval";
+  lastSyncedAt = undefined;
+  await refresh();
+  assert.equal(storage.syncMonitor.lastSyncedAt, null, "a new scope clears the previous scope's time");
+}
+
+async function testPopupShowsLastCheckAndLastSyncSeparately() {
+  const elements = new Map(["#profile", "#send", "#apply", "#status", "#sync-status", "#sync-time"]
+    .map(id => [id, { addEventListener() {} }]));
+  const onChanged = event();
+  const monitor = {
+    profileKey: "test", status: "Quit Safari and keep Chrome open.",
+    checkedAt: 1795238400000, lastSyncedAt: 1795152000000,
+  };
+  vm.runInNewContext(fs.readFileSync("ChromeExtension/popup.js", "utf8"), {
+    document: { querySelector: id => elements.get(id) },
+    chrome: { storage: { onChanged, local: { async get() { return { profileKey: "test", syncMonitor: monitor }; } } } },
+  });
+  await Promise.resolve();
+  assert.equal(elements.get("#sync-status").textContent, `${monitor.status}\nLast check: ${new Date(monitor.checkedAt).toLocaleString()}`);
+  assert.equal(elements.get("#sync-time").textContent, `Last sync: ${new Date(monitor.lastSyncedAt).toLocaleString()}`);
+  await onChanged.fire({ profileKey: { newValue: "other" } }, "local");
+  assert.equal(elements.get("#sync-time").textContent, "Last sync: No record");
+  assert.match(elements.get("#sync-status").textContent, /Waiting for a sync check/);
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

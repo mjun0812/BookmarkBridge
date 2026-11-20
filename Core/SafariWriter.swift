@@ -68,7 +68,7 @@ struct SafariWriter {
     }
 
     // The returned URL holds the original bytes. A nil result means there was no change to apply.
-    func apply(_ plan: Plan, backupIn directory: URL) throws -> URL? {
+    func apply(_ plan: Plan, backupIn directory: URL, isSafariRunning: (URL) -> Bool = Self.isSafariRunningForLivePlist) throws -> URL? {
         guard let replacement = plan.replacement else {
             guard try SafariReader.readData(url) == plan.original else { throw SafariWriteError.staleSnapshot }
             return nil
@@ -78,9 +78,7 @@ struct SafariWriter {
         var result: Result<URL, Error>?
         NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordinationError) { target in
             result = Result {
-                let live = FileManager.default.homeDirectoryForCurrentUser
-                    .appendingPathComponent("Library/Safari/Bookmarks.plist").resolvingSymlinksInPath()
-                if target.standardizedFileURL == live, !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").isEmpty {
+                if isSafariRunning(target) {
                     throw SafariWriteError.safariRunning
                 }
                 // The iCloud agent also writes when Safari is closed and uses its own directory lock.
@@ -96,6 +94,12 @@ struct SafariWriter {
         if let coordinationError { throw coordinationError }
         guard let result else { throw SafariWriteError.coordinationFailed }
         return try result.get()
+    }
+
+    static func isSafariRunningForLivePlist(_ target: URL) -> Bool {
+        let live = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Safari/Bookmarks.plist").resolvingSymlinksInPath()
+        return target.standardizedFileURL == live && !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").isEmpty
     }
 
     private func takeLock(nextTo plist: URL) throws -> URL {
