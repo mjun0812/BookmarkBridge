@@ -145,7 +145,6 @@ actor SyncCoordinator: ObservationRepository {
     func ingest(_ tree: ParsedTree, for key: SourceKey) throws -> Observation { try store.accept(tree, for: key) }
 
     func confirmDrop(_ drop: AcquisitionDrop) throws -> Observation {
-        guard !paused else { throw ApplyError.stopped("一時停止中です。同期を再開して再取得してください。") }
         try store.prepareApplyStorage()
         guard try store.activeRun() == nil else {
             throw ApplyError.stopped("取得を確認するには、承認済みの計画を完了するか中止してください。")

@@ -35,8 +35,12 @@ final class PreviewModel: ObservableObject {
     @Published var profileInput: String
     @Published private(set) var profile: String
     @Published var startupError: String?
-    @Published var safariFolder = ""
-    @Published var chromeFolder = ""
+    @Published var safariFolder = "" {
+        didSet { if safariFolder != oldValue { clearSyncPreview() } }
+    }
+    @Published var chromeFolder = "" {
+        didSet { if chromeFolder != oldValue { clearSyncPreview() } }
+    }
     @Published var scope: ManagedScope?
     @Published var applyPlan: ApplyPlan?
     @Published private(set) var recoveryIDChanges: [RecoveryIDChange]?
@@ -45,6 +49,7 @@ final class PreviewModel: ObservableObject {
     @Published var largeApproved = false
     @Published var deletesApproved = false
     @Published var busyApplying = false
+    @Published private(set) var previewingSync = false
     @Published private(set) var paused: Bool
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published var loginError: String?
@@ -266,9 +271,11 @@ final class PreviewModel: ObservableObject {
             return
         }
         guard !busyApplying else { return }
+        let changedProfile = profile != profileInput
         installationID = nil
         applyPlan = nil
         profile = profileInput
+        if changedProfile { restoreFolderSelection() }
         defaults.set(profile, forKey: "chromeProfile")
         chromeGeneration = UUID()
         lastChromeSuccess = nil
@@ -411,7 +418,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func confirmDrop(for browser: BrowserSource, id: UUID) async {
-        guard !paused, !busyApplying, !stopped, let actor = applyCoordinator,
+        guard !busyApplying, !stopped, let actor = applyCoordinator,
               let pending = pendingDrop(for: browser), pending.drop.id == id else { return }
         let epoch = sourceEpoch
         let generation = browser == .safari ? safariGeneration : chromeGeneration
@@ -429,46 +436,97 @@ final class PreviewModel: ObservableObject {
         } catch { applyMessage = error.localizedDescription }
     }
 
+    var selectionMatchesScope: Bool {
+        guard let scope else { return false }
+        return scope.safariKey == safariKey && scope.chromeKey == chromeKey && scope.installationID == installationID
+            && scope.safariRoot == safariFolder && scope.chromeRoot == chromeFolder
+    }
+
+    var canPreviewSync: Bool { canReviewSync && !previewingSync && selectionMatchesScope }
+
+    var canApproveSync: Bool {
+        guard !paused, canPreviewSync, let plan = applyPlan, plan.scope.id == scope?.id,
+              let batch = plan.sync, let preview = batch.preview else { return false }
+        return plan.held.isEmpty && !preview.hasUnresolvedConflicts && (!batch.deletes || deletesApproved)
+            && (!plan.requiresLargeApproval || largeApproved)
+    }
+
     func restoreApplyState() async {
         guard !sample else { return }
         do {
-            if let state = try await applyCoordinator?.applyState() { scope = state.0; applyHistory = state.1 }
+            if let state = try await applyCoordinator?.applyState() {
+                let changedScope = scope?.id != state.0?.id
+                scope = state.0
+                if changedScope { restoreFolderSelection() }
+                applyHistory = state.1
+            }
         } catch { applyMessage = error.localizedDescription }
     }
 
+    private func restoreFolderSelection() {
+        safariFolder = scope.flatMap { $0.safariKey == safariKey ? $0.safariRoot : nil } ?? ""
+        chromeFolder = scope.flatMap { $0.chromeKey == chromeKey ? $0.chromeRoot : nil } ?? ""
+    }
+
     func approveFolders() async {
-        guard canReviewSync, let actor = applyCoordinator, let source = safari.observation?.current,
+        guard canReviewSync, !previewingSync, !safariFolder.isEmpty, !chromeFolder.isEmpty,
+              let actor = applyCoordinator, let source = safari.observation?.current,
               let target = chrome.observation?.current, let identity = installationID else { return }
+        busyApplying = true
+        defer { busyApplying = false }
         do {
             scope = try await actor.approveScope(safari: source, chrome: target, safariRoot: safariFolder,
                                                  chromeRoot: chromeFolder, installationID: identity)
-            applyPlan = nil
+            clearSyncPreview()
             applyMessage = "管理フォルダの対応付けを承認しました。"
         } catch { applyMessage = error.localizedDescription }
     }
 
-    func previewSync(preference: BrowserSource? = nil) async {
-        guard canReviewSync, let actor = applyCoordinator, let source = safari.observation?.current,
+    func previewSync() async {
+        await buildSyncPreview(choices: [:])
+    }
+
+    func chooseConflict(_ id: SyncConflict.ID, browser: BrowserSource) async {
+        guard let preview = applyPlan?.sync?.preview, preview.conflicts.contains(where: { $0.id == id }) else { return }
+        var choices = Dictionary(uniqueKeysWithValues: preview.conflicts.compactMap { conflict in
+            conflict.choice.map { (conflict.id, $0) }
+        })
+        choices[id] = browser
+        await buildSyncPreview(choices: choices)
+    }
+
+    private func buildSyncPreview(choices: [SyncConflict.ID: BrowserSource]) async {
+        guard canPreviewSync, let actor = applyCoordinator, let source = safari.observation?.current,
               let target = chrome.observation?.current, let identity = installationID else { return }
         let epoch = sourceEpoch
+        previewingSync = true
+        defer { previewingSync = false }
         do {
-            let plan = try await actor.previewSync(safari: source, chrome: target, installationID: identity, preference: preference)
+            let plan = try await actor.previewSync(safari: source, chrome: target, installationID: identity, choices: choices)
             let idChanges = paused ? try await actor.recoveryIDChanges(in: plan) : nil
-            guard canReviewSync, epoch == sourceEpoch, safari.observation?.current.nodes == source.nodes,
+            guard canReviewSync, epoch == sourceEpoch, selectionMatchesScope, plan.scope.id == scope?.id, safari.observation?.current.nodes == source.nodes,
                   chrome.observation?.current.nodes == target.nodes, installationID == identity else { return }
+            clearSyncPreview()
             recoveryIDChanges = idChanges
             applyPlan = plan
-            largeApproved = false
-            deletesApproved = false
             applyMessage = nil
-        } catch { applyPlan = nil; applyMessage = error.localizedDescription }
+        } catch { clearSyncPreview(); applyMessage = error.localizedDescription }
+    }
+
+    private func clearSyncPreview() {
+        applyPlan = nil
+        recoveryIDChanges = nil
+        largeApproved = false
+        deletesApproved = false
     }
 
     func approveSync() async {
-        guard canManage, let actor = applyCoordinator, let plan = applyPlan else { return }
+        guard canApproveSync, let actor = applyCoordinator, let plan = applyPlan else { return }
+        busyApplying = true
+        defer { busyApplying = false }
         do {
             try await actor.approveSync(plan, largeApproved: largeApproved, deletesApproved: deletesApproved)
-            applyPlan = nil
+            clearSyncPreview()
             applyMessage = "バックアップと操作記録を保存しました。次回のChrome取得時に検証して反映します。"
             await restoreApplyState()
         } catch { applyMessage = error.localizedDescription }

@@ -365,6 +365,49 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    func testUnapprovedFolderSelectionClearsAndBlocksThePreview() async throws {
+        let input = directory.appendingPathComponent("safari.plist")
+        try fixture("safari-sample", "plist").write(to: input)
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        await model.refreshSafari()
+        var message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot, profileKey: model.profile,
+                                      payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json"))))
+        message.installationID = UUID()
+        _ = await model.receive(try JSONEncoder().encode(message))
+        let safariRoot = try XCTUnwrap(model.safari.observation?.current.nodes.first { $0.url == nil && !$0.protectedRoot }).externalID
+        model.safariFolder = safariRoot
+        model.chromeFolder = "5"
+        await model.approveFolders()
+        await model.previewSync()
+        XCTAssertNotNil(model.applyPlan)
+        model.deletesApproved = true
+        model.largeApproved = true
+
+        model.chromeFolder = "7"
+        XCTAssertNil(model.applyPlan)
+        XCTAssertFalse(model.deletesApproved)
+        XCTAssertFalse(model.largeApproved)
+        await model.previewSync()
+        XCTAssertNil(model.applyPlan)
+        await model.approveSync()
+        XCTAssertTrue(model.applyHistory.isEmpty)
+        await model.restoreApplyState()
+        XCTAssertEqual(model.chromeFolder, "7")
+
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        await reopened.restoreApplyState()
+        XCTAssertEqual(reopened.safariFolder, safariRoot)
+        XCTAssertEqual(reopened.chromeFolder, "5")
+        await model.approveFolders()
+        await model.previewSync()
+        XCTAssertEqual(model.applyPlan?.scope.chromeRoot, "7")
+        XCTAssertEqual(model.applyPlan?.scope.chromeKey.profile, model.profile)
+    }
+
+    @MainActor
     func testStableRefreshKeepsApplyPreviewAndSourceFailureClearsIt() async throws {
         let input = directory.appendingPathComponent("safari.plist")
         let data = try fixture("safari-sample", "plist")

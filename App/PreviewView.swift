@@ -170,62 +170,40 @@ private struct SyncPane: View {
                             }
                             Button("意図した削除として確認し、取得前バックアップを保存") {
                                 Task { await model.confirmDrop(for: browser, id: pending.drop.id) }
-                            }.disabled(model.paused || model.busyApplying)
+                            }.disabled(model.busyApplying)
                         }
                     }
                 }
                 if let source = model.safari.observation?.current, let target = model.chrome.observation?.current {
-                    Picker("Safariの管理フォルダ", selection: $model.safariFolder) {
-                        Text("選択してください").tag("")
-                        ForEach(source.nodes.filter { $0.url == nil && !$0.protectedRoot }) { node in Text(source.path(for: node)).tag(node.externalID) }
-                    }
-                    Picker("Chromeの管理フォルダ", selection: $model.chromeFolder) {
-                        Text("選択してください").tag("")
-                        ForEach(target.nodes.filter { $0.url == nil && !$0.protectedRoot && $0.unmodifiable != true }) { node in
-                            Text(target.path(for: node)).tag(node.externalID)
+                    Group {
+                        Picker("Safariの管理フォルダ", selection: $model.safariFolder) {
+                            Text("選択してください").tag("")
+                            ForEach(source.nodes.filter { $0.url == nil && !$0.protectedRoot }) { node in Text(source.path(for: node)).tag(node.externalID) }
                         }
-                    }
+                        Picker("Chromeの管理フォルダ", selection: $model.chromeFolder) {
+                            Text("選択してください").tag("")
+                            ForEach(target.nodes.filter { $0.url == nil && !$0.protectedRoot && $0.unmodifiable != true }) { node in
+                                Text(target.path(for: node)).tag(node.externalID)
+                            }
+                        }
+                    }.disabled(model.busyApplying || model.previewingSync)
                     Text("Safari: \(source.key.profile) / Chrome: \(target.key.profile)").textSelection(.enabled)
                 }
                 if let identity = model.installationID { Text("拡張インストール: \(identity.uuidString)").font(.caption).textSelection(.enabled) }
                 Button("選択したフォルダ・プロファイルの対応付けを承認") { Task { await model.approveFolders() } }
-                    .disabled(!model.canReviewSync || model.safariFolder.isEmpty || model.chromeFolder.isEmpty)
+                    .disabled(!model.canReviewSync || model.previewingSync || model.safariFolder.isEmpty || model.chromeFolder.isEmpty)
                 if let scope = model.scope {
-                    Text("承認済み: \(scope.safariPath) ↔ \(scope.chromePath)")
-                    Text("Chrome: \(scope.chromeKey.profile) / 拡張: \(scope.installationID.uuidString)").font(.caption).textSelection(.enabled)
+                    scopeSummary("承認済みの管理フォルダ", scope: scope, safari: model.safari.observation?.current,
+                                 chrome: model.installationID == scope.installationID ? model.chrome.observation?.current : nil)
+                    Text("承認済みの拡張: \(scope.installationID.uuidString)").font(.caption).textSelection(.enabled)
                 }
-                Button("同期プレビューを作成") { Task { await model.previewSync() } }.disabled(!model.canReviewSync)
-                if let plan = model.applyPlan, let batch = plan.sync {
-                    if model.paused {
-                        recoveryIDs
-                        Text("承認するには、メニューの「再開して再取得」を実行し、最新のプレビューを作成してください。").font(.caption)
-                    }
-                    if batch.initial {
-                        let paired = batch.items.filter { $0.safariID != nil && $0.chromeID != nil }.count
-                        Text("初回同期 • 対応付け済み \(paired)件").font(.headline)
-                    }
-                    ForEach(Array(plan.held.enumerated()), id: \.offset) { _, reason in Text(reason).foregroundStyle(.orange) }
-                    if !batch.conflicts.isEmpty {
-                        ForEach(Array(batch.conflicts.enumerated()), id: \.offset) { _, conflict in
-                            Text(conflict).foregroundStyle(.orange).textSelection(.enabled)
-                        }
-                        HStack {
-                            Button("競合箇所でSafariを採用") { Task { await model.previewSync(preference: .safari) } }
-                            Button("競合箇所でChromeを採用") { Task { await model.previewSync(preference: .chrome) } }
-                        }.disabled(!model.canReviewSync)
-                        if let preference = batch.preference { Text("競合箇所の選択: \(preference.label)") }
-                    }
-                    edits(batch.safariEdits, destination: .safari)
-                    edits(batch.chromeEdits, destination: .chrome)
-                    if !model.paused {
-                        if batch.deletes { Toggle("この計画に含まれる削除を承認する", isOn: $model.deletesApproved) }
-                        if plan.requiresLargeApproval {
-                            Toggle("大量変更の件数を確認し、この計画に限って再承認する", isOn: $model.largeApproved)
-                        }
-                        Button("この計画を承認してバックアップを保存") { Task { await model.approveSync() } }
-                            .disabled(!model.canManage || !plan.held.isEmpty || (!batch.conflicts.isEmpty && batch.preference == nil)
-                                || (batch.deletes && !model.deletesApproved) || (plan.requiresLargeApproval && !model.largeApproved))
-                    }
+                if model.canReviewSync && !model.selectionMatchesScope {
+                    Text("同期プレビューを作るには、選択した管理フォルダとChromeプロファイルの対応付けを承認してください。")
+                        .foregroundStyle(.secondary)
+                }
+                Button("同期プレビューを作成") { Task { await model.previewSync() } }.disabled(!model.canPreviewSync)
+                if let plan = model.applyPlan, let batch = plan.sync, let preview = batch.preview {
+                    syncPreview(plan, batch: batch, preview: preview)
                 }
                 if let message = model.applyMessage { Text(message).textSelection(.enabled) }
                 if let active = model.applyHistory.first(where: { $0.status == "prepared" }) {
@@ -309,13 +287,85 @@ private struct SyncPane: View {
         return Text("\(destination.label) • \(summary.isEmpty ? "変更なし" : summary.joined(separator: "、"))").font(.caption)
     }
 
+    private func scopeSummary(_ title: String, scope: ManagedScope, safari: BrowserSnapshot?, chrome: BrowserSnapshot?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).font(.headline)
+            Text("Safari: \(scopePath(safari, key: scope.safariKey, root: scope.safariRoot, saved: scope.safariPath))")
+            Text("Chrome (\(scope.chromeKey.profile)): \(scopePath(chrome, key: scope.chromeKey, root: scope.chromeRoot, saved: scope.chromePath))")
+        }.textSelection(.enabled)
+    }
+
+    private func scopePath(_ snapshot: BrowserSnapshot?, key: SourceKey, root: String, saved: String) -> String {
+        guard let snapshot, snapshot.key == key, let folder = snapshot.nodes.first(where: { $0.externalID == root }) else { return saved }
+        return snapshot.path(for: folder)
+    }
+
     @ViewBuilder
-    private func edits(_ changes: [SyncEdit], destination: BrowserSource) -> some View {
+    private func syncPreview(_ plan: ApplyPlan, batch: SyncBatch, preview: SyncPreview) -> some View {
+        if model.paused {
+            recoveryIDs
+            Text("承認するには、メニューの「再開して再取得」を実行し、最新のプレビューを作成してください。").font(.caption)
+        }
+        if batch.initial {
+            let paired = batch.items.filter { $0.safariID != nil && $0.chromeID != nil }.count
+            Text("初回同期 • 対応付け済み \(paired)件").font(.headline)
+        }
+        ForEach(Array(plan.held.enumerated()), id: \.offset) { _, reason in Text(reason).foregroundStyle(.orange) }
+        ForEach(preview.conflicts) { conflict in
+            VStack(alignment: .leading, spacing: 4) {
+                Text(conflict.id.kind.rawValue).font(.headline)
+                Text("Safari: \(conflict.safariPath)").bold()
+                Text(conflict.safariValue)
+                Text("Chrome: \(conflict.chromePath)").bold()
+                Text(conflict.chromeValue)
+                HStack {
+                    Button("Safariを採用") { Task { await model.chooseConflict(conflict.id, browser: .safari) } }
+                    Button("Chromeを採用") { Task { await model.chooseConflict(conflict.id, browser: .chrome) } }
+                    Text(conflict.choice.map { "選択: \($0.label)" } ?? "未選択").foregroundStyle(.secondary)
+                }.disabled(!model.canPreviewSync)
+            }.textSelection(.enabled)
+        }
+        if plan.held.isEmpty && !preview.hasUnresolvedConflicts {
+            impact(preview.safariImpact, operations: batch.safariEdits.count, destination: .safari)
+            edits(batch.safariEdits, destination: .safari, showHeading: false)
+            impact(preview.chromeImpact, operations: batch.chromeEdits.count, destination: .chrome)
+            edits(batch.chromeEdits, destination: .chrome, showHeading: false)
+        }
+        scopeSummary("この計画の反映範囲", scope: plan.scope, safari: plan.safari, chrome: plan.chrome)
+        if !model.paused {
+            if plan.held.isEmpty && !preview.hasUnresolvedConflicts {
+                if batch.deletes { Toggle("この計画に含まれる削除を承認する", isOn: $model.deletesApproved) }
+                if plan.requiresLargeApproval {
+                    Toggle("大量変更の内訳を確認し、この計画に限って再承認する", isOn: $model.largeApproved)
+                }
+            }
+            Button("この計画を承認してバックアップを保存") { Task { await model.approveSync() } }
+                .disabled(!model.canApproveSync)
+        }
+    }
+
+    private func impact(_ impact: SyncImpact, operations: Int, destination: BrowserSource) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("\(destination.label)への反映 \(operations)操作").font(.headline)
+            let percentage = impact.percentage?.formatted(.percent.precision(.fractionLength(0...2))) ?? "割合なし"
+            Text("影響 \(impact.affected)項目 / 反映前 \(impact.existing)項目 (\(percentage))")
+            if impact.reachesCountLimit { Text("再承認が必要: 影響が25項目以上").foregroundStyle(.orange) }
+            if impact.reachesPercentageLimit { Text("再承認が必要: 影響が2項目以上かつ反映前の10%以上").foregroundStyle(.orange) }
+            if impact.addsMultipleToEmptyFolder { Text("再承認が必要: 空の管理フォルダへの複数項目の追加").foregroundStyle(.orange) }
+        }
+    }
+
+    @ViewBuilder
+    private func edits(_ changes: [SyncEdit], destination: BrowserSource, showHeading: Bool = true) -> some View {
         if !changes.isEmpty {
-            Text("\(destination.label)への反映 \(changes.count)件").font(.headline)
+            if showHeading { Text("\(destination.label)への反映 \(changes.count)件").font(.headline) }
             ForEach(changes) { change in
                 VStack(alignment: .leading) {
                     Text("\(change.kind.label) • \(change.path)")
+                    if let move = change.movePaths {
+                        Text("移動前の親フォルダ: \(move.before)").font(.caption)
+                        Text("移動後の親フォルダ: \(move.after)").font(.caption)
+                    }
                     if let before = change.before {
                         Text("前  \(before.title) • \(before.url ?? "フォルダ") • 位置 \(before.position + 1)").font(.caption)
                     }
