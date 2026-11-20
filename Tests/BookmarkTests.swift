@@ -337,6 +337,16 @@ final class BookmarkTests: XCTestCase {
         await model.refreshSafari()
         XCTAssertTrue(model.safari.canPreview)
         XCTAssertTrue(model.canManage)
+        await model.setPaused(true)
+        await model.refreshSafari()
+        _ = await model.receive(try JSONEncoder().encode(message))
+        model.chromeFolder = "7"
+        await model.approveFolders()
+        XCTAssertEqual(model.scope?.chromeRoot, "7")
+        await model.previewSync()
+        XCTAssertNotNil(model.applyPlan)
+        await model.approveSync()
+        XCTAssertTrue(model.applyHistory.isEmpty)
     }
 
     @MainActor

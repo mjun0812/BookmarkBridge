@@ -11,8 +11,8 @@ struct ManagedScope: Codable, Sendable {
     let safariRoot: String
     let chromeRoot: String
     let installationID: UUID
-    let safariPath: String
-    let chromePath: String
+    var safariPath: String
+    var chromePath: String
 }
 
 struct ApplyLink: Codable, Sendable {
@@ -37,9 +37,14 @@ struct ApplyOperation: Codable, Identifiable, Sendable {
     var label: String { before == nil ? "追加" : "更新" }
 }
 
+struct CreateReview: Codable, Sendable {
+    let recordedAt: Date
+    let finding: String
+}
+
 struct ApplyPlan: Codable, Identifiable, Sendable {
     let id: UUID
-    let scope: ManagedScope
+    var scope: ManagedScope
     var safari: BrowserSnapshot
     var chrome: BrowserSnapshot
     var links: [ApplyLink]
@@ -50,6 +55,8 @@ struct ApplyPlan: Codable, Identifiable, Sendable {
     var message: String?
     var startedAt: Date? = nil
     var sync: SyncBatch? = nil
+    var createReview: CreateReview? = nil
+    var backupObservedAt: Date? = nil
 }
 
 enum ApplyError: Error, LocalizedError {
@@ -68,6 +75,7 @@ extension SnapshotStore {
                 CREATE TABLE IF NOT EXISTS sync_baselines (scope TEXT PRIMARY KEY, payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS apply_runs (id TEXT PRIMARY KEY, status TEXT NOT NULL, payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS apply_backups (runID TEXT PRIMARY KEY, safari BLOB NOT NULL, chrome BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS sync_review_required (scope TEXT PRIMARY KEY);
                 """)
         }
     }
@@ -105,7 +113,18 @@ extension SnapshotStore {
     func applyHistory() throws -> [ApplyPlan] {
         try database.read { db in
             try Data.fetchAll(db, sql: "SELECT payload FROM apply_runs ORDER BY rowid DESC")
-                .map { try JSONDecoder().decode(ApplyPlan.self, from: $0) }
+                .map { data in
+                    var run = try JSONDecoder().decode(ApplyPlan.self, from: data)
+                    if run.backupObservedAt == nil {
+                        let time = try Double.fetchOne(db, sql: """
+                            SELECT max(json_extract(CAST(safari AS TEXT), '$.observedAt'),
+                                       json_extract(CAST(chrome AS TEXT), '$.observedAt'))
+                            FROM apply_backups WHERE runID = ?
+                            """, arguments: [run.id.uuidString])
+                        run.backupObservedAt = time.map(Date.init(timeIntervalSinceReferenceDate:))
+                    }
+                    return run
+                }
         }
     }
 
@@ -123,9 +142,22 @@ extension SnapshotStore {
 
     func saveRun(_ run: ApplyPlan, backup: Bool = false, baseline: [SyncItem]? = nil) throws {
         try database.write { db in
+            var run = run
             if backup {
+                run.backupObservedAt = max(run.safari.observedAt, run.chrome.observedAt)
+                if let root = run.safari.nodes.first(where: { $0.externalID == run.scope.safariRoot }) {
+                    run.scope.safariPath = run.safari.path(for: root)
+                }
+                if let root = run.chrome.nodes.first(where: { $0.externalID == run.scope.chromeRoot }) {
+                    run.scope.chromePath = run.chrome.path(for: root)
+                }
                 try db.execute(sql: "INSERT INTO apply_backups VALUES (?, ?, ?)", arguments: [run.id.uuidString,
                     try JSONEncoder().encode(run.safari), try JSONEncoder().encode(run.chrome)])
+                // Automatic preparation is gated until a new approval saves its backup.
+                try db.execute(sql: "DELETE FROM sync_review_required WHERE scope = ?", arguments: [run.scope.id.uuidString])
+            }
+            if run.status == "reviewed" {
+                try db.execute(sql: "INSERT OR REPLACE INTO sync_review_required VALUES (?)", arguments: [run.scope.id.uuidString])
             }
             try db.execute(sql: "INSERT OR REPLACE INTO apply_runs VALUES (?, ?, ?)",
                            arguments: [run.id.uuidString, run.status, try JSONEncoder().encode(run)])
@@ -145,7 +177,7 @@ extension SnapshotStore {
         for row in rows where count > 30 || bytes > 100 * 1024 * 1024 {
             let id: String = row["id"]
             let status: String = row["status"]
-            guard status != "prepared" else { continue }
+            guard status != "prepared", status != "reviewed" else { continue }
             if status == "held" {
                 // Only held candidates need their payload read to distinguish uncertain writes from cancellations.
                 let data = try Data.fetchOne(db, sql: "SELECT payload FROM apply_runs WHERE id = ?", arguments: [id])!
@@ -162,7 +194,7 @@ extension SnapshotStore {
         }
     }
 
-    func exportBackup(_ id: UUID, to parent: URL) throws -> URL {
+    func exportBackup(_ id: UUID, to parent: URL, managedOnly: Bool = false) throws -> URL {
         let (safari, chrome, journal) = try database.read { db -> (BrowserSnapshot, BrowserSnapshot, Data) in
             guard let row = try Row.fetchOne(db, sql: "SELECT safari, chrome, payload FROM apply_backups JOIN apply_runs ON runID = id WHERE runID = ?", arguments: [id.uuidString]) else {
                 throw ApplyError.stopped("バックアップが見つかりません。")
@@ -170,13 +202,23 @@ extension SnapshotStore {
             return (try JSONDecoder().decode(BrowserSnapshot.self, from: row["safari"] as Data),
                     try JSONDecoder().decode(BrowserSnapshot.self, from: row["chrome"] as Data), row["payload"] as Data)
         }
+        let files: [String: Data]
+        if managedOnly {
+            let scope = try JSONDecoder().decode(ApplyPlan.self, from: journal).scope
+            let safariRoot = try ChromePlanner.folder(scope.safariRoot, in: safari, writable: false)
+            let chromeRoot = try ChromePlanner.folder(scope.chromeRoot, in: chrome, writable: false)
+            files = ["safari-managed.html": Data(backupHTML(safari, root: safariRoot).utf8),
+                     "chrome-managed.html": Data(backupHTML(chrome, root: chromeRoot).utf8)]
+        } else {
+            files = ["safari.html": Data(backupHTML(safari).utf8), "chrome.html": Data(backupHTML(chrome).utf8),
+                     "safari.json": try JSONEncoder().encode(safari), "chrome.json": try JSONEncoder().encode(chrome), "journal.json": journal]
+        }
         let exportID = UUID().uuidString
         let temporary = parent.appendingPathComponent(".BookmarkBridge-export-" + exportID)
-        let directory = parent.appendingPathComponent("BookmarkBridge-backup-" + id.uuidString + "-" + exportID)
+        let prefix = managedOnly ? "BookmarkBridge-managed-backup-" : "BookmarkBridge-backup-"
+        let directory = parent.appendingPathComponent(prefix + id.uuidString + "-" + exportID)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: temporary) }
-        let files = ["safari.html": Data(backupHTML(safari).utf8), "chrome.html": Data(backupHTML(chrome).utf8),
-                     "safari.json": try JSONEncoder().encode(safari), "chrome.json": try JSONEncoder().encode(chrome), "journal.json": journal]
         for (name, data) in files {
             let url = temporary.appendingPathComponent(name)
             try data.write(to: url, options: .atomic)
@@ -186,19 +228,19 @@ extension SnapshotStore {
         return directory
     }
 
-    private func backupHTML(_ snapshot: BrowserSnapshot) -> String {
+    private func backupHTML(_ snapshot: BrowserSnapshot, root: BookmarkNode? = nil) -> String {
         func escape(_ text: String) -> String {
             text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
                 .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
         }
         let children = Dictionary(grouping: snapshot.nodes, by: \.parentID)
-        func render(_ parent: UUID?) -> String {
-            (children[parent] ?? []).sorted { $0.position < $1.position }.map { node in
-                if let url = node.url { return "<DT><A HREF=\"\(escape(url))\">\(escape(node.title))</A>\n" }
-                return "<DT><H3>\(escape(node.title))</H3>\n<DL><p>\n\(render(node.id))</DL><p>\n"
-            }.joined()
+        func render(_ node: BookmarkNode) -> String {
+            if let url = node.url { return "<DT><A HREF=\"\(escape(url))\">\(escape(node.title))</A>\n" }
+            let contents = (children[node.id] ?? []).sorted { $0.position < $1.position }.map(render).joined()
+            return "<DT><H3>\(escape(node.title))</H3>\n<DL><p>\n\(contents)</DL><p>\n"
         }
-        return "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>BookmarkBridge backup</TITLE>\n<H1>BookmarkBridge backup</H1>\n<DL><p>\n\(render(nil))</DL><p>\n"
+        let contents = root.map(render) ?? (children[nil] ?? []).sorted { $0.position < $1.position }.map(render).joined()
+        return "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>BookmarkBridge backup</TITLE>\n<H1>BookmarkBridge backup</H1>\n<DL><p>\n\(contents)</DL><p>\n"
     }
 }
 
@@ -332,7 +374,9 @@ extension SyncCoordinator {
         applyLog.notice("Approved operations=\(count) held=\(plan.held.count)")
     }
 
-    func exportBackup(_ id: UUID, to parent: URL) throws -> URL { try store.exportBackup(id, to: parent) }
+    func exportBackup(_ id: UUID, to parent: URL, managedOnly: Bool = false) throws -> URL {
+        try store.exportBackup(id, to: parent, managedOnly: managedOnly)
+    }
 
     func cancelApply() throws {
         guard var run = try store.activeRun() else { return }

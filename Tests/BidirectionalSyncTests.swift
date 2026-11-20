@@ -261,7 +261,7 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertNil(repeatCommand)
     }
 
-    func testUncertainChromeCreateIsHeldWithoutReissuingItsCommand() async throws {
+    func testUncertainChromeCreateCanBeClosedWithoutReissuingItsCommand() async throws {
         let actor = try coordinator()
         _ = try seedSafari(extra: 12)
         let initial = chromeTree(extra: 12)
@@ -271,14 +271,104 @@ final class BidirectionalSyncTests: XCTestCase {
         let command = try XCTUnwrap(first.0)
         XCTAssertEqual(command.phase, "create")
 
+        let pausedCoordinator = try coordinator()
+        await pausedCoordinator.setPaused(true)
+        let attempt = ApplyAttempt(operationID: command.operationID, phase: "create")
+        _ = try await pausedCoordinator.ingestForSync(initial, for: chrome, installationID: installation, attempt: attempt)
+        let duringPause = try await pausedCoordinator.applyState()
+        XCTAssertEqual(duringPause.1.first?.sync?.uncertainCreateAttempt?.operationID, command.operationID)
         let restarted = try coordinator()
         let (s, c) = try await acquire(restarted, chrome: initial)
         let result = try await restarted.pollManagedScope(safari: s, chrome: c, installationID: installation,
-            receipt: nil, start: false, executionProtocol: 2, attempt: ApplyAttempt(operationID: command.operationID, phase: "create"))
+            receipt: nil, start: false, executionProtocol: 2, attempt: nil)
         XCTAssertNil(result.0)
         XCTAssertTrue(result.1.contains("再送を停止"))
         let state = try await restarted.applyState()
-        XCTAssertEqual(state.1.first?.sync?.chromePending?.operationID, command.operationID)
+        let pending = try XCTUnwrap(state.1.first)
+        XCTAssertEqual(pending.sync?.chromePending?.operationID, command.operationID)
+        do {
+            try await restarted.cancelApply()
+            XCTFail("Ordinary cancellation must keep the unresolved create active")
+        } catch {}
+        do {
+            try await restarted.closeUncertainCreate(runID: pending.id, operationID: command.operationID, finding: " ")
+            XCTFail("Closing a review requires a finding")
+        } catch {}
+        try await restarted.closeUncertainCreate(runID: pending.id, operationID: command.operationID, finding: " Marker and item absent. ")
+
+        let reopened = try coordinator()
+        let held = try await reopened.applyState()
+        XCTAssertEqual(held.1.first?.status, "reviewed")
+        XCTAssertEqual(held.1.first?.createReview?.finding, "Marker and item absent.")
+        let waiting = try await poll(reopened, chrome: initial)
+        XCTAssertNil(waiting.0)
+        XCTAssertTrue(waiting.1.contains("プレビューを承認"))
+
+        let exported = try await reopened.exportBackup(pending.id, to: directory)
+        let journal = try JSONDecoder().decode(ApplyPlan.self, from: Data(contentsOf: exported.appendingPathComponent("journal.json")))
+        XCTAssertEqual(journal.sync?.chromePending?.title, command.title)
+        XCTAssertEqual(journal.sync?.uncertainCreateAttempt?.phase, "create")
+        XCTAssertEqual(journal.createReview?.finding, "Marker and item absent.")
+        let backup = try JSONDecoder().decode(BrowserSnapshot.self, from: Data(contentsOf: exported.appendingPathComponent("chrome.json")))
+        XCTAssertEqual(backup.externalNodes, c.externalNodes)
+        XCTAssertEqual(pending.backupObservedAt, backup.observedAt)
+
+        let lateMarker = chromeTree(a: defaultChildren() + [leaf("late", command.title, "new")], extra: 12)
+        let markerPreview = try await preview(reopened, chrome: lateMarker)
+        XCTAssertTrue(markerPreview.held.contains { $0.contains("一時タイトル") })
+        await assertApprovalRejected(reopened, markerPreview, large: true, deletes: true)
+        let cleaned = chromeTree(a: defaultChildren() + [leaf("late", "New", "new")], extra: 12)
+        let plan = try await preview(reopened, chrome: cleaned)
+        XCTAssertNotEqual(plan.id, pending.id)
+        XCTAssertEqual(plan.sync?.chromeEdits.count, 0)
+        try await reopened.approveSync(plan, largeApproved: false, deletesApproved: false)
+        let completed = try await poll(reopened, chrome: cleaned)
+        XCTAssertNil(completed.0)
+        XCTAssertTrue(completed.1.contains("同期結果"))
+        _ = try seedSafari(a: defaultChildren() + [leaf("new-safari", "Renamed", "new")], extra: 12)
+        let automatic = try await poll(reopened, chrome: cleaned)
+        XCTAssertEqual(automatic.0?.phase, "update")
+        XCTAssertEqual(automatic.0?.nodeID, "late")
+    }
+
+    func testManagedBackupAndPausedPreviewIdentifyRestoredIDs() async throws {
+        let actor = try coordinator()
+        let original = try seedSafari(extra: 12)
+        try await establishBaseline(actor, chrome: chromeTree(extra: 12))
+        let history = try await actor.applyState().1
+        let run = try XCTUnwrap(history.first)
+        let full = try await actor.exportBackup(run.id, to: directory)
+        let safariBackup = try JSONDecoder().decode(BrowserSnapshot.self, from: Data(contentsOf: full.appendingPathComponent("safari.json")))
+        let chromeBackup = try JSONDecoder().decode(BrowserSnapshot.self, from: Data(contentsOf: full.appendingPathComponent("chrome.json")))
+        XCTAssertEqual(run.backupObservedAt, max(safariBackup.observedAt, chromeBackup.observedAt))
+        var olderRecord = run
+        olderRecord.backupObservedAt = nil
+        try SnapshotStore(url: database).saveRun(olderRecord)
+        let restoredHistory = try await actor.applyState().1
+        XCTAssertEqual(restoredHistory.first?.backupObservedAt, run.backupObservedAt)
+        let managed = try await actor.exportBackup(run.id, to: directory, managedOnly: true)
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: managed.path)), ["safari-managed.html", "chrome-managed.html"])
+        for name in ["safari-managed.html", "chrome-managed.html"] {
+            let html = try String(contentsOf: managed.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertTrue(html.contains("<H3>Managed</H3>"))
+            XCTAssertTrue(html.contains("<H3>A</H3>"))
+            XCTAssertTrue(html.contains(">One</A>"))
+            XCTAssertFalse(html.contains("Outside"))
+        }
+
+        await actor.setPaused(true)
+        let restored = chromeTree(a: [leaf("imported-one", "One", "one")] + defaultChildren().dropFirst(), extra: 12)
+        let paused = try await poll(actor, chrome: restored)
+        XCTAssertNil(paused.0)
+        let plan = try await preview(actor, chrome: restored)
+        let result = try await actor.recoveryIDChanges(in: plan)
+        let changes = try XCTUnwrap(result)
+        XCTAssertEqual(changes.map(\.browser), [.chrome, .chrome])
+        XCTAssertEqual(changes.map(\.externalID), ["one", "imported-one"])
+        XCTAssertEqual(changes.map(\.observed), [false, true])
+        XCTAssertTrue(plan.sync?.deletes == true)
+        await assertApprovalRejected(actor, plan, large: true, deletes: true)
+        XCTAssertEqual(try Data(contentsOf: plist), original)
     }
 
     private func assertApprovalRejected(_ actor: SyncCoordinator, _ plan: ApplyPlan, large: Bool, deletes: Bool,

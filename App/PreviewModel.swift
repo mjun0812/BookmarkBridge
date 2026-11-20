@@ -32,6 +32,7 @@ final class PreviewModel: ObservableObject {
     @Published var chromeFolder = ""
     @Published var scope: ManagedScope?
     @Published var applyPlan: ApplyPlan?
+    @Published private(set) var recoveryIDChanges: [RecoveryIDChange]?
     @Published var applyHistory: [ApplyPlan] = []
     @Published var applyMessage: String?
     @Published var largeApproved = false
@@ -101,7 +102,7 @@ final class PreviewModel: ObservableObject {
                 self.server = server
             }
         } catch { startupError = "取得サービスを開始できません。別のBookmarkBridgeが起動していないか確認してください。" }
-        await refreshSafari()
+        if !paused { await refreshSafari() }
         if sample { await loadChromeSample(); return }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.wake() }
@@ -118,7 +119,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func refreshSafari() async {
-        guard !paused, !busyApplying, safariReadTask == nil else { return }
+        guard !busyApplying, safariReadTask == nil else { return }
         _ = try? await acquireSafari()
     }
 
@@ -166,19 +167,25 @@ final class PreviewModel: ObservableObject {
     func setPaused(_ value: Bool) async {
         guard !sample else { return }
         paused = value
-        chromeGeneration = UUID()
-        sourceEpoch = UUID()
+        invalidateSyncInputs()
         defaults.set(value, forKey: "monitorPaused")
-        applyPlan = nil
-        largeApproved = false
         await applyCoordinator?.setPaused(value)
         guard paused == value else { return }
         applyMessage = value ? "一時停止中です。送信済みの操作は完了する場合があります。" : "再開しました。両ブラウザを再取得します。"
         log.notice("Monitoring paused=\(value)")
         guard !value else { return }
+        await refreshSafari()
+    }
+
+    private func invalidateSyncInputs() {
+        chromeGeneration = UUID()
+        sourceEpoch = UUID()
         chrome.phase = chrome.observation == nil ? .waiting : .saved
         safari.phase = safari.observation == nil ? .waiting : .saved
-        await refreshSafari()
+        applyPlan = nil
+        recoveryIDChanges = nil
+        largeApproved = false
+        deletesApproved = false
     }
 
     func wake() async {
@@ -307,16 +314,19 @@ final class PreviewModel: ObservableObject {
                 busyApplying = true
                 defer { busyApplying = false }
                 let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes), requireBookmarks: false)
-                let observation = try await applyCoordinator.ingestForSync(tree, for: key, installationID: identity)
+                let observation = try await applyCoordinator.ingestForSync(tree, for: key, installationID: identity,
+                    receipt: message.receipt, attempt: message.attempt)
                 guard chromeGeneration == generation, !stopped else { throw AcquisitionError.transport }
                 acceptChrome(observation, identity: identity)
                 if paused {
+                    if message.attempt != nil { await restoreApplyState() }
                     return try JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: message.requestId,
                         type: "applyCommand", accepted: true, nodeCount: tree.nodes.count, error: nil, applyStatus: "一時停止中"))
                 }
                 let source: Observation
                 do { source = try await acquireSafari() }
                 catch {
+                    if message.attempt != nil { await restoreApplyState() }
                     applyMessage = "Safariの取得に失敗したため反映を停止しています。次の定期取得で再確認します。"
                     return encodeResponse(message.requestId, type: "rejected", accepted: false, error: error.localizedDescription)
                 }
@@ -377,7 +387,8 @@ final class PreviewModel: ObservableObject {
                                                   accepted: accepted, nodeCount: count, error: error))
     }
 
-    var canManage: Bool { !sample && !paused && safari.canPreview && chrome.canPreview && installationID != nil && !busyApplying }
+    var canReviewSync: Bool { !sample && safari.canPreview && chrome.canPreview && installationID != nil && !busyApplying }
+    var canManage: Bool { !paused && canReviewSync }
 
     func restoreApplyState() async {
         guard !sample else { return }
@@ -387,7 +398,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func approveFolders() async {
-        guard canManage, let actor = applyCoordinator, let source = safari.observation?.current,
+        guard canReviewSync, let actor = applyCoordinator, let source = safari.observation?.current,
               let target = chrome.observation?.current, let identity = installationID else { return }
         do {
             scope = try await actor.approveScope(safari: source, chrome: target, safariRoot: safariFolder,
@@ -398,12 +409,15 @@ final class PreviewModel: ObservableObject {
     }
 
     func previewSync(preference: BrowserSource? = nil) async {
-        guard canManage, let actor = applyCoordinator, let source = safari.observation?.current,
+        guard canReviewSync, let actor = applyCoordinator, let source = safari.observation?.current,
               let target = chrome.observation?.current, let identity = installationID else { return }
+        let epoch = sourceEpoch
         do {
             let plan = try await actor.previewSync(safari: source, chrome: target, installationID: identity, preference: preference)
-            guard canManage, safari.observation?.current.nodes == source.nodes,
+            let idChanges = paused ? try await actor.recoveryIDChanges(in: plan) : nil
+            guard canReviewSync, epoch == sourceEpoch, safari.observation?.current.nodes == source.nodes,
                   chrome.observation?.current.nodes == target.nodes, installationID == identity else { return }
+            recoveryIDChanges = idChanges
             applyPlan = plan
             largeApproved = false
             deletesApproved = false
@@ -427,17 +441,29 @@ final class PreviewModel: ObservableObject {
         catch { applyMessage = error.localizedDescription }
     }
 
-    func exportBackup(_ id: UUID) async {
+    func closeUncertainCreate(runID: UUID, operationID: UUID, finding: String) async {
+        guard !sample, !busyApplying, let actor = applyCoordinator else { return }
+        busyApplying = true
+        defer { busyApplying = false }
+        do {
+            try await actor.closeUncertainCreate(runID: runID, operationID: operationID, finding: finding)
+            invalidateSyncInputs()
+            applyMessage = "計画を保留終了しました。「Safariを再取得」とChrome拡張の「Read and send to app」を実行して、新しいプレビューを作成してください。"
+            await restoreApplyState()
+        } catch { applyMessage = error.localizedDescription }
+    }
+
+    func exportBackup(_ id: UUID, managedOnly: Bool = false) async {
         guard let actor = applyCoordinator else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = "手動復旧用のHTMLと操作記録の保存先を選択してください。"
+        panel.message = managedOnly ? "管理フォルダのHTMLの保存先を選択してください。" : "全階層と操作記録の保存先を選択してください。"
         guard await panel.begin() == .OK, let parent = panel.url else { return }
         do {
-            let directory = try await actor.exportBackup(id, to: parent)
+            let directory = try await actor.exportBackup(id, to: parent, managedOnly: managedOnly)
             NSWorkspace.shared.activateFileViewerSelecting([directory])
             applyMessage = "バックアップを書き出しました。READMEの手動復旧手順を確認してください。"
         } catch { applyMessage = error.localizedDescription }

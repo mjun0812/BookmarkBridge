@@ -9,6 +9,16 @@ struct SafariSyncTarget: Sendable {
     let backupDirectory: URL
 }
 
+struct RecoveryIDChange: Identifiable, Sendable {
+    let browser: BrowserSource
+    let externalID: String
+    let title: String
+    let url: String?
+    let observed: Bool
+
+    var id: String { "\(browser.rawValue):\(externalID)" }
+}
+
 extension BrowserSnapshot {
     var externalNodes: [ExternalNode] {
         let ids = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0.externalID) })
@@ -20,6 +30,13 @@ extension BrowserSnapshot {
 }
 
 extension SnapshotStore {
+    func requiresSyncReview(for scope: ManagedScope) throws -> Bool {
+        try database.read { db in
+            try String.fetchOne(db, sql: "SELECT scope FROM sync_review_required WHERE scope = ?",
+                               arguments: [scope.id.uuidString]) != nil
+        }
+    }
+
     func syncBaseline(for scope: ManagedScope) throws -> [SyncItem]? {
         try database.read { db in
             try Data.fetchOne(db, sql: "SELECT payload FROM sync_baselines WHERE scope = ?", arguments: [scope.id.uuidString])
@@ -49,6 +66,41 @@ extension SyncCoordinator {
                                     baseline: store.syncBaseline(for: scope), links: store.applyLinks(scope), preference: preference)
     }
 
+    func recoveryIDChanges(in plan: ApplyPlan) throws -> [RecoveryIDChange]? {
+        guard let baseline = try store.syncBaseline(for: plan.scope) else { return nil }
+        return try [(plan.safari, plan.scope.safariRoot), (plan.chrome, plan.scope.chromeRoot)].flatMap { snapshot, rootID in
+            let browser = snapshot.key.source
+            let root = try ChromePlanner.folder(rootID, in: snapshot, writable: false)
+            let current = ChromePlanner.descendants(root, in: snapshot)
+            let observed = Set(current.map(\.externalID))
+            let known = Set(baseline.compactMap { $0.externalID(in: browser) })
+            let missing = baseline.compactMap { item -> RecoveryIDChange? in
+                guard let id = item.externalID(in: browser), !observed.contains(id) else { return nil }
+                return RecoveryIDChange(browser: browser, externalID: id, title: item.value.title, url: item.value.url, observed: false)
+            }
+            let added = current.filter { !known.contains($0.externalID) }.map {
+                RecoveryIDChange(browser: browser, externalID: $0.externalID, title: $0.title, url: $0.url, observed: true)
+            }
+            return missing + added
+        }
+    }
+
+    func closeUncertainCreate(runID: UUID, operationID: UUID, finding: String) throws {
+        let finding = finding.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !finding.isEmpty else { throw ApplyError.stopped("Chromeで確認した結果を入力してください。") }
+        guard var run = try store.activeRun(), run.id == runID, let batch = run.sync,
+              batch.uncertainCreateAttempt?.operationID == operationID,
+              batch.chromePending?.operationID == operationID else {
+            throw ApplyError.stopped("確認待ちの作成操作が変わりました。操作記録を再確認してください。")
+        }
+        run.links = batch.links(in: run)
+        run.status = "reviewed"
+        run.createReview = CreateReview(recordedAt: Date(), finding: finding)
+        run.message = "作成結果の確認を記録し、計画を保留終了しました。両ブラウザを再取得し、新しいプレビューを承認してください。"
+        try store.saveRun(run)
+        syncLog.notice("Sync closed after reviewing uncertain Chrome create")
+    }
+
     func approveSync(_ plan: ApplyPlan, largeApproved: Bool, deletesApproved: Bool) throws {
         guard let batch = plan.sync, plan.held.isEmpty, batch.conflicts.isEmpty || batch.preference != nil else {
             throw ApplyError.stopped("保留中の対応付けや競合を解決してください。")
@@ -60,18 +112,21 @@ extension SyncCoordinator {
         try approveApply(plan, largeApproved: largeApproved)
     }
 
-    func ingestForSync(_ tree: ParsedTree, for key: SourceKey, installationID: UUID? = nil) throws -> Observation {
+    func ingestForSync(_ tree: ParsedTree, for key: SourceKey, installationID: UUID? = nil,
+                       receipt: ApplyReceipt? = nil, attempt: ApplyAttempt? = nil) throws -> Observation {
         try store.prepareApplyStorage()
-        let run = try store.activeRun()
         let previouslyConfirmed = try store.observation(for: key)?.current.externalNodes == tree.nodes
         var confirmed = previouslyConfirmed
-        if let run, let batch = run.sync {
+        if var run = try store.activeRun(), var batch = run.sync {
             if key == run.safari.key, batch.expectedSafari == tree.nodes {
                 confirmed = true
             }
-            if key == run.chrome.key, installationID == run.scope.installationID, let command = batch.chromePending,
-               ChromeSyncExecution.matches(tree.nodes, command: command, before: run.chrome.externalNodes) != nil {
-                confirmed = true
+            if key == run.chrome.key, installationID == run.scope.installationID, let command = batch.chromePending {
+                if ChromeSyncExecution.matches(tree.nodes, command: command, before: run.chrome.externalNodes) != nil {
+                    confirmed = true
+                } else if tree.warnings.isEmpty {
+                    try recordUncertainCreate(&run, batch: &batch, command: command, receipt: receipt, attempt: attempt)
+                }
             }
         }
         guard confirmed || tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
@@ -113,6 +168,9 @@ extension SyncCoordinator {
                 return (nil, error.localizedDescription)
             }
         }
+        if try store.requiresSyncReview(for: scope) {
+            return (nil, "保留終了後の同期プレビューを承認してください。")
+        }
         guard let baseline = try store.syncBaseline(for: scope) else {
             return (nil, "初回同期のプレビューを承認してください。")
         }
@@ -149,11 +207,20 @@ extension SyncCoordinator {
     private func advanceSync(_ run: inout ApplyPlan, batch: inout SyncBatch, safari: BrowserSnapshot, chrome: BrowserSnapshot,
                              receipt: ApplyReceipt?, attempt: ApplyAttempt?) throws -> ChromeCommand? {
         if let failure = batch.failure { throw ApplyError.stopped(failure) }
+        let matchedChromeID = batch.chromePending.flatMap {
+            ChromeSyncExecution.matches(chrome.externalNodes, command: $0, before: run.chrome.externalNodes)
+        }
+        if let command = batch.chromePending, matchedChromeID == nil {
+            try recordUncertainCreate(&run, batch: &batch, command: command, receipt: receipt, attempt: attempt)
+            if batch.uncertainCreateAttempt != nil {
+                throw ApplyError.stopped("Chromeで作成の成否が不明です。重複を防ぐため再送を停止しました。")
+            }
+        }
         guard safari.nodes == run.safari.nodes || (!batch.safariVerified && batch.expectedSafari == safari.externalNodes) else {
             throw ApplyError.stopped("Safariが計画作成後に変化しました。操作記録を確認してください。")
         }
         if let command = batch.chromePending {
-            if let target = ChromeSyncExecution.matches(chrome.externalNodes, command: command, before: run.chrome.externalNodes) {
+            if let target = matchedChromeID {
                 let edit = batch.chromeEdits[batch.chromeIndex]
                 if command.phase == "create" {
                     batch.setExternalID(target, for: edit.item, browser: .chrome)
@@ -163,6 +230,7 @@ extension SyncCoordinator {
                     batch.chromeIndex += 1
                 }
                 batch.chromePending = nil
+                batch.uncertainCreateAttempt = nil
                 run.chrome = chrome
                 run.sync = batch
                 try store.saveRun(run)
@@ -179,9 +247,6 @@ extension SyncCoordinator {
                         try store.saveRun(run)
                     }
                     throw ApplyError.stopped(error)
-                }
-                if command.phase == "create", attempt?.operationID == command.operationID, attempt?.phase == command.phase {
-                    throw ApplyError.stopped("Chromeで作成の成否が不明です。重複を防ぐため再送を停止しました。")
                 }
                 return command
             }
@@ -247,6 +312,18 @@ extension SyncCoordinator {
         run.message = "Chromeへ反映中"
         try store.saveRun(run)
         return command
+    }
+
+    private func recordUncertainCreate(_ run: inout ApplyPlan, batch: inout SyncBatch, command: ChromeCommand,
+                                       receipt: ApplyReceipt?, attempt: ApplyAttempt?) throws {
+        guard batch.uncertainCreateAttempt == nil, command.phase == "create", let attempt,
+              attempt.operationID == command.operationID, attempt.phase == command.phase else { return }
+        if let receipt, receipt.operationID == command.operationID, receipt.phase == command.phase,
+           receipt.error != nil { return }
+        batch.uncertainCreateAttempt = attempt
+        run.sync = batch
+        run.message = "Chromeで作成の成否が不明です。重複を防ぐため再送を停止しました。"
+        try store.saveRun(run)
     }
 
     private func verifySafari(_ safari: BrowserSnapshot, run: inout ApplyPlan, batch: inout SyncBatch) throws {

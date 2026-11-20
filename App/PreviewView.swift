@@ -12,7 +12,7 @@ struct PreviewView: View {
             }
             Text("一覧と比較は読み取り専用です。管理フォルダの同期は「同期」タブで設定します。")
                 .foregroundStyle(.secondary)
-            if model.paused { Text("一時停止中: メニューから再開すると両ブラウザを再取得します。").foregroundStyle(.orange) }
+            if model.paused { Text("一時停止中。再取得と同期プレビューで、書き込まずに変更を確認できます。").foregroundStyle(.orange) }
             if let error = model.startupError { Text(error).foregroundStyle(.red) }
             HStack {
                 Text("Chromeプロファイルキー")
@@ -174,13 +174,17 @@ private struct SyncPane: View {
                 }
                 if let identity = model.installationID { Text("拡張インストール: \(identity.uuidString)").font(.caption).textSelection(.enabled) }
                 Button("選択したフォルダ・プロファイルの対応付けを承認") { Task { await model.approveFolders() } }
-                    .disabled(!model.canManage || model.safariFolder.isEmpty || model.chromeFolder.isEmpty)
+                    .disabled(!model.canReviewSync || model.safariFolder.isEmpty || model.chromeFolder.isEmpty)
                 if let scope = model.scope {
                     Text("承認済み: \(scope.safariPath) ↔ \(scope.chromePath)")
                     Text("Chrome: \(scope.chromeKey.profile) / 拡張: \(scope.installationID.uuidString)").font(.caption).textSelection(.enabled)
                 }
-                Button("同期プレビューを作成") { Task { await model.previewSync() } }.disabled(!model.canManage)
+                Button("同期プレビューを作成") { Task { await model.previewSync() } }.disabled(!model.canReviewSync)
                 if let plan = model.applyPlan, let batch = plan.sync {
+                    if model.paused {
+                        recoveryIDs
+                        Text("承認するには、メニューの「再開して再取得」を実行し、最新のプレビューを作成してください。").font(.caption)
+                    }
                     if batch.initial {
                         let paired = batch.items.filter { $0.safariID != nil && $0.chromeID != nil }.count
                         Text("初回同期 • 対応付け済み \(paired)件").font(.headline)
@@ -193,47 +197,101 @@ private struct SyncPane: View {
                         HStack {
                             Button("競合箇所でSafariを採用") { Task { await model.previewSync(preference: .safari) } }
                             Button("競合箇所でChromeを採用") { Task { await model.previewSync(preference: .chrome) } }
-                        }.disabled(!model.canManage)
+                        }.disabled(!model.canReviewSync)
                         if let preference = batch.preference { Text("競合箇所の選択: \(preference.label)") }
                     }
                     edits(batch.safariEdits, destination: .safari)
                     edits(batch.chromeEdits, destination: .chrome)
-                    if batch.deletes { Toggle("この計画に含まれる削除を承認する", isOn: $model.deletesApproved) }
-                    if plan.requiresLargeApproval {
-                        Toggle("大量変更の件数を確認し、この計画に限って再承認する", isOn: $model.largeApproved)
+                    if !model.paused {
+                        if batch.deletes { Toggle("この計画に含まれる削除を承認する", isOn: $model.deletesApproved) }
+                        if plan.requiresLargeApproval {
+                            Toggle("大量変更の件数を確認し、この計画に限って再承認する", isOn: $model.largeApproved)
+                        }
+                        Button("この計画を承認してバックアップを保存") { Task { await model.approveSync() } }
+                            .disabled(!model.canManage || !plan.held.isEmpty || (!batch.conflicts.isEmpty && batch.preference == nil)
+                                || (batch.deletes && !model.deletesApproved) || (plan.requiresLargeApproval && !model.largeApproved))
                     }
-                    Button("この計画を承認してバックアップを保存") { Task { await model.approveSync() } }
-                        .disabled(!model.canManage || !plan.held.isEmpty || (!batch.conflicts.isEmpty && batch.preference == nil)
-                            || (batch.deletes && !model.deletesApproved) || (plan.requiresLargeApproval && !model.largeApproved))
                 }
                 if let message = model.applyMessage { Text(message).textSelection(.enabled) }
                 if let active = model.applyHistory.first(where: { $0.status == "prepared" }) {
-                    if active.sync == nil { Text("Chrome拡張の Check and apply sync を押すと、承認済みの計画を再開します。") }
-                    else { Text("承認済みの同期計画は次回のChrome取得時に処理されます。") }
-                    Button("承認済みの反映を中止") { Task { await model.cancelSync() } }.disabled(model.busyApplying)
+                    if let batch = active.sync, batch.uncertainCreateAttempt != nil, let command = batch.chromePending {
+                        UncertainCreateReview(model: model, run: active, edit: batch.chromeEdits[batch.chromeIndex], command: command)
+                            .id(command.operationID)
+                    } else {
+                        if active.sync == nil { Text("Chrome拡張の Check and apply sync を押すと、承認済みの計画を再開します。") }
+                        else { Text("承認済みの同期計画は次回のChrome取得時に処理されます。") }
+                        Button("承認済みの反映を中止") { Task { await model.cancelSync() } }.disabled(model.busyApplying)
+                    }
                 }
                 Divider()
                 Text("操作記録").font(.headline)
-                Text("バックアップは通常30世代、スナップショット合計100 MiBまで保持します。未確定の証拠は削除しません。書き出したHTMLはブラウザの標準インポートで手動復旧できます。詳細はREADMEを確認してください。")
+                Text("バックアップは通常30世代、スナップショット合計100 MiBまで保持します。未確定の証拠は保持します。")
                 ForEach(model.applyHistory) { run in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("\(run.id.uuidString) • \(run.status)").font(.caption).textSelection(.enabled)
-                        if let message = run.message { Text(message) }
-                        Button("反映前バックアップを書き出す") { Task { await model.exportBackup(run.id) } }
-                        ForEach(Array(run.held.enumerated()), id: \.offset) { _, reason in Text(reason).foregroundStyle(.orange) }
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(run.backupObservedAt.map { "反映前 \($0.formatted(date: .numeric, time: .standard))" } ?? "反映前バックアップ")
+                            .font(.headline)
+                        Text("Safari  \(run.scope.safariPath)").textSelection(.enabled)
+                        Text("Chrome  \(run.scope.chromePath) (\(run.scope.chromeKey.profile))").textSelection(.enabled)
                         if let batch = run.sync {
-                            let safariStatus = batch.safariEdits.isEmpty || batch.safariVerified ? "確認済み" : "確認待ち"
-                            Text("Safari \(batch.safariEdits.count)件 \(safariStatus) / Chrome \(batch.chromeIndex)/\(batch.chromeEdits.count)件").font(.caption)
-                            edits(batch.safariEdits, destination: .safari)
-                            edits(batch.chromeEdits, destination: .chrome)
+                            changeCounts(batch.safariEdits, destination: .safari)
+                            changeCounts(batch.chromeEdits, destination: .chrome)
+                        } else {
+                            let adds = run.operations.filter { $0.before == nil }.count
+                            Text("Chrome • 追加 \(adds)件、更新 \(run.operations.count - adds)件").font(.caption)
                         }
-                        ForEach(run.operations) { operation in
-                            Text("\(operation.label) • \(operation.status) • \(operation.path) • \(operation.id.uuidString)").font(.caption).textSelection(.enabled)
+                        if let message = run.message { Text(message) }
+                        HStack {
+                            Button("管理フォルダのHTMLを書き出す") { Task { await model.exportBackup(run.id, managedOnly: true) } }
+                            Button("全階層と操作記録を書き出す") { Task { await model.exportBackup(run.id) } }
+                        }
+                        DisclosureGroup("操作の詳細") {
+                            ForEach(Array(run.held.enumerated()), id: \.offset) { _, reason in Text(reason).foregroundStyle(.orange) }
+                            if let batch = run.sync {
+                                if let review = run.createReview, let command = batch.chromePending {
+                                    UncertainCreateEvidence(path: batch.chromeEdits[batch.chromeIndex].path, command: command)
+                                    Text("確認日時 \(review.recordedAt.formatted(date: .numeric, time: .standard))").font(.caption)
+                                    Text(review.finding).textSelection(.enabled)
+                                }
+                                let safariStatus = batch.safariEdits.isEmpty || batch.safariVerified ? "確認済み" : "確認待ち"
+                                Text("Safari \(batch.safariEdits.count)件 \(safariStatus) / Chrome \(batch.chromeIndex)/\(batch.chromeEdits.count)件").font(.caption)
+                                edits(batch.safariEdits, destination: .safari)
+                                edits(batch.chromeEdits, destination: .chrome)
+                            }
+                            ForEach(run.operations) { operation in
+                                Text("\(operation.label) • \(operation.status) • \(operation.path) • \(operation.id.uuidString)").font(.caption).textSelection(.enabled)
+                            }
+                            Text("計画ID \(run.id.uuidString)").font(.caption).textSelection(.enabled)
                         }
                     }
                 }
             }.padding().frame(maxWidth: .infinity, alignment: .leading)
         }.task { await model.restoreApplyState() }
+    }
+
+    @ViewBuilder private var recoveryIDs: some View {
+        if let changes = model.recoveryIDChanges {
+            if changes.isEmpty {
+                Text("管理フォルダ内のIDは同期基準と一致しています。")
+            } else {
+                DisclosureGroup("同期基準とのIDの差 (\(changes.count)件)") {
+                    ForEach(changes) { change in
+                        let status = change.observed ? "基準にないID" : "再取得で見つからない基準ID"
+                        VStack(alignment: .leading) {
+                            Text("\(change.browser.label) • \(status) • \(change.title) • \(change.externalID)")
+                            if let url = change.url { Text(url) }
+                        }.font(.caption).textSelection(.enabled)
+                    }
+                }
+            }
+        } else {
+            Text("初回同期の確定後に、管理フォルダ内のIDを同期基準と照合できます。")
+        }
+    }
+
+    private func changeCounts(_ changes: [SyncEdit], destination: BrowserSource) -> some View {
+        let counts = Dictionary(grouping: changes, by: \.kind)
+        let summary = ChangeKind.allCases.compactMap { kind in counts[kind].map { "\(kind.label) \($0.count)件" } }
+        return Text("\(destination.label) • \(summary.isEmpty ? "変更なし" : summary.joined(separator: "、"))").font(.caption)
     }
 
     @ViewBuilder
@@ -252,5 +310,41 @@ private struct SyncPane: View {
                 }.textSelection(.enabled)
             }
         }
+    }
+}
+
+private struct UncertainCreateReview: View {
+    @ObservedObject var model: PreviewModel
+    let run: ApplyPlan
+    let edit: SyncEdit
+    let command: ChromeCommand
+    @State private var finding = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("結果を確認できないChromeの作成").font(.headline)
+            Text("Chrome  \(run.scope.chromePath) (\(run.scope.chromeKey.profile))")
+            UncertainCreateEvidence(path: edit.path, command: command)
+            Text("Chromeで一時タイトルと対象項目を探し、見つかったか、どのように整理したかを記録してください。保留終了すると、新しいプレビューを承認するまで反映を止めます。")
+            TextField("Chromeで確認した結果", text: $finding, axis: .vertical)
+            Button("確認結果を記録して計画を保留終了") {
+                Task { await model.closeUncertainCreate(runID: run.id, operationID: command.operationID, finding: finding) }
+            }.disabled(model.busyApplying || finding.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        }
+    }
+}
+
+private struct UncertainCreateEvidence: View {
+    let path: String
+    let command: ChromeCommand
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("対象項目 \(path)")
+            if let url = command.url { Text(url) }
+            Text("最後に確認できた段階 • Chrome拡張が作成の試行を記録")
+            Text("操作ID \(command.operationID.uuidString)")
+            Text("一時タイトル \(command.title)")
+        }.font(.caption).textSelection(.enabled)
     }
 }
