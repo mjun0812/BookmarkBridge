@@ -38,6 +38,7 @@ struct SyncBatch: Codable, Sendable {
     var chromeIndex = 0
     var staged = false
     var chromePending: ChromeCommand?
+    var uncertainCreateAttempt: ApplyAttempt?
     var expectedSafari: [ExternalNode]?
     var safariVerified = false
     var failure: String?
