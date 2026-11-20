@@ -9,6 +9,7 @@ struct SourceViewState {
     var phase: Phase = .waiting
     var observation: Observation?
     var error: String?
+    var pendingDrop: (drop: AcquisitionDrop, installationID: UUID?)?
     var canPreview: Bool { phase == .fresh }
     var status: String {
         switch phase {
@@ -16,8 +17,14 @@ struct SourceViewState {
         case .saved: return "保存済み・未再取得"
         case .loading: return "取得中"
         case .fresh: return "最終取得成功"
-        case .failed: return "取得エラー・差分停止"
+        case .failed: return pendingDrop == nil ? "取得エラー・差分停止" : "取得の確認待ち"
         }
+    }
+
+    mutating func fail(_ error: Error, installationID: UUID? = nil) {
+        phase = .failed
+        self.error = error.localizedDescription
+        pendingDrop = (error as? AcquisitionDrop).map { ($0, installationID) }
     }
 }
 
@@ -132,6 +139,7 @@ final class PreviewModel: ObservableObject {
         safariGeneration = generation
         safari.phase = .loading
         safari.error = nil
+        safari.pendingDrop = nil
         let url = sample ? Bundle.main.url(forResource: "safari-sample", withExtension: "plist")! : safariURL
         let key = safariKey
         let apply = sample ? nil : applyCoordinator
@@ -145,22 +153,28 @@ final class PreviewModel: ObservableObject {
             let observation = try await task.value
             guard safariGeneration == generation, sourceEpoch == epoch, !stopped else { throw AcquisitionError.transport }
             safariReadTask = nil
-            if safari.observation?.current.nodes != observation.current.nodes { applyPlan = nil; largeApproved = false }
-            safari.observation = observation
-            safari.phase = .fresh
-            log.info("Safari acquisition succeeded nodes=\(observation.current.nodes.count)")
+            acceptSafari(observation)
             return observation
         } catch {
             if safariGeneration == generation {
                 safariReadTask = nil
-                safari.phase = sourceEpoch == epoch ? .failed : .saved
-                safari.error = sourceEpoch == epoch ? error.localizedDescription : nil
+                if sourceEpoch == epoch, !stopped { safari.fail(error) }
+                else { safari.phase = .saved }
                 applyPlan = nil
                 largeApproved = false
                 log.error("Safari acquisition failed; comparison stopped")
             }
             throw error
         }
+    }
+
+    private func acceptSafari(_ observation: Observation) {
+        if safari.observation?.current.nodes != observation.current.nodes { applyPlan = nil; largeApproved = false }
+        safari.observation = observation
+        safari.phase = .fresh
+        safari.error = nil
+        safari.pendingDrop = nil
+        log.info("Safari acquisition succeeded nodes=\(observation.current.nodes.count)")
     }
 
     var canPause: Bool { !sample }
@@ -248,6 +262,7 @@ final class PreviewModel: ObservableObject {
         guard profileInput.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil else {
             chrome.phase = .failed
             chrome.error = "プロファイルキーは英数字・ハイフン・アンダースコアの1〜64文字にしてください。"
+            chrome.pendingDrop = nil
             return
         }
         guard !busyApplying else { return }
@@ -280,8 +295,7 @@ final class PreviewModel: ObservableObject {
         do { message = try JSONDecoder().decode(MessageEnvelope.self, from: data) }
         catch {
             chromeGeneration = UUID()
-            chrome.phase = .failed
-            chrome.error = error.localizedDescription
+            chrome.fail(error)
             applyPlan = nil
             return encodeResponse(UUID(), type: "rejected", accepted: false, error: error.localizedDescription)
         }
@@ -293,6 +307,7 @@ final class PreviewModel: ObservableObject {
         let generation = UUID()
         chromeGeneration = generation
         let key = chromeKey
+        chrome.pendingDrop = nil
         do {
             try message.validate()
             guard let coordinator else { throw AcquisitionError.transport }
@@ -358,8 +373,7 @@ final class PreviewModel: ObservableObject {
             }
         } catch {
             if chromeGeneration == generation {
-                chrome.phase = .failed
-                chrome.error = "Chromeの取得または反映の検証に失敗しました: \(error.localizedDescription)"
+                chrome.fail(error, installationID: message.installationID)
                 applyPlan = nil
                 largeApproved = false
                 log.error("Chrome request failed; dispatch stopped")
@@ -377,6 +391,7 @@ final class PreviewModel: ObservableObject {
         chrome.observation = observation
         chrome.phase = .fresh
         chrome.error = nil
+        chrome.pendingDrop = nil
         lastChromeSuccess = Date()
         log.info("Chrome acquisition succeeded nodes=\(observation.current.nodes.count)")
     }
@@ -389,6 +404,30 @@ final class PreviewModel: ObservableObject {
 
     var canReviewSync: Bool { !sample && safari.canPreview && chrome.canPreview && installationID != nil && !busyApplying }
     var canManage: Bool { !paused && canReviewSync }
+
+    func pendingDrop(for browser: BrowserSource) -> (drop: AcquisitionDrop, installationID: UUID?)? {
+        let state = browser == .safari ? safari : chrome
+        return state.phase == .failed && !sample && applyCoordinator != nil ? state.pendingDrop : nil
+    }
+
+    func confirmDrop(for browser: BrowserSource, id: UUID) async {
+        guard !paused, !busyApplying, !stopped, let actor = applyCoordinator,
+              let pending = pendingDrop(for: browser), pending.drop.id == id else { return }
+        let epoch = sourceEpoch
+        let generation = browser == .safari ? safariGeneration : chromeGeneration
+        busyApplying = true
+        defer { busyApplying = false }
+        do {
+            let observation = try await actor.confirmDrop(pending.drop)
+            guard !stopped, epoch == sourceEpoch,
+                  generation == (browser == .safari ? safariGeneration : chromeGeneration) else { return }
+            switch browser {
+            case .safari: acceptSafari(observation)
+            case .chrome: acceptChrome(observation, identity: pending.installationID)
+            }
+            applyMessage = "\(browser.label)の取得前バックアップを保存しました。同期プレビューで反映内容を確認してください。"
+        } catch { applyMessage = error.localizedDescription }
+    }
 
     func restoreApplyState() async {
         guard !sample else { return }

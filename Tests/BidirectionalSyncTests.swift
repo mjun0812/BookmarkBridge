@@ -17,6 +17,90 @@ final class BidirectionalSyncTests: XCTestCase {
 
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: directory) }
 
+    func testFirstSyncPlansAdditionsToAChromeProfileWithOnlyFolders() async throws {
+        let actor = try coordinator()
+        let original = try seedSafari()
+        let emptyChrome = ParsedTree(nodes: chromeTree().nodes.filter { $0.url == nil }, warnings: [])
+        let (source, target) = try await acquire(actor, chrome: emptyChrome)
+        _ = try await actor.approveScope(safari: source, chrome: target, safariRoot: "managed",
+                                         chromeRoot: "managed", installationID: installation)
+
+        let restarted = try coordinator()
+        let plan = try await preview(restarted, chrome: emptyChrome)
+        XCTAssertTrue(plan.sync?.initial == true)
+        XCTAssertEqual(plan.sync?.chromeEdits.map(\.kind), [.added, .added, .added])
+        XCTAssertTrue(plan.sync?.safariEdits.isEmpty == true)
+        XCTAssertEqual(try Data(contentsOf: plist), original)
+    }
+
+    func testBulkRemovalOffersConfirmationAndBacksUpBeforeDeletionPreview() async throws {
+        let actor = try coordinator(writeback: true)
+        let original = try seedSafari()
+        let withOutside = chromeTree(outside: [leaf("extra-outside", "Extra outside", "extra-outside")])
+        try await establishBaseline(actor, chrome: withOutside)
+        let reduced = chromeTree(a: [defaultChildren()[0]])
+        let trusted = try await actor.saved(chrome)?.current
+        let restarted = try coordinator(writeback: true)
+        let drop: AcquisitionDrop
+        do {
+            _ = try await restarted.ingestForSync(reduced, for: chrome, installationID: installation)
+            return XCTFail("Bulk removal must wait for confirmation")
+        } catch let candidate as AcquisitionDrop { drop = candidate }
+        let saved = try await restarted.saved(chrome)?.current
+        XCTAssertEqual(saved, trusted)
+        let (scope, _) = try await restarted.applyState()
+        XCTAssertEqual(drop.removedIDs, ["two", "three", "extra-outside"])
+        XCTAssertEqual(drop.managedRemovalCount(scope: scope, installationID: installation), 2)
+        XCTAssertNil(drop.managedRemovalCount(scope: scope, installationID: UUID()))
+
+        let folder = directory.appendingPathComponent("Acquisition Backups", isDirectory: true)
+        try Data().write(to: folder)
+        do {
+            _ = try await restarted.confirmDrop(drop)
+            return XCTFail("A failed backup must block confirmation")
+        } catch is CocoaError {}
+        let savedAfterFailure = try await restarted.saved(chrome)?.current
+        XCTAssertEqual(savedAfterFailure, trusted)
+        try FileManager.default.removeItem(at: folder)
+
+        let accepted = try await restarted.confirmDrop(drop)
+        XCTAssertEqual(accepted.previous, trusted)
+        XCTAssertEqual(accepted.current.externalNodes, reduced.nodes)
+        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        XCTAssertEqual(files.count, 1)
+        let html = try String(contentsOf: XCTUnwrap(files.first), encoding: .utf8)
+        for url in ["two", "three", "extra-outside"] { XCTAssertTrue(html.contains("https://sync.example/\(url)")) }
+
+        let plan = try await preview(restarted, chrome: reduced)
+        XCTAssertEqual(plan.sync?.safariEdits.map(\.kind), [.deleted, .deleted])
+        await assertApprovalRejected(restarted, plan, large: true, deletes: false)
+        let (command, status) = try await poll(restarted, chrome: reduced)
+        XCTAssertNil(command)
+        XCTAssertTrue(status.contains("削除"))
+        XCTAssertEqual(try Data(contentsOf: plist), original)
+    }
+
+    func testSafariBulkRemovalOffersAChromeDeletionPreviewAfterConfirmation() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        let changed = try seedSafari(a: [])
+        let drop: AcquisitionDrop
+        do {
+            _ = try await currentSafari(actor)
+            return XCTFail("Bulk removal must wait for confirmation")
+        } catch let candidate as AcquisitionDrop { drop = candidate }
+        let (scope, _) = try await actor.applyState()
+        XCTAssertEqual(drop.previous.key, safari)
+        XCTAssertEqual(drop.managedRemovalCount(scope: scope, installationID: nil), 3)
+        _ = try await actor.confirmDrop(drop)
+
+        let plan = try await preview(actor, chrome: chromeTree())
+        XCTAssertEqual(plan.sync?.chromeEdits.map(\.kind), [.deleted, .deleted, .deleted])
+        await assertApprovalRejected(actor, plan, large: true, deletes: false)
+        XCTAssertEqual(try Data(contentsOf: plist), changed)
+    }
+
     func testChromeChangesUpdateOnlyThePlistCopyAndRecordCloudOperations() async throws {
         let actor = try coordinator(writeback: true)
         let original = try seedSafari()

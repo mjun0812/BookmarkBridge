@@ -1,10 +1,39 @@
 import Foundation
 import GRDB
 
+struct AcquisitionDrop: LocalizedError {
+    let id = UUID()
+    let previous: BrowserSnapshot
+    let removedIDs: Set<String>
+    fileprivate let tree: ParsedTree
+
+    var errorDescription: String? {
+        "\(previous.key.source.label)で前回の取得から\(removedIDs.count)件の消失を検出しました。意図した削除ならBookmarkBridgeの同期タブで確認してください。"
+    }
+
+    func managedRemovalCount(scope: ManagedScope?, installationID: UUID?) -> Int? {
+        guard let scope else { return nil }
+        let key = previous.key
+        let rootID: String
+        switch key.source {
+        case .safari:
+            guard key == scope.safariKey else { return nil }
+            rootID = scope.safariRoot
+        case .chrome:
+            guard key == scope.chromeKey, installationID == scope.installationID else { return nil }
+            rootID = scope.chromeRoot
+        }
+        guard let root = previous.nodes.first(where: { $0.externalID == rootID }) else { return 0 }
+        return (ChromePlanner.descendants(root, in: previous) + [root]).count { removedIDs.contains($0.externalID) }
+    }
+}
+
 final class SnapshotStore {
     let database: DatabaseQueue
+    private let acquisitionBackupDirectory: URL
 
     init(url: URL) throws {
+        acquisitionBackupDirectory = url.deletingLastPathComponent().appendingPathComponent("Acquisition Backups", isDirectory: true)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
                                                 attributes: [.posixPermissions: 0o700])
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: url.deletingLastPathComponent().path)
@@ -40,15 +69,37 @@ final class SnapshotStore {
     }
 
     func accept(_ tree: ParsedTree, for key: SourceKey, at date: Date = Date(), confirmedChange: Bool = false) throws -> Observation {
+        try saveObservation(tree, for: key, at: date, confirmedChange: confirmedChange)
+    }
+
+    func confirmDrop(_ drop: AcquisitionDrop) throws -> Observation {
+        try saveObservation(drop.tree, for: drop.previous.key, at: Date(), confirmedChange: false, confirming: drop)
+    }
+
+    private func saveObservation(_ tree: ParsedTree, for key: SourceKey, at date: Date, confirmedChange: Bool,
+                                 confirming drop: AcquisitionDrop? = nil) throws -> Observation {
         guard tree.warnings.isEmpty else { throw AcquisitionError.incomplete }
         return try database.write { db in
             let saved = try load(key, in: db)
             let previous = saved?.current
-            if let previous, !confirmedChange {
+            if let drop, drop.previous != previous {
+                throw ApplyError.stopped("確認中に観測が変わりました。再取得して確認してください。")
+            }
+            if let previous {
                 let incomingIDs = Set(tree.nodes.map(\.externalID))
                 let removed = previous.nodes.filter { !incomingIDs.contains($0.externalID) }
-                if removed.contains(where: \.protectedRoot) || removed.count >= 25
-                    || removed.count > max(2, previous.nodes.count / 10) { throw AcquisitionError.incomplete }
+                guard !removed.contains(where: \.protectedRoot) else { throw AcquisitionError.incomplete }
+                if !confirmedChange, removed.count >= 25 || removed.count > max(2, previous.nodes.count / 10) {
+                    guard let drop else {
+                        throw AcquisitionDrop(previous: previous, removedIDs: Set(removed.map(\.externalID)), tree: tree)
+                    }
+                    try FileManager.default.createDirectory(at: acquisitionBackupDirectory, withIntermediateDirectories: true,
+                                                            attributes: [.posixPermissions: 0o700])
+                    let filename = "\(key.source.label)-\(drop.id.uuidString).html"
+                    let url = acquisitionBackupDirectory.appendingPathComponent(filename)
+                    try Data(backupHTML(previous).utf8).write(to: url, options: .atomic)
+                    try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+                }
             }
             var ids: [String: UUID] = [:]
             for node in tree.nodes {
@@ -92,4 +143,13 @@ actor SyncCoordinator: ObservationRepository {
     func setPaused(_ value: Bool) { paused = value }
     func saved(_ key: SourceKey) throws -> Observation? { try store.observation(for: key) }
     func ingest(_ tree: ParsedTree, for key: SourceKey) throws -> Observation { try store.accept(tree, for: key) }
+
+    func confirmDrop(_ drop: AcquisitionDrop) throws -> Observation {
+        guard !paused else { throw ApplyError.stopped("一時停止中です。同期を再開して再取得してください。") }
+        try store.prepareApplyStorage()
+        guard try store.activeRun() == nil else {
+            throw ApplyError.stopped("取得を確認するには、承認済みの計画を完了するか中止してください。")
+        }
+        return try store.confirmDrop(drop)
+    }
 }

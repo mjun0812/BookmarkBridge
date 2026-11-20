@@ -94,9 +94,35 @@ async function main() {
     await assert.rejects(vm.runInContext("executeCommand(command, tree)", context));
   }
   assert.equal(calls.length, 5);
+  await testManualReadPreservesSnapshotRejection(tree);
   for (const profileKey of ["test", "__proto__", "constructor", "toString"]) await testReceiptSurvivesWorkerRestart(profileKey);
   await testAutomaticEventsCoalesceWithoutManualStartFlag();
   console.log("Chrome writer: scoped create/update/move/delete, protected ancestors, preconditions and marker recovery passed.");
+}
+async function testManualReadPreservesSnapshotRejection(tree) {
+  const messages = [];
+  let readFails = false;
+  const context = workerContext({
+    crypto: { randomUUID },
+    chrome: {
+      runtime: {
+        onMessage: event(),
+        async sendNativeMessage(host, message) {
+          messages.push(message.type);
+          return { protocolVersion: 1, requestId: message.requestId, accepted: message.type !== "snapshot", error: "Review required" };
+        },
+      },
+      storage: { local: { async get() { return { installationID: randomUUID() }; }, async set() {} } },
+      bookmarks: { async getTree() { if (readFails) throw new Error("Read failed"); return tree; } },
+    },
+  });
+  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), context);
+  const read = 'handle({ action: "read", profileKey: "test" })';
+  await assert.rejects(vm.runInContext(read, context), /Review required/);
+  assert.deepEqual(messages.splice(0), ["ping", "snapshot"]);
+  readFails = true;
+  await assert.rejects(vm.runInContext(read, context), /Read failed/);
+  assert.deepEqual(messages, ["ping", "readError"]);
 }
 async function testReceiptSurvivesWorkerRestart(profileKey) {
   const installationID = randomUUID();

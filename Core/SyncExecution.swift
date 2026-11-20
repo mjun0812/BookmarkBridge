@@ -114,9 +114,10 @@ extension SyncCoordinator {
 
     func ingestForSync(_ tree: ParsedTree, for key: SourceKey, installationID: UUID? = nil,
                        receipt: ApplyReceipt? = nil, attempt: ApplyAttempt? = nil) throws -> Observation {
+        guard tree.warnings.isEmpty else { throw AcquisitionError.incomplete }
         try store.prepareApplyStorage()
-        let previouslyConfirmed = try store.observation(for: key)?.current.externalNodes == tree.nodes
-        var confirmed = previouslyConfirmed
+        let previous = try store.observation(for: key)?.current
+        var confirmed = previous?.externalNodes == tree.nodes
         if var run = try store.activeRun(), var batch = run.sync {
             if key == run.safari.key, batch.expectedSafari == tree.nodes {
                 confirmed = true
@@ -124,12 +125,15 @@ extension SyncCoordinator {
             if key == run.chrome.key, installationID == run.scope.installationID, let command = batch.chromePending {
                 if ChromeSyncExecution.matches(tree.nodes, command: command, before: run.chrome.externalNodes) != nil {
                     confirmed = true
-                } else if tree.warnings.isEmpty {
+                } else {
                     try recordUncertainCreate(&run, batch: &batch, command: command, receipt: receipt, attempt: attempt)
                 }
             }
         }
-        guard confirmed || tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
+        let firstChromeWithFolder = key.source == .chrome && previous == nil && tree.nodes.contains {
+            $0.url == nil && !$0.protectedRoot && $0.unmodifiable != true
+        }
+        guard confirmed || firstChromeWithFolder || tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
         return try store.accept(tree, for: key, confirmedChange: confirmed)
     }
 
