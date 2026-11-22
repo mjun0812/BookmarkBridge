@@ -202,11 +202,71 @@ private struct ChangesPane: View {
     }
 }
 
+private struct SyncLogPage: View {
+    let log: SyncEventLog?
+    @State private var entries: [SyncLogEntry]?
+    @State private var loadFailed = false
+    @State private var retry = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("同期ログ").font(.title2.weight(.semibold))
+                Text("取得や保留、反映結果を新しい順に表示します。計画の詳細や復旧用バックアップは「操作記録」で確認できます。")
+                    .foregroundStyle(.secondary)
+            }.padding(20)
+            if log == nil {
+                ContentUnavailableView("同期ログを開けません", systemImage: "exclamationmark.circle",
+                                       description: Text("アプリの保存先を確認してください。"))
+            } else if loadFailed {
+                ContentUnavailableView {
+                    Label("同期ログを読み込めませんでした", systemImage: "exclamationmark.circle")
+                } actions: {
+                    Button("再読み込み") { retry += 1 }
+                }
+            } else if let entries {
+                if entries.isEmpty {
+                    ContentUnavailableView("同期ログはまだありません", systemImage: "clock",
+                                           description: Text("ブラウザを取得すると、ここに経過が表示されます。"))
+                } else {
+                    List(entries) { entry in
+                        let text = entry.event.text
+                        HStack(alignment: .top, spacing: 16) {
+                            Text(entry.date, format: .dateTime.year().month().day().hour().minute().second())
+                                .monospacedDigit().foregroundStyle(.secondary)
+                                .frame(width: 180, alignment: .leading)
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(text.title).fontWeight(.medium)
+                                if let detail = text.detail { Text(detail).foregroundStyle(.secondary) }
+                                if let planID = entry.planID {
+                                    Text("計画ID  \(planID.uuidString)").font(.caption).foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                }
+                            }
+                        }.padding(.vertical, 4)
+                    }
+                }
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }.task(id: retry) {
+            guard let log else { return }
+            loadFailed = false
+            do {
+                for try await value in log.updates() { entries = value }
+            } catch {
+                if !Task.isCancelled { loadFailed = true }
+            }
+        }
+    }
+}
+
 private struct SyncPane: View {
     private enum Section: String, CaseIterable {
         case preview = "プレビュー"
         case folders = "管理フォルダ"
         case history = "操作記録"
+        case log = "同期ログ"
     }
 
     @ObservedObject var model: PreviewModel
@@ -215,24 +275,26 @@ private struct SyncPane: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.sample {
+            HStack {
+                Picker("同期の表示", selection: $section) {
+                    ForEach(Section.allCases, id: \.self) { Text($0.rawValue) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                Spacer()
+                if let date = model.lastSyncedAt {
+                    Label("最終同期 \(date.formatted(date: .abbreviated, time: .shortened))", systemImage: "clock")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }.padding(.horizontal, 20).padding(.vertical, 12)
+            Divider()
+            if section == .log {
+                SyncLogPage(log: model.syncEvents)
+            } else if model.sample {
                 ContentUnavailableView("同期を使うには", systemImage: "doc.on.doc",
                                        description: Text("通常モードで両ブラウザを接続し、管理フォルダを設定してください。"))
             } else {
-                HStack {
-                    Picker("同期の表示", selection: $section) {
-                        ForEach(Section.allCases, id: \.self) { Text($0.rawValue) }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                    Spacer()
-                    if let date = model.lastSyncedAt {
-                        Label("最終同期 \(date.formatted(date: .abbreviated, time: .shortened))", systemImage: "clock")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }.padding(.horizontal, 20).padding(.vertical, 12)
-                Divider()
                 if let message = model.applyMessage {
                     Label(message, systemImage: "info.circle")
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -244,6 +306,7 @@ private struct SyncPane: View {
                 case .preview: previewPage
                 case .folders: folderPage
                 case .history: historyPage
+                case .log: EmptyView()
                 }
             }
         }.task { await model.restoreApplyState() }
@@ -421,6 +484,8 @@ private struct SyncPane: View {
             LazyVStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text("操作記録").font(.title2.weight(.semibold))
+                    Text("計画ごとの反映結果と復旧用バックアップを確認できます。取得からの経緯は「同期ログ」に表示されます。")
+                        .foregroundStyle(.secondary)
                     Text("バックアップは通常30世代、スナップショット合計100 MiBまで保持します。未確定の証拠は保持します。")
                         .foregroundStyle(.secondary)
                 }

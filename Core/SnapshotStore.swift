@@ -52,6 +52,12 @@ final class SnapshotStore {
                     PRIMARY KEY(source, profile));
                 """)
         }
+        migrator.registerMigration("syncEvents") { db in
+            try db.execute(sql: """
+                CREATE TABLE sync_events (
+                    id INTEGER PRIMARY KEY, date DATETIME NOT NULL, event BLOB NOT NULL, planID TEXT);
+                """)
+        }
         try migrator.migrate(database)
         for path in [url.path + "-wal", url.path + "-shm"] where FileManager.default.fileExists(atPath: path) {
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path)
@@ -83,7 +89,7 @@ final class SnapshotStore {
             let saved = try load(key, in: db)
             let previous = saved?.current
             if let drop, drop.previous != previous {
-                throw ApplyError.stopped("確認中に観測が変わりました。再取得して確認してください。")
+                throw ApplyError.stopped("確認中に観測が変わりました。再取得して確認してください。", reason: .superseded)
             }
             if let previous {
                 let incomingIDs = Set(tree.nodes.map(\.externalID))
@@ -132,22 +138,31 @@ protocol ObservationRepository: Sendable {
 
 actor SyncCoordinator: ObservationRepository {
     let store: SnapshotStore
+    nonisolated let events: SyncEventLog
+    var lastPollHold: (event: SyncLogEvent, planID: UUID?)?
     var paused: Bool
     let safariTarget: SafariSyncTarget?
 
     init(url: URL, paused: Bool = false, safariTarget: SafariSyncTarget? = nil) throws {
-        store = try SnapshotStore(url: url)
+        let store = try SnapshotStore(url: url)
+        self.store = store
+        events = SyncEventLog(database: store.database)
         self.paused = paused
         self.safariTarget = safariTarget
     }
-    func setPaused(_ value: Bool) { paused = value }
+    func setPaused(_ value: Bool) {
+        guard paused != value else { return }
+        paused = value
+        lastPollHold = nil
+        events.record(value ? .paused : .resumed)
+    }
     func saved(_ key: SourceKey) throws -> Observation? { try store.observation(for: key) }
     func ingest(_ tree: ParsedTree, for key: SourceKey) throws -> Observation { try store.accept(tree, for: key) }
 
     func confirmDrop(_ drop: AcquisitionDrop) throws -> Observation {
         try store.prepareApplyStorage()
         guard try store.activeRun() == nil else {
-            throw ApplyError.stopped("取得を確認するには、承認済みの計画を完了するか中止してください。")
+            throw ApplyError.stopped("取得を確認するには、承認済みの計画を完了するか中止してください。", reason: .activePlan)
         }
         return try store.confirmDrop(drop)
     }

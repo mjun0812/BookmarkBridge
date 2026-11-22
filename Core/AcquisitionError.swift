@@ -1,6 +1,6 @@
 import Foundation
 
-enum AcquisitionError: Error, LocalizedError {
+enum AcquisitionError: String, LocalizedError, Codable, Sendable {
     case malformed, empty, incomplete, changedDuringRead, invalidProfile, permissionDenied, transport
     var errorDescription: String? {
         switch self {

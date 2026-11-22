@@ -74,6 +74,38 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(try db.read { try String.fetchOne($0, sql: "PRAGMA journal_mode") }, "wal")
     }
 
+    func testSyncLogKeepsNewestEventsAcrossReopen() throws {
+        let log = SyncEventLog(database: try store().database)
+        for index in 1...(SyncEventLog.limit + 2) {
+            log.record(.acquired(.chrome, count: index))
+        }
+        let entries = try SyncEventLog(database: store().database).entries()
+        XCTAssertEqual(entries.count, SyncEventLog.limit)
+        XCTAssertEqual(entries.first?.event, .acquired(.chrome, count: SyncEventLog.limit + 2))
+        XCTAssertEqual(entries.last?.event, .acquired(.chrome, count: 3))
+    }
+
+    @MainActor
+    func testSyncLogObserverReceivesNewEntriesWhileOpen() async throws {
+        let log = SyncEventLog(database: try store().database)
+        let loaded = expectation(description: "Initial timeline loaded")
+        let updated = expectation(description: "Timeline received the new event")
+        let observer = Task {
+            var iterator = log.updates().makeAsyncIterator()
+            let initial = try await iterator.next()
+            XCTAssertEqual(initial?.count, 0)
+            loaded.fulfill()
+            let entries = try await iterator.next()
+            XCTAssertEqual(entries?.map(\.event), [.acquired(.safari, count: 9)])
+            updated.fulfill()
+        }
+        await fulfillment(of: [loaded], timeout: 2)
+        log.record(.acquired(.safari, count: 9))
+        await fulfillment(of: [updated], timeout: 2)
+        observer.cancel()
+        try await observer.value
+    }
+
     func testMalformedEmptyAndIncompleteReadCannotReplaceTrustedObservation() throws {
         let store = try store()
         let trusted = try store.accept(tree(), for: key)
@@ -492,6 +524,8 @@ final class BookmarkTests: XCTestCase {
         await model.refreshSafari()
         XCTAssertFalse(model.safari.canPreview)
         XCTAssertNil(model.applyPlan)
+        let log = try XCTUnwrap(model.syncEvents)
+        XCTAssertEqual(try log.entries().first?.event, .error(.safariAcquisition, .missingFile))
         try data.write(to: input)
         await model.refreshSafari()
         XCTAssertTrue(model.safari.canPreview)

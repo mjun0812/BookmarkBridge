@@ -61,9 +61,13 @@ struct ApplyPlan: Codable, Identifiable, Sendable {
 }
 
 enum ApplyError: Error, LocalizedError {
-    case stopped(String)
+    case stopped(String, reason: SyncLogReason = .other)
     var errorDescription: String? {
-        switch self { case let .stopped(reason): return reason }
+        switch self { case let .stopped(message, _): return message }
+    }
+
+    var logReason: SyncLogReason {
+        switch self { case let .stopped(_, reason): return reason }
     }
 }
 
@@ -92,7 +96,7 @@ extension SnapshotStore {
     func saveScope(_ scope: ManagedScope) throws {
         try database.write { db in
             guard try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM apply_runs WHERE status = 'prepared'") == 0 else {
-                throw ApplyError.stopped("承認済みの反映が残っています。先に反映または中止してください。")
+                throw ApplyError.stopped("承認済みの反映が残っています。先に反映または中止してください。", reason: .activePlan)
             }
             try db.execute(sql: "INSERT OR REPLACE INTO managed_scope VALUES (1, ?)", arguments: [try JSONEncoder().encode(scope)])
         }
@@ -137,7 +141,7 @@ extension SnapshotStore {
         for entry in data {
             let run = try JSONDecoder().decode(ApplyPlan.self, from: entry)
             if run.operations.contains(where: { $0.status == "held" && $0.before == nil }) {
-                throw ApplyError.stopped("未確定の作成記録があります。操作記録とChromeの一時タイトルを確認してください。")
+                throw ApplyError.stopped("未確定の作成記録があります。操作記録とChromeの一時タイトルを確認してください。", reason: .uncertainCreate)
             }
         }
     }
@@ -201,7 +205,7 @@ extension SnapshotStore {
             bytes -= row["bytes"] as Int
         }
         guard bytes <= 100 * 1024 * 1024 else {
-            throw ApplyError.stopped("バックアップが100 MiBの上限に達しました。未確定の操作記録を保持して反映を停止しました。")
+            throw ApplyError.stopped("バックアップが100 MiBの上限に達しました。未確定の操作記録を保持して反映を停止しました。", reason: .backupLimit)
         }
     }
 
@@ -272,7 +276,7 @@ enum ChromePlanner {
     static func folder(_ id: String, in snapshot: BrowserSnapshot, writable: Bool) throws -> BookmarkNode {
         guard let node = snapshot.nodes.first(where: { $0.externalID == id }), node.url == nil,
               !writable || (!node.protectedRoot && node.unmodifiable != true) else {
-            throw ApplyError.stopped("管理フォルダが見つからないか、保護されています。通常のフォルダを選択してください。")
+            throw ApplyError.stopped("管理フォルダが見つからないか、保護されています。通常のフォルダを選択してください。", reason: .folderUnavailable)
         }
         return node
     }
@@ -363,6 +367,8 @@ extension SyncCoordinator {
                                  safariPath: safari.path(for: source), chromePath: chrome.path(for: target),
                                  ignore: sameScope ? previous?.ignore : nil)
         try store.saveScope(scope)
+        lastPollHold = nil
+        events.record(.foldersApproved)
         return scope
     }
 
@@ -383,11 +389,12 @@ extension SyncCoordinator {
         guard !paused else { throw ApplyError.stopped("一時停止中です。再開して再取得してください。") }
         guard try store.activeRun() == nil, let scope = try store.managedScope(), scope.id == plan.scope.id,
               scope.ignore == plan.scope.ignore else {
-            throw ApplyError.stopped("対応付け、除外ルール、または承認済みの計画が変化しました。プレビューを作り直してください。")
+            throw ApplyError.stopped("対応付け、除外ルール、または承認済みの計画が変化しました。プレビューを作り直してください。", reason: .scopeChanged)
         }
-        guard !plan.requiresLargeApproval || largeApproved else { throw ApplyError.stopped("大量変更の再承認が必要です。") }
+        guard !plan.requiresLargeApproval || largeApproved else { throw ApplyError.stopped("大量変更の再承認が必要です。", reason: .largeApproval) }
         do { try store.saveRun(plan, backup: true) }
         catch { applyLog.error("Approval failed; backup and journal unchanged"); throw error }
+        events.record(.approved, planID: plan.id)
         let count = plan.sync.map { $0.safariEdits.count + $0.chromeEdits.count } ?? plan.operations.count
         applyLog.notice("Approved operations=\(count) held=\(plan.held.count)")
     }
@@ -400,7 +407,7 @@ extension SyncCoordinator {
         guard var run = try store.activeRun() else { return }
 
         if let batch = run.sync, batch.chromePending != nil || batch.staged || batch.expectedSafari != nil {
-            throw ApplyError.stopped("書き込み結果の確認待ちです。再取得し、操作記録とバックアップを確認してください。")
+            throw ApplyError.stopped("書き込み結果の確認待ちです。再取得し、操作記録とバックアップを確認してください。", reason: .resultPending)
         }
         if let batch = run.sync { run.links = batch.links(in: run) }
         run.status = "held"
@@ -410,6 +417,7 @@ extension SyncCoordinator {
             run.operations[index].error = run.message
         }
         try store.saveRun(run)
+        events.record(.cancelled, planID: run.id)
         applyLog.notice("Apply cancelled")
     }
 
@@ -418,12 +426,13 @@ extension SyncCoordinator {
         try store.prepareApplyStorage()
         guard !paused else { return (nil, .paused) }
         guard var run = try store.activeRun() else { return (nil, .init(.upToDate, "承認済みの反映はありません。")) }
-        guard executionProtocol == 1 || executionProtocol == 2 else { throw ApplyError.stopped("Chrome拡張を更新して再読み込みしてください。試行記録に対応した拡張が必要です。") }
+        guard executionProtocol == 1 || executionProtocol == 2 else { throw ApplyError.stopped("Chrome拡張を更新して再読み込みしてください。試行記録に対応した拡張が必要です。", reason: .extensionVersion) }
         guard run.scope.installationID == installationID, run.scope.chromeKey == chrome.key else {
-            throw ApplyError.stopped("承認したChromeプロファイルまたは拡張インストールが一致しません。")
+            throw ApplyError.stopped("承認したChromeプロファイルまたは拡張インストールが一致しません。", reason: .acquisition(.invalidProfile))
         }
         guard run.startedAt != nil || start || run.operations.contains(where: { $0.status != "pending" }) else {
-            return (nil, .init(.startInExtension, "承認済みです。Chrome拡張の反映ボタンで開始してください。"))
+            return (nil, .init(.startInExtension, "承認済みです。Chrome拡張の反映ボタンで開始してください。",
+                               planID: run.id, logEvent: .held(.startInExtension)))
         }
         if run.startedAt == nil {
             run.startedAt = Date()
@@ -433,7 +442,7 @@ extension SyncCoordinator {
         do {
             var retrying = false
             guard safari.key == run.safari.key, safari.nodes == run.safari.nodes else {
-                throw ApplyError.stopped("Safariの入力が承認後に変化しました。再取得してプレビューを作り直してください。")
+                throw ApplyError.stopped("Safariの入力が承認後に変化しました。再取得してプレビューを作り直してください。", reason: .safariChanged)
             }
             _ = try ChromePlanner.folder(run.scope.chromeRoot, in: chrome, writable: true)
             if let index = run.operations.firstIndex(where: { $0.status != "done" }) {
@@ -444,7 +453,7 @@ extension SyncCoordinator {
                     if chrome.nodes == run.chrome.nodes, currentReceipt == nil {
                         if phase == "create" {
                             guard operation.attemptTracked == true, attempt?.operationID != operation.id else {
-                                throw ApplyError.stopped("作成の成否を確認できません。再送せず操作記録を保留しました。")
+                                throw ApplyError.stopped("作成の成否を確認できません。再送せず操作記録を保留しました。", reason: .uncertainCreate)
                             }
                         }
                         retrying = true
@@ -453,22 +462,24 @@ extension SyncCoordinator {
                     } else {
                         if chrome.nodes == run.chrome.nodes, phase != "finalize", let error = currentReceipt?.error {
                             run.operations[index].status = "cancelled"
-                            throw ApplyError.stopped(error)
+                            throw ApplyError.stopped(error, reason: .chromeRejected)
                         }
                         try reconcile(&operation, in: chrome, run: &run, receipt: receipt)
                     }
                     run.operations[index] = operation
                     try store.saveRun(run)
+                    if !retrying { events.record(.chromeVerified(SyncLogPhase(rawValue: phase)), planID: run.id) }
                 } else {
-                    guard chrome.nodes == run.chrome.nodes else { throw ApplyError.stopped("Chromeが承認後に変化しました。反映を保留しました。") }
+                    guard chrome.nodes == run.chrome.nodes else { throw ApplyError.stopped("Chromeが承認後に変化しました。反映を保留しました。", reason: .chromeChanged) }
                 }
             } else {
-                guard chrome.nodes == run.chrome.nodes else { throw ApplyError.stopped("Chromeの検証結果が一致しません。") }
+                guard chrome.nodes == run.chrome.nodes else { throw ApplyError.stopped("Chromeの検証結果が一致しません。", reason: .resultMismatch(.chrome)) }
             }
             guard let index = run.operations.firstIndex(where: { $0.status != "done" }) else {
                 run.status = run.held.isEmpty ? "complete" : "partial"
                 run.message = "Chromeを再取得し、承認した反映を確認しました。保留 \(run.held.count)件。"
                 try store.saveRun(run)
+                events.record(.legacyCompleted(held: run.held.count), planID: run.id)
                 applyLog.notice("Apply verified status=\(run.status, privacy: .public) held=\(run.held.count)")
                 return (nil, .init(run.held.isEmpty ? .synced : .review, run.message!))
             }
@@ -476,7 +487,7 @@ extension SyncCoordinator {
             let parentID: String
             if operation.parentSourceID == run.scope.safariRoot { parentID = run.scope.chromeRoot }
             else if let link = run.links.first(where: { $0.sourceID == operation.parentSourceID }) { parentID = link.targetID }
-            else { throw ApplyError.stopped("反映先の親フォルダを確認できません。") }
+            else { throw ApplyError.stopped("反映先の親フォルダを確認できません。", reason: .folderUnavailable) }
             let phase = operation.status == "staged" ? "finalize" : operation.before == nil ? "create" : "update"
             let expected = phase == "finalize" ? operation.stagedNode : operation.before
             let command = ChromeCommand(operationID: operation.id, phase: phase, installationID: installationID,
@@ -489,7 +500,7 @@ extension SyncCoordinator {
             run.operations[index] = operation
             try store.saveRun(run)
             applyLog.info("Command dispatched phase=\(phase, privacy: .public)")
-            return (command, .init(.applying, retrying ? "再試行中" : "反映中"))
+            return (command, .init(.applying, retrying ? "再試行中" : "反映中", planID: run.id))
         } catch {
             run.status = "held"
             run.message = error.localizedDescription
@@ -499,56 +510,57 @@ extension SyncCoordinator {
             }
             try store.saveRun(run)
             applyLog.error("Apply held for review")
-            return (nil, .init(.review, error.localizedDescription))
+            return (nil, .init(.review, error.localizedDescription, planID: run.id,
+                               logEvent: .applyFailed(SyncLogReason(error))))
         }
     }
 
     private func reconcile(_ operation: inout ApplyOperation, in chrome: BrowserSnapshot, run: inout ApplyPlan, receipt: ApplyReceipt?) throws {
-        if let receipt, receipt.operationID == operation.id, let error = receipt.error { throw ApplyError.stopped(error) }
+        if let receipt, receipt.operationID == operation.id, let error = receipt.error { throw ApplyError.stopped(error, reason: .chromeRejected) }
         let expectedParent = operation.parentSourceID == run.scope.safariRoot ? run.scope.chromeRoot
             : run.links.first { $0.sourceID == operation.parentSourceID }?.targetID
         let parent = chrome.nodes.first { $0.externalID == expectedParent }
-        guard let parent, parent.url == nil, parent.unmodifiable != true else { throw ApplyError.stopped("親フォルダが不在または保護されています。") }
+        guard let parent, parent.url == nil, parent.unmodifiable != true else { throw ApplyError.stopped("親フォルダが不在または保護されています。", reason: .folderUnavailable) }
         let target: BookmarkNode
         if operation.before == nil && operation.status == "dispatched" {
             let matches = chrome.nodes.filter { $0.title == operation.marker && $0.parentID == parent.id && ($0.url == nil) == (operation.source.url == nil) }
-            guard matches.count == 1 else { throw ApplyError.stopped("作成の成否を確認できません。重複を避けるため再送せず保留しました。") }
+            guard matches.count == 1 else { throw ApplyError.stopped("作成の成否を確認できません。重複を避けるため再送せず保留しました。", reason: .uncertainCreate) }
             target = matches[0]
-            guard target.unmodifiable != true, !target.protectedRoot else { throw ApplyError.stopped("作成した項目が保護されています。") }
+            guard target.unmodifiable != true, !target.protectedRoot else { throw ApplyError.stopped("作成した項目が保護されています。", reason: .folderUnavailable) }
             if let receipt, receipt.operationID == operation.id {
                 guard receipt.phase == "create", receipt.nodeID == target.externalID, receipt.actualURL == target.url else {
-                    throw ApplyError.stopped("作成結果の操作種別・ID・URLが一致しません。")
+                    throw ApplyError.stopped("作成結果の操作種別・ID・URLが一致しません。", reason: .resultMismatch(.chrome))
                 }
             } else {
-                guard target.url == operation.source.url else { throw ApplyError.stopped("作成後のURLを承認値として確認できません。") }
+                guard target.url == operation.source.url else { throw ApplyError.stopped("作成後のURLを承認値として確認できません。", reason: .resultMismatch(.chrome)) }
             }
             let existing = chrome.nodes.filter { $0.externalID != target.externalID }
-            guard existing == run.chrome.nodes else { throw ApplyError.stopped("作成中にChromeの別項目が変化しました。") }
+            guard existing == run.chrome.nodes else { throw ApplyError.stopped("作成中にChromeの別項目が変化しました。", reason: .chromeChanged) }
             operation.targetID = target.externalID
             operation.stagedNode = target
             operation.status = "staged"
         } else {
             guard let node = chrome.nodes.first(where: { $0.externalID == operation.targetID }), node.parentID == parent.id,
                   node.title == operation.source.title, node.unmodifiable != true, !node.protectedRoot else {
-                throw ApplyError.stopped("更新の結果を確認できません。操作を保留しました。")
+                throw ApplyError.stopped("更新の結果を確認できません。操作を保留しました。", reason: .resultMismatch(.chrome))
             }
             target = node
             if operation.status == "finalizing" {
-                guard node.url == operation.stagedNode?.url else { throw ApplyError.stopped("作成後のURLが変化しました。") }
+                guard node.url == operation.stagedNode?.url else { throw ApplyError.stopped("作成後のURLが変化しました。", reason: .resultMismatch(.chrome)) }
                 if let receipt, receipt.operationID == operation.id, receipt.phase == "finalize" {
                     guard receipt.nodeID == node.externalID, receipt.actualURL == node.url else {
-                        throw ApplyError.stopped("正式タイトルへの更新結果が一致しません。")
+                        throw ApplyError.stopped("正式タイトルへの更新結果が一致しません。", reason: .resultMismatch(.chrome))
                     }
                 }
             } else if let receipt, receipt.operationID == operation.id {
                 guard receipt.phase == "update", receipt.nodeID == node.externalID, node.url == receipt.actualURL else {
-                    throw ApplyError.stopped("更新結果の操作種別・ID・URLが一致しません。")
+                    throw ApplyError.stopped("更新結果の操作種別・ID・URLが一致しません。", reason: .resultMismatch(.chrome))
                 }
             } else {
-                guard node.url == operation.source.url else { throw ApplyError.stopped("中断したURL更新の成否を確認できません。") }
+                guard node.url == operation.source.url else { throw ApplyError.stopped("中断したURL更新の成否を確認できません。", reason: .resultMismatch(.chrome)) }
             }
             guard chrome.nodes.filter({ $0.externalID != node.externalID }) == run.chrome.nodes.filter({ $0.externalID != node.externalID }) else {
-                throw ApplyError.stopped("反映中にChromeの別項目が変化しました。")
+                throw ApplyError.stopped("反映中にChromeの別項目が変化しました。", reason: .chromeChanged)
             }
             operation.status = "done"
             run.links.removeAll { $0.sourceID == operation.source.externalID }

@@ -91,12 +91,13 @@ struct SyncBatch: Codable, Sendable {
     var expectedSafari: [ExternalNode]?
     var safariVerified = false
     var failure: String?
+    var failureReason: SyncLogReason?
     var preview: SyncPreview? = nil
 
     // Conflict choices and approval details are used before the run is saved.
     private enum CodingKeys: String, CodingKey {
         case initial, items, desired, safariEdits, chromeEdits, chromeIndex, staged, chromePending, uncertainCreateAttempt
-        case expectedSafari, safariVerified, failure
+        case expectedSafari, safariVerified, failure, failureReason
     }
 
     var deletes: Bool { (safariEdits + chromeEdits).contains { $0.kind == .deleted } }
@@ -117,7 +118,7 @@ enum SyncPlanner {
             guard Dictionary(grouping: nodes, by: \.parentID).values.allSatisfy({
                       $0.map(\.position).sorted() == Array($0.indices)
                   }) else {
-                throw ApplyError.stopped("管理フォルダに保護項目または未対応の項目があります。")
+                throw ApplyError.stopped("管理フォルダに保護項目または未対応の項目があります。", reason: .folderUnavailable)
             }
         }
         var items = baseline ?? []
@@ -214,10 +215,10 @@ enum SyncPlanner {
         let participating = left.filter { !excluded.contains(safariIDs[$0.id]!) }
             + right.filter { !excluded.contains(chromeIDs[$0.id]!) }
         guard participating.allSatisfy({ !$0.protectedRoot && $0.unmodifiable != true }) else {
-            throw ApplyError.stopped("管理フォルダに保護項目または未対応の項目があります。")
+            throw ApplyError.stopped("管理フォルダに保護項目または未対応の項目があります。", reason: .folderUnavailable)
         }
         if let (_, browser) = outside.first(where: { !excluded.contains($0.0) }) {
-            throw ApplyError.stopped("\(browser.label)で同期項目が管理フォルダの外へ移動しました。")
+            throw ApplyError.stopped("\(browser.label)で同期項目が管理フォルダの外へ移動しました。", reason: .outsideFolder)
         }
         for (source, candidates) in ambiguous where !excluded.contains(safariIDs[source.id]!) {
             if candidates.contains(where: { !excluded.contains(chromeIDs[$0.id]!) }) {

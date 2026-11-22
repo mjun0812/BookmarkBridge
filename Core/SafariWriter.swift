@@ -9,7 +9,7 @@ enum SafariWriteOperation: Codable, Sendable {
     case delete(id: String)
 }
 
-enum SafariWriteError: LocalizedError {
+enum SafariWriteError: String, LocalizedError, Codable, Sendable {
     case outsideScope, invalidOperation, unsupportedSync, staleSnapshot, busy, safariRunning, coordinationFailed
 
     var errorDescription: String? {

@@ -1,3 +1,4 @@
+import GRDB
 import XCTest
 @testable import BookmarkBridge
 
@@ -16,6 +17,102 @@ final class BidirectionalSyncTests: XCTestCase {
     }
 
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: directory) }
+
+    @MainActor
+    func testSyncLogShowsPreviewApprovalDispatchAndVerificationAfterRestart() async throws {
+        let source = directory.appendingPathComponent("original.plist")
+        let title = "Private Bookmark Title"
+        let url = "https://private-sync-log.example/path?secret=token"
+        let extra = withURL(url, id: "private-safari-id", title: title)
+        let existing = defaultChildren()
+        let original = try seedSafari(a: existing + [extra], at: source)
+        try FileManager.default.copyItem(at: source, to: plist)
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("private-profile-key", forKey: "chromeProfile")
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: plist, sample: false)
+        await model.refreshSafari()
+        _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
+        model.safariFolder = "managed"
+        model.chromeFolder = "managed"
+        await model.approveFolders()
+        await model.previewSync()
+        let plan = try XCTUnwrap(model.applyPlan)
+        XCTAssertEqual(plan.sync?.chromeEdits.count, 1)
+        await model.approveSync()
+        XCTAssertEqual(model.applyHistory.first?.id, plan.id)
+
+        let dispatched = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        let create = try XCTUnwrap(dispatched.command)
+        XCTAssertEqual(create.phase, "create")
+        let staged = chromeTree(a: existing + [withTitle(extra, create.title)])
+        let stagingResult = try await receiveChrome(staged, in: model, type: .applyPoll)
+        XCTAssertEqual(stagingResult.command?.phase, "finalize")
+        let finished = try await receiveChrome(chromeTree(a: existing + [extra]), in: model, type: .applyPoll)
+        XCTAssertEqual(finished.syncPhase, .synced)
+        XCTAssertEqual(try Data(contentsOf: plist), original)
+
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: plist, sample: false)
+        let entries = try XCTUnwrap(reopened.syncEvents).entries()
+        XCTAssertTrue(entries.contains { $0.event == .acquired(.safari, count: 9) })
+        XCTAssertTrue(entries.contains { $0.event == .foldersApproved })
+        let planEvents = entries.filter { $0.planID == plan.id }.reversed().map(\.event)
+        XCTAssertEqual(planEvents, [.preview(safari: 0, chrome: 1), .approved, .chromeCommand(.create),
+                                    .chromeVerified(.create), .chromeCommand(.finalize), .chromeVerified(.finalize), .completed])
+        XCTAssertEqual(entries.map(\.id), entries.map(\.id).sorted(by: >))
+        await reopened.restoreApplyState()
+        XCTAssertEqual(reopened.applyHistory.first?.status, "complete")
+
+        let storage = try SnapshotStore(url: directory.appendingPathComponent("observations.sqlite"))
+        let contents = try await storage.database.read { db in
+            try Data.fetchAll(db, sql: "SELECT event FROM sync_events").map { String(decoding: $0, as: UTF8.self) }.joined()
+        }
+        for value in [title, "private-sync-log.example", "secret=token", "private-profile-key", "private-safari-id", create.title] {
+            XCTAssertFalse(contents.contains(value))
+        }
+    }
+
+    @MainActor
+    private func receiveChrome(_ tree: ParsedTree, in model: PreviewModel, type: MessageEnvelope.Kind) async throws -> MessageResponse {
+        let grouped = Dictionary(grouping: tree.nodes, by: \.parentID)
+        func encode(_ node: ExternalNode) -> ChromeBookmark {
+            ChromeBookmark(id: node.externalID, title: node.title, url: node.url, parentId: node.parentID,
+                           index: node.position, folderType: nil,
+                           children: node.url == nil ? (grouped[node.externalID] ?? []).map(encode) : nil)
+        }
+        let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type, profileKey: model.profile,
+                                      payload: .init(nodes: (grouped[nil] ?? []).map(encode)), installationID: installation,
+                                      executionProtocol: 2)
+        let response = await model.receive(try JSONEncoder().encode(message))
+        return try JSONDecoder().decode(MessageResponse.self, from: response)
+    }
+
+    func testSyncLogRecordsChromeFailureReasonWithoutBrowserText() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        _ = try seedSafari(a: [withTitle(defaultChildren()[0], "Safari changed")] + Array(defaultChildren().dropFirst()))
+        let incoming = chromeTree()
+        let prepared = try await poll(actor, chrome: incoming)
+        let command = try XCTUnwrap(prepared.0)
+        let run = try XCTUnwrap(prepared.1.planID)
+        XCTAssertEqual(command.phase, "update")
+        let (s, c) = try await acquire(actor, chrome: incoming)
+        let receipt = ApplyReceipt(operationID: command.operationID, phase: command.phase, nodeID: nil,
+                                   error: "Private Title, https://private-browser.example/error")
+        let failure = try await actor.pollManagedScope(safari: s, chrome: c, installationID: installation,
+            receipt: receipt, start: false, executionProtocol: 2, attempt: nil)
+        XCTAssertEqual(failure.1.phase, .review)
+        _ = try await poll(actor, chrome: incoming)
+        let entries = try actor.events.entries().filter { $0.planID == run }.map(\.event)
+        XCTAssertEqual(entries, [.applyFailed(.chromeRejected), .automaticPlan(safari: 0, chrome: 1)])
+        let contents = try await SnapshotStore(url: database).database.read { db in
+            try Data.fetchAll(db, sql: "SELECT event FROM sync_events").map { String(decoding: $0, as: UTF8.self) }.joined()
+        }
+        XCTAssertFalse(contents.contains("Private Title"))
+        XCTAssertFalse(contents.contains("private-browser.example"))
+    }
 
     func testFirstSyncPlansAdditionsToAChromeProfileWithOnlyFolders() async throws {
         let actor = try coordinator()
@@ -383,6 +480,10 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(finalState.lastSyncedAt, completedAt)
         XCTAssertEqual(finalState.history.first?.status, "complete")
         XCTAssertEqual(finalState.history.count, 2)
+        let entries = try restarted.events.entries().filter { $0.planID == preview.id }.reversed().map(\.event)
+        let editCount = edits.count
+        XCTAssertEqual(entries, [.approved, .applyingSafari(count: editCount), .held(.safariWrite(.safariRunning)),
+                                 .applyingSafari(count: editCount), .safariVerified(count: editCount), .completed])
     }
 
     func testRestartVerifiesAnAtomicSafariWriteBeforeItCanRunAgain() async throws {
@@ -501,6 +602,11 @@ final class BidirectionalSyncTests: XCTestCase {
         let conflict = try await preview(actor, chrome: current)
         let conflicts = try XCTUnwrap(conflict.sync?.preview?.conflicts)
         XCTAssertEqual(conflicts.count, 2)
+        for _ in 0..<2 {
+            let blocked = try await poll(actor, chrome: current)
+            XCTAssertEqual(blocked.1.phase, .waitingForApproval)
+        }
+        XCTAssertEqual(try actor.events.entries().filter { $0.event == .conflict(unresolved: 2, held: 0) }.count, 1)
         let first = try XCTUnwrap(conflicts.first { $0.id.safari == "one" })
         let second = try XCTUnwrap(conflicts.first { $0.id.safari == "two" })
         XCTAssertEqual(first.id.kind, .title)
