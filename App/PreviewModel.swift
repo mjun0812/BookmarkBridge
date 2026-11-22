@@ -491,8 +491,57 @@ final class PreviewModel: ObservableObject {
 
     var canPreviewSync: Bool { canReviewSync && !previewingSync && selectionMatchesScope }
 
+    var canEditIgnoreRules: Bool {
+        !sample && !busyApplying && !previewingSync && scope != nil
+            && !applyHistory.contains { $0.status == "prepared" }
+    }
+
+    var ignoreFolderPaths: [[String]] {
+        guard let scope else { return [] }
+        let sources = [(safari.observation?.current, scope.safariKey, scope.safariRoot),
+                       (installationID == scope.installationID ? chrome.observation?.current : nil, scope.chromeKey, scope.chromeRoot)]
+        var paths: Set<[String]> = []
+        for (snapshot, key, rootID) in sources {
+            guard let snapshot, snapshot.key == key,
+                  let root = try? ChromePlanner.folder(rootID, in: snapshot, writable: false) else { continue }
+            var byID: [UUID: [String]] = [root.id: []]
+            for node in ChromePlanner.descendants(root, in: snapshot) where node.url == nil {
+                let path = byID[node.parentID!]! + [node.title]
+                byID[node.id] = path
+                paths.insert(path)
+            }
+        }
+        return paths.sorted { $0.lexicographicallyPrecedes($1) }
+    }
+
+    func addIgnorePattern(_ pattern: String) async -> Bool {
+        do { return await editIgnoreRule(try SyncIgnoreRule(pattern: pattern), adding: true) }
+        catch { applyMessage = error.localizedDescription; return false }
+    }
+
+    @discardableResult
+    func editIgnoreRule(_ rule: SyncIgnoreRule, adding: Bool) async -> Bool {
+        guard canEditIgnoreRules, let scope, let actor = applyCoordinator else { return false }
+        var rules = scope.ignore?.rules ?? []
+        if adding {
+            guard !rules.contains(rule) else { applyMessage = "同じ除外ルールが登録されています。"; return false }
+            rules.append(rule)
+        } else {
+            rules.removeAll { $0 == rule }
+        }
+        busyApplying = true
+        defer { busyApplying = false }
+        do {
+            self.scope = try await actor.updateIgnoreRules(rules, for: scope)
+            clearSyncPreview()
+            pollStatus = nil
+            applyMessage = "除外ルールを保存しました。新しい同期プレビューを作成してください。"
+            return true
+        } catch { applyMessage = error.localizedDescription; return false }
+    }
+
     var canApproveSync: Bool {
-        guard !paused, canPreviewSync, let plan = applyPlan, plan.scope.id == scope?.id,
+        guard !paused, canPreviewSync, let plan = applyPlan, plan.scope.id == scope?.id, plan.scope.ignore == scope?.ignore,
               let batch = plan.sync, let preview = batch.preview else { return false }
         return plan.held.isEmpty && !preview.hasUnresolvedConflicts && (!batch.deletes || deletesApproved)
             && (!plan.requiresLargeApproval || largeApproved)
@@ -505,6 +554,7 @@ final class PreviewModel: ObservableObject {
                 let changedScope = scope?.id != state.scope?.id
                 scope = state.scope
                 if changedScope { restoreFolderSelection() }
+                if let plan = applyPlan, changedScope || plan.scope.ignore != state.scope?.ignore { clearSyncPreview() }
                 scopeSyncedAt = state.lastSyncedAt
                 applyHistory = state.history
             }
@@ -557,7 +607,8 @@ final class PreviewModel: ObservableObject {
         do {
             let plan = try await actor.previewSync(safari: source, chrome: target, installationID: identity, choices: choices)
             let idChanges = paused ? try await actor.recoveryIDChanges(in: plan) : nil
-            guard canReviewSync, epoch == sourceEpoch, selectionMatchesScope, plan.scope.id == scope?.id, safari.observation?.current.nodes == source.nodes,
+            guard canReviewSync, epoch == sourceEpoch, selectionMatchesScope, plan.scope.id == scope?.id, plan.scope.ignore == scope?.ignore,
+                  safari.observation?.current.nodes == source.nodes,
                   chrome.observation?.current.nodes == target.nodes, installationID == identity else { return }
             clearSyncPreview()
             recoveryIDChanges = idChanges

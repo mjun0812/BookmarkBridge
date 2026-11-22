@@ -426,6 +426,47 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    func testEditingIgnoreRulesRefreshesThePreviewAndPersistsAcrossAppRestarts() async throws {
+        let input = directory.appendingPathComponent("safari.plist")
+        let source = try fixture("safari-sample", "plist")
+        try source.write(to: input)
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        await model.refreshSafari()
+        var message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot, profileKey: model.profile,
+                                      payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json"))))
+        message.installationID = UUID()
+        _ = await model.receive(try JSONEncoder().encode(message))
+        model.safariFolder = try XCTUnwrap(model.safari.observation?.current.nodes.first { $0.url == nil && !$0.protectedRoot }).externalID
+        model.chromeFolder = "5"
+        await model.approveFolders()
+        await model.previewSync()
+        XCTAssertNotNil(model.applyPlan)
+
+        let folder = SyncIgnoreRule.folder(["子フォルダ"])
+        XCTAssertTrue(model.ignoreFolderPaths.contains(["子フォルダ"]))
+        XCTAssertTrue(model.canEditIgnoreRules)
+        let folderAdded = await model.editIgnoreRule(folder, adding: true)
+        XCTAssertTrue(folderAdded)
+        XCTAssertNil(model.applyPlan)
+        let patternAdded = await model.addIgnorePattern("bookmarkbridge.example")
+        XCTAssertTrue(patternAdded)
+        await model.previewSync()
+        let excluded = try XCTUnwrap(model.applyPlan?.sync?.preview?.excluded)
+        XCTAssertEqual(Set(excluded.filter { $0.browser == .chrome }.map(\.node.externalID)), ["6", "7", "8", "9"])
+
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        await reopened.restoreApplyState()
+        XCTAssertEqual(reopened.scope?.ignore?.rules, [folder, .domain("bookmarkbridge.example")])
+        let folderRemoved = await reopened.editIgnoreRule(folder, adding: false)
+        XCTAssertTrue(folderRemoved)
+        XCTAssertEqual(reopened.scope?.ignore?.rules, [.domain("bookmarkbridge.example")])
+        XCTAssertEqual(try Data(contentsOf: input), source)
+    }
+
+    @MainActor
     func testStableRefreshKeepsApplyPreviewAndSourceFailureClearsIt() async throws {
         let input = directory.appendingPathComponent("safari.plist")
         let data = try fixture("safari-sample", "plist")

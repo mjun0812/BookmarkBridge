@@ -33,6 +33,211 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: plist), original)
     }
 
+    func testIgnoreRulesKeepSubtreesAndMatchingURLsOutOfTheInitialUnion() async throws {
+        let actor = try coordinator()
+        let domain = try SyncIgnoreRule(pattern: "  *.Example.COM  ")
+        let url = try SyncIgnoreRule(pattern: "https://match.example/private/*")
+        let exact = try SyncIgnoreRule(pattern: "match.example")
+        XCTAssertThrowsError(try SyncIgnoreRule(pattern: "example.*.com"))
+        let chromeOnly = [
+            withURL("https://deep.Sub.EXAMPLE.com:443/public", id: "subdomain"),
+            withURL("https://example.com/safe", id: "apex"),
+            withURL("https://fakeexample.com/safe", id: "lookalike"),
+            withURL("https://elsewhere.test/?next=www.example.com", id: "query"),
+            withURL("https://match.example/private/?q=x#frag", id: "exact-host"),
+            withURL("https://sub.match.example/public", id: "sub-of-exact-host"),
+        ]
+        let initial = try seedSafari(a: defaultChildren() + [
+            withURL("https://match.example/private/", id: "url-match"),
+            withURL("https://match.example/Private/", id: "case-sensitive"),
+        ], b: [leaf("private-safari", "Private Safari", "private")])
+        let tree = chromeTree(a: defaultChildren() + chromeOnly, b: [leaf("private-chrome", "Private Chrome", "private")])
+        let (s, c) = try await acquire(actor, chrome: tree)
+        let scope = try await actor.approveScope(safari: s, chrome: c, safariRoot: "managed", chromeRoot: "managed", installationID: installation)
+        _ = try await actor.updateIgnoreRules([.folder(["B"]), domain, url, exact], for: scope)
+
+        let plan = try await preview(try coordinator(), chrome: tree)
+        let batch = try XCTUnwrap(plan.sync)
+        let excluded = try XCTUnwrap(batch.preview?.excluded)
+        XCTAssertEqual(Set(excluded.filter { $0.browser == .safari }.map(\.node.externalID)), ["b", "private-safari", "url-match", "case-sensitive"])
+        XCTAssertEqual(Set(excluded.filter { $0.browser == .chrome }.map(\.node.externalID)), ["b", "private-chrome", "subdomain", "exact-host"])
+        XCTAssertTrue(plan.held.isEmpty)
+        XCTAssertTrue(batch.chromeEdits.isEmpty)
+        XCTAssertEqual(Set(batch.safariEdits.compactMap(\.after?.title)), ["apex", "lookalike", "query", "sub-of-exact-host"])
+        XCTAssertEqual(try Data(contentsOf: plist), initial)
+
+        // Remove the exact-host rule to exercise full-URL matching independently.
+        let saved = try XCTUnwrap(plan.scope.ignore)
+        XCTAssertEqual(saved.rules, [.folder(["B"]), .domain("*.example.com"), url, exact])
+        _ = try await actor.updateIgnoreRules([.folder(["B"]), domain, url], for: plan.scope)
+        let urlOnly = try await preview(actor, chrome: tree)
+        let urls = try XCTUnwrap(urlOnly.sync?.preview?.excluded).map(\.node.externalID)
+        XCTAssertTrue(urls.contains("url-match"))
+        XCTAssertFalse(urls.contains("case-sensitive"))
+        XCTAssertTrue(urls.contains("exact-host"))
+    }
+
+    func testIgnoreRulesPreserveBothBrowsersWhileApplyingAdjacentEdits() async throws {
+        let actor = try coordinator(writeback: true)
+        let original = directory.appendingPathComponent("source.plist")
+        let sourceData = try seedSafari(at: original)
+        try FileManager.default.copyItem(at: original, to: plist)
+        try await establishBaseline(actor)
+        let state = try await actor.applyState()
+        let scope = try XCTUnwrap(state.scope)
+        let stale = try await preview(actor, chrome: chromeTree())
+        let rules: [SyncIgnoreRule] = [.folder(["B"]), try .init(pattern: "https://sync.example/two")]
+        let revised = try await actor.updateIgnoreRules(rules, for: scope)
+        await assertApprovalRejected(actor, stale, large: true, deletes: true)
+
+        let left = defaultChildren()
+        _ = try seedSafari(a: [withTitle(left[0], "Safari edit"), left[1], left[2]], b: [leaf("only-safari", "Safari only", "private")])
+        let right = [withTitle(left[2], "Chrome edit"), left[1], left[0]]
+        let privateChrome = [leaf("only-chrome", "Chrome only", "private")]
+        let chromeBefore = chromeTree(a: right, b: privateChrome)
+        let awaitingReview = try await poll(actor, chrome: chromeBefore)
+        XCTAssertEqual(awaitingReview.1.phase, .waitingForApproval)
+        XCTAssertNil(awaitingReview.0)
+
+        let reopened = try coordinator(writeback: true)
+        let plan = try await preview(reopened, chrome: chromeBefore)
+        let batch = try XCTUnwrap(plan.sync)
+        XCTAssertEqual(plan.scope.ignore, revised.ignore)
+        XCTAssertEqual(batch.safariEdits.map(\.kind), [.reordered, .updated])
+        XCTAssertEqual(batch.chromeEdits.map(\.kind), [.updated])
+        XCTAssertEqual(Set(try XCTUnwrap(batch.preview?.excluded).map(\.node.externalID)), ["b", "two", "only-chrome", "only-safari"])
+        try await reopened.approveSync(plan, largeApproved: true, deletesApproved: false)
+        do {
+            _ = try await reopened.updateIgnoreRules([], for: plan.scope)
+            XCTFail("Rules changed during an approved run")
+        } catch is ApplyError {}
+
+        let safariWrite = try await poll(reopened, chrome: chromeBefore)
+        XCTAssertEqual(safariWrite.1.phase, .waitingForChrome)
+        let written = try SafariReader.read(plist).nodes
+        XCTAssertEqual(written.filter { $0.parentID == "a" }.map(\.externalID), ["three", "one", "two"])
+        XCTAssertEqual(written.first { $0.externalID == "three" }?.title, "Chrome edit")
+        let safariExcluded = Set(["b", "two", "only-safari"])
+        for node in written where safariExcluded.contains(node.externalID) {
+            let before = try XCTUnwrap(plan.safari.externalNodes.first { $0.externalID == node.externalID })
+            XCTAssertEqual(node, place(before, in: try XCTUnwrap(before.parentID), at: node.position))
+        }
+        let raw = try XCTUnwrap(PropertyListSerialization.propertyList(from: Data(contentsOf: plist), format: nil) as? [String: Any])
+        let changes = try XCTUnwrap((raw["Sync"] as? [String: Any])?["Changes"] as? [[String: Any]])
+        XCTAssertTrue(safariExcluded.isDisjoint(with: changes.compactMap { $0["BookmarkUUID"] as? String }))
+        XCTAssertEqual(try Data(contentsOf: original), sourceData)
+
+        let restarted = try coordinator(writeback: true)
+        let chromeWrite = try await poll(restarted, chrome: chromeBefore)
+        let command = try XCTUnwrap(chromeWrite.0)
+        XCTAssertEqual(command.phase, "update")
+        XCTAssertEqual(command.nodeID, "one")
+        XCTAssertEqual(command.expectedIndex, 2)
+        let chromeAfter = chromeTree(a: [right[0], right[1], withTitle(right[2], "Safari edit")], b: privateChrome)
+        let finished = try await poll(restarted, chrome: chromeAfter)
+        XCTAssertEqual(finished.1.phase, .synced)
+        let noChanges = try await poll(restarted, chrome: chromeAfter)
+        XCTAssertEqual(noChanges.1.phase, .upToDate)
+        XCTAssertNil(noChanges.0)
+    }
+
+    func testRemovingARuleReintroducesAOneSidedBookmarkWithoutDeletion() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        let state = try await actor.applyState()
+        let scope = try XCTUnwrap(state.scope)
+        let rule = try SyncIgnoreRule(pattern: "https://sync.example/two")
+        let ignored = try await actor.updateIgnoreRules([rule], for: scope)
+        // The Safari counterpart has moved and changed, while Chrome still matches the rule.
+        let changed = withURL("https://outside.example/renamed", id: "two", title: "Local edit")
+        _ = try seedSafari(a: [defaultChildren()[0], defaultChildren()[2]], b: [changed])
+        let initial = try await preview(actor, chrome: chromeTree())
+        XCTAssertEqual(Set(try XCTUnwrap(initial.sync?.preview?.excluded).map(\.browser)), [.safari, .chrome])
+        XCTAssertTrue(initial.sync?.safariEdits.isEmpty == true)
+        XCTAssertTrue(initial.sync?.chromeEdits.isEmpty == true)
+
+        // Remove the rule before any plan using it has been approved.
+        _ = try await actor.updateIgnoreRules([], for: ignored)
+        let missingOnChrome = chromeTree(a: [defaultChildren()[0], defaultChildren()[2]])
+        let plan = try await preview(try coordinator(writeback: true), chrome: missingOnChrome)
+        XCTAssertTrue(plan.held.isEmpty)
+        XCTAssertTrue(plan.sync?.deletes == false)
+        XCTAssertTrue(plan.sync?.safariEdits.isEmpty == true)
+        XCTAssertEqual(plan.sync?.chromeEdits.map(\.kind), [.added])
+        XCTAssertEqual(plan.sync?.chromeEdits.first?.after?.url, changed.url)
+    }
+
+    func testRemovingARuleKeepsSurvivorsEvenWhenTheMissingCopyWasNeverObservedMatching() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        let state = try await actor.applyState()
+        let scope = try XCTUnwrap(state.scope)
+        _ = try await actor.updateIgnoreRules([try .init(pattern: "*.private.example")], for: scope)
+        let ignored = try await preview(actor, chrome: chromeTree())
+        try await actor.approveSync(ignored, largeApproved: false, deletesApproved: false)
+        let finished = try await poll(actor, chrome: chromeTree())
+        XCTAssertEqual(finished.1.phase, .synced)
+
+        // Chrome's copy may have matched the rule before it disappeared between observations.
+        let stateWithRule = try await actor.applyState()
+        _ = try await actor.updateIgnoreRules([], for: XCTUnwrap(stateWithRule.scope))
+        let removed = chromeTree(a: [defaultChildren()[0], defaultChildren()[2]])
+        let plan = try await preview(actor, chrome: removed)
+        XCTAssertTrue(plan.held.isEmpty)
+        XCTAssertTrue(plan.sync?.deletes == false)
+        XCTAssertTrue(plan.sync?.safariEdits.isEmpty == true)
+        XCTAssertEqual(plan.sync?.chromeEdits.map(\.kind), [.added, .reordered])
+        XCTAssertEqual(plan.sync?.chromeEdits.first?.after?.url, defaultChildren()[1].url)
+    }
+
+    func testPreviouslyExcludedBookmarkRejoinsSafelyWhenNeitherSideStillMatches() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        let state = try await actor.applyState()
+        let scope = try XCTUnwrap(state.scope)
+        _ = try await actor.updateIgnoreRules([try .init(pattern: "*.private.example")], for: scope)
+        let before = try await preview(actor, chrome: chromeTree())
+        try await actor.approveSync(before, largeApproved: false, deletesApproved: false)
+        _ = try await poll(actor, chrome: chromeTree())
+
+        let remaining = [defaultChildren()[0], defaultChildren()[2]]
+        let matching = chromeTree(a: remaining, b: [withURL("https://host.private.example/", id: "two", title: "Moved")])
+        let ignored = try await poll(actor, chrome: matching)
+        XCTAssertEqual(ignored.1.phase, .upToDate)
+        XCTAssertNil(ignored.0)
+        let reopened = try coordinator(writeback: true)
+        let previewWithIgnoredCopy = try await preview(reopened, chrome: matching)
+        XCTAssertEqual(Set(try XCTUnwrap(previewWithIgnoredCopy.sync?.preview?.excluded).map(\.browser)), [.safari, .chrome])
+
+        let plan = try await preview(reopened, chrome: chromeTree(a: remaining))
+        XCTAssertTrue(plan.held.isEmpty)
+        XCTAssertTrue(plan.sync?.deletes == false)
+        XCTAssertTrue(plan.sync?.safariEdits.isEmpty == true)
+        XCTAssertEqual(plan.sync?.chromeEdits.first?.kind, .added)
+        XCTAssertEqual(plan.sync?.chromeEdits.first?.after?.url, defaultChildren()[1].url)
+    }
+
+    func testExcludedDescendantPreventsTheDeletionOfItsParent() async throws {
+        let actor = try coordinator(writeback: true)
+        let privateLeaf = leaf("private", "Private", "private")
+        let source = try seedSafari(b: [privateLeaf])
+        try await establishBaseline(actor, chrome: chromeTree(b: [privateLeaf]))
+        let state = try await actor.applyState()
+        let scope = try XCTUnwrap(state.scope)
+        _ = try await actor.updateIgnoreRules([try .init(pattern: "https://sync.example/private")], for: scope)
+        let removed = ParsedTree(nodes: chromeTree().nodes.filter { $0.externalID != "b" }, warnings: [])
+        let plan = try await preview(actor, chrome: removed)
+        XCTAssertEqual(plan.sync?.preview?.excluded.map(\.node.externalID), ["private"])
+        XCTAssertTrue(plan.held.contains { $0.contains("除外項目を含むフォルダ") })
+        XCTAssertTrue(plan.sync?.safariEdits.isEmpty == true)
+        XCTAssertTrue(plan.sync?.chromeEdits.isEmpty == true)
+        await assertApprovalRejected(actor, plan, large: true, deletes: true)
+        XCTAssertEqual(try Data(contentsOf: plist), source)
+    }
+
     func testBulkRemovalOffersConfirmationAndBacksUpBeforeDeletionPreview() async throws {
         let actor = try coordinator(writeback: true)
         let original = try seedSafari()
@@ -665,6 +870,11 @@ final class BidirectionalSyncTests: XCTestCase {
                      protectedRoot: false, unmodifiable: false)
     }
 
+    private func withURL(_ url: String, id: String, title: String? = nil) -> ExternalNode {
+        ExternalNode(externalID: id, title: title ?? id, url: url, parentID: nil, position: 0,
+                     protectedRoot: false, unmodifiable: false)
+    }
+
     private func place(_ node: ExternalNode, in parent: String, at index: Int) -> ExternalNode {
         ExternalNode(externalID: node.externalID, title: node.title, url: node.url, parentID: parent,
                      position: index, protectedRoot: node.protectedRoot, unmodifiable: node.unmodifiable)
@@ -675,7 +885,7 @@ final class BidirectionalSyncTests: XCTestCase {
                      position: node.position, protectedRoot: node.protectedRoot, unmodifiable: node.unmodifiable)
     }
 
-    private func seedSafari(a: [ExternalNode]? = nil, b: [ExternalNode] = [], extra: Int = 0) throws -> Data {
+    private func seedSafari(a: [ExternalNode]? = nil, b: [ExternalNode] = [], extra: Int = 0, at destination: URL? = nil) throws -> Data {
         func sync(_ id: String) -> [String: Any] { ["ServerID": "server-\(id)", "Data": Data([1])] }
         func folder(_ id: String, _ title: String, children: [[String: Any]]) -> [String: Any] {
             ["WebBookmarkUUID": id, "WebBookmarkType": "WebBookmarkTypeList", "Title": title, "Children": children, "Sync": sync(id)]
@@ -691,7 +901,7 @@ final class BidirectionalSyncTests: XCTestCase {
         root["WebBookmarkFileVersion"] = 1
         root["Sync"] = ["CloudKitMigrationState": 1, "Changes": [["Type": "Existing", "BookmarkUUID": "outside"]]]
         let data = try PropertyListSerialization.data(fromPropertyList: root, format: .binary, options: 0)
-        try data.write(to: plist, options: .atomic)
+        try data.write(to: destination ?? plist, options: .atomic)
         return data
     }
 }

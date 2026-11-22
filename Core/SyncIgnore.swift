@@ -1,0 +1,94 @@
+import Foundation
+
+enum SyncIgnoreRule: Codable, Hashable, Sendable {
+    case folder([String])
+    case url(String)
+    case domain(String)
+
+    init(pattern: String) throws {
+        let pattern = pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        if pattern.contains(":"), !pattern.contains(where: \.isWhitespace),
+           let url = URLComponents(string: pattern.replacingOccurrences(of: "*", with: "x")),
+           url.scheme != nil, (!pattern.contains("://") || url.host?.isEmpty == false) {
+            self = .url(pattern)
+            return
+        }
+        let domain = pattern.lowercased()
+        if domain.range(of: #"\A(?:\*\.)?[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\z"#,
+                        options: .regularExpression) != nil {
+            self = .domain(domain)
+            return
+        }
+        throw ApplyError.stopped("ドメイン (*.example.com など) またはスキームを含むURL (https://example.com/private/* など) を入力してください。")
+    }
+
+    var label: String {
+        switch self {
+        case .folder(let path):
+            return path.map { $0.isEmpty || $0.contains(" / ") ? String(reflecting: $0) : $0 }.joined(separator: " / ")
+        case .url(let pattern), .domain(let pattern): return pattern
+        }
+    }
+}
+
+struct SyncIgnoreSettings: Codable, Equatable, Sendable {
+    let revision: UUID
+    var rules: [SyncIgnoreRule]
+    var removedRules: [SyncIgnoreRule]
+    var needsApproval: Bool
+}
+
+struct SyncExcludedItem: Identifiable, Sendable {
+    let browser: BrowserSource
+    let node: BookmarkNode
+    let path: String
+
+    var id: String { "\(browser.rawValue):\(node.externalID)" }
+}
+
+struct SyncIgnoreMatcher {
+    private var folders: Set<[String]> = []
+    private var urls: [NSRegularExpression] = []
+    private var domains: [String] = []
+
+    init(_ rules: [SyncIgnoreRule]) {
+        for rule in rules {
+            switch rule {
+            case .folder(let path):
+                if !path.isEmpty { folders.insert(path) }
+            case .url(let pattern):
+                let parts = pattern.components(separatedBy: "*").map(NSRegularExpression.escapedPattern(for:))
+                urls.append(try! NSRegularExpression(pattern: "\\A" + parts.joined(separator: ".*") + "\\z"))
+            case .domain(let domain): domains.append(domain)
+            }
+        }
+    }
+
+    func matches(in tree: [UUID: SyncValue], root: UUID) -> Set<UUID> {
+        var result: Set<UUID> = []
+        if !urls.isEmpty || !domains.isEmpty {
+            for (id, value) in tree where value.url.map(matches) == true { result.insert(id) }
+        }
+        if !folders.isEmpty {
+            let children = Dictionary(grouping: tree.filter { $0.value.url == nil }, by: { $0.value.parent })
+            for path in folders {
+                var parents = [root]
+                for title in path {
+                    parents = parents.flatMap { children[$0, default: []].filter { $0.value.title == title }.map(\.key) }
+                }
+                result.formUnion(parents)
+            }
+        }
+        return result
+    }
+
+    private func matches(_ url: String) -> Bool {
+        let range = NSRange(url.startIndex..<url.endIndex, in: url)
+        if urls.contains(where: { $0.firstMatch(in: url, range: range) != nil }) { return true }
+        guard !domains.isEmpty, var host = URLComponents(string: url)?.host?.lowercased() else { return false }
+        if host.hasSuffix(".") { host.removeLast() }
+        return domains.contains { domain in
+            domain.hasPrefix("*.") ? host.hasSuffix(domain.dropFirst()) : host == domain
+        }
+    }
+}

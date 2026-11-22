@@ -13,6 +13,7 @@ struct ManagedScope: Codable, Sendable {
     let installationID: UUID
     var safariPath: String
     var chromePath: String
+    var ignore: SyncIgnoreSettings? = nil
 }
 
 struct ApplyLink: Codable, Sendable {
@@ -165,6 +166,12 @@ extension SnapshotStore {
             if run.sync == nil || run.status != "prepared" { try writeApplyLinks(run.links, scope: run.scope, in: db) }
             if let baseline {
                 try writeSyncBaseline(baseline, scope: run.scope, in: db)
+                if run.scope.ignore?.needsApproval == true {
+                    var scope = run.scope
+                    scope.ignore?.removedRules = []
+                    scope.ignore?.needsApproval = false
+                    try db.execute(sql: "UPDATE managed_scope SET payload = ? WHERE id = 1", arguments: [try JSONEncoder().encode(scope)])
+                }
                 try db.execute(sql: "INSERT OR REPLACE INTO sync_completions VALUES (?, ?)", arguments: [run.scope.id.uuidString, Date()])
             }
             if backup || run.status != "prepared" { try pruneBackups(in: db) }
@@ -353,7 +360,8 @@ extension SyncCoordinator {
             && previous?.safariRoot == safariRoot && previous?.chromeRoot == chromeRoot && previous?.installationID == installationID
         let scope = ManagedScope(id: sameScope ? previous!.id : UUID(), safariKey: safari.key, chromeKey: chrome.key, safariRoot: safariRoot,
                                  chromeRoot: chromeRoot, installationID: installationID,
-                                 safariPath: safari.path(for: source), chromePath: chrome.path(for: target))
+                                 safariPath: safari.path(for: source), chromePath: chrome.path(for: target),
+                                 ignore: sameScope ? previous?.ignore : nil)
         try store.saveScope(scope)
         return scope
     }
@@ -365,13 +373,17 @@ extension SyncCoordinator {
             throw ApplyError.stopped("管理フォルダと拡張インストールの対応付けを承認してください。")
         }
         try store.checkUnresolvedCreates()
+        guard scope.ignore?.rules.isEmpty != false, scope.ignore?.needsApproval != true else {
+            throw ApplyError.stopped("除外ルールのある管理フォルダは双方向同期のプレビューを作成してください。")
+        }
         return try ChromePlanner.plan(scope: scope, safari: safari, chrome: chrome, links: store.applyLinks(scope))
     }
 
     func approveApply(_ plan: ApplyPlan, largeApproved: Bool) throws {
         guard !paused else { throw ApplyError.stopped("一時停止中です。再開して再取得してください。") }
-        guard try store.activeRun() == nil, try store.managedScope()?.id == plan.scope.id else {
-            throw ApplyError.stopped("対応付けまたは承認済みの計画が変化しました。プレビューを作り直してください。")
+        guard try store.activeRun() == nil, let scope = try store.managedScope(), scope.id == plan.scope.id,
+              scope.ignore == plan.scope.ignore else {
+            throw ApplyError.stopped("対応付け、除外ルール、または承認済みの計画が変化しました。プレビューを作り直してください。")
         }
         guard !plan.requiresLargeApproval || largeApproved else { throw ApplyError.stopped("大量変更の再承認が必要です。") }
         do { try store.saveRun(plan, backup: true) }

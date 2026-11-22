@@ -77,6 +77,19 @@ extension SnapshotStore {
 }
 
 extension SyncCoordinator {
+    func updateIgnoreRules(_ rules: [SyncIgnoreRule], for scope: ManagedScope) throws -> ManagedScope {
+        guard var current = try store.managedScope(), current.id == scope.id, current.ignore == scope.ignore else {
+            throw ApplyError.stopped("管理フォルダまたは除外ルールが変わりました。現在の設定を確認してください。")
+        }
+        let previous = current.ignore?.rules ?? []
+        guard rules != previous else { return current }
+        var removed = current.ignore?.removedRules ?? []
+        removed += previous.filter { !rules.contains($0) && !removed.contains($0) }
+        current.ignore = SyncIgnoreSettings(revision: UUID(), rules: rules, removedRules: removed, needsApproval: true)
+        try store.saveScope(current)
+        return current
+    }
+
     func previewSync(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID,
                      choices: [SyncConflict.ID: BrowserSource] = [:]) throws -> ApplyPlan {
         try store.prepareApplyStorage()
@@ -92,10 +105,12 @@ extension SyncCoordinator {
         return try [(plan.safari, plan.scope.safariRoot), (plan.chrome, plan.scope.chromeRoot)].flatMap { snapshot, rootID in
             let browser = snapshot.key.source
             let root = try ChromePlanner.folder(rootID, in: snapshot, writable: false)
-            let current = ChromePlanner.descendants(root, in: snapshot)
+            let excluded = Set((plan.sync?.items ?? []).filter { $0.excluded == true }.compactMap { $0.externalID(in: browser) })
+            let current = ChromePlanner.descendants(root, in: snapshot).filter { !excluded.contains($0.externalID) }
             let observed = Set(current.map(\.externalID))
-            let known = Set(baseline.compactMap { $0.externalID(in: browser) })
-            let missing = baseline.compactMap { item -> RecoveryIDChange? in
+            let prior = baseline.filter { $0.excluded != true && $0.externalID(in: browser).map(excluded.contains) != true }
+            let known = Set(prior.compactMap { $0.externalID(in: browser) })
+            let missing = prior.compactMap { item -> RecoveryIDChange? in
                 guard let id = item.externalID(in: browser), !observed.contains(id) else { return nil }
                 return RecoveryIDChange(browser: browser, externalID: id, title: item.value.title, url: item.value.url, observed: false)
             }
@@ -207,6 +222,9 @@ extension SyncCoordinator {
         guard let baseline = try store.syncBaseline(for: scope) else {
             return (nil, .initialApproval)
         }
+        if scope.ignore?.needsApproval == true {
+            return (nil, .init(.waitingForApproval, "除外ルールが変わりました。新しい同期プレビューを承認してください。"))
+        }
         let run = try SyncPlanner.plan(scope: scope, safari: safari, chrome: chrome, baseline: baseline,
                                        links: store.applyLinks(scope))
         let batch = run.sync!
@@ -214,14 +232,15 @@ extension SyncCoordinator {
         if batch.deletes || run.requiresLargeApproval { return (nil, .init(.waitingForApproval, "同期を保留しました。プレビューで削除または大量変更を承認してください。")) }
         if !batch.safariEdits.isEmpty && safariTarget == nil { return (nil, .init(.review, "Safariへの書き戻しは無効です。プレビューで手動反映の内容を確認してください。")) }
         if batch.safariEdits.isEmpty && batch.chromeEdits.isEmpty {
-            if batch.desired != baseline {
+            if batch.baseline != baseline {
                 let links = batch.links(in: run)
                 try store.database.write { db in
-                    try store.writeSyncBaseline(batch.desired, scope: scope, in: db)
+                    try store.writeSyncBaseline(batch.baseline, scope: scope, in: db)
                     try store.writeApplyLinks(links, scope: scope, in: db)
                 }
             }
-            return (nil, .init(.upToDate, "管理フォルダの内容は一致しています。"))
+            let message = batch.preview!.excluded.isEmpty ? "管理フォルダの内容は一致しています。" : "除外項目を除き、管理フォルダの内容は一致しています。"
+            return (nil, .init(.upToDate, message))
         }
         try store.saveRun(run, backup: true)
         syncLog.notice("Automatic sync prepared safari=\(batch.safariEdits.count) chrome=\(batch.chromeEdits.count)")
@@ -387,7 +406,7 @@ extension SyncCoordinator {
         run.message = "両ブラウザでローカルの同期結果を確認しました。"
         run.sync = batch
         run.links = batch.links(in: run)
-        try store.saveRun(run, baseline: confirmed)
+        try store.saveRun(run, baseline: confirmed + batch.items.filter { $0.excluded == true })
         syncLog.notice("Local sync verified safari=\(batch.safariEdits.count) chrome=\(batch.chromeEdits.count)")
     }
 }
@@ -423,11 +442,17 @@ extension SyncBatch {
             actual[node.externalID] = node
             stack.append(contentsOf: groups[node.externalID] ?? [])
         }
+        let excluded = Set(items.filter { $0.excluded == true }.compactMap { $0.externalID(in: browser) })
+        actual = actual.filter { !excluded.contains($0.key) }
+        let positions = Dictionary(grouping: actual.values, by: \.parentID).values.flatMap { siblings in
+            siblings.sorted { $0.position < $1.position }.enumerated().map { ($0.element.externalID, $0.offset) }
+        }
+        let activePositions = Dictionary(uniqueKeysWithValues: positions)
         guard actual.count == desired.count, desired.allSatisfy({ item in
             guard let id = ids[item.id], let node = actual[id] else { return false }
             let value = item.value
             return node.parentID == ids[value.parent] && node.title == value.title
-                && node.url == value.url && node.position == value.position
+                && node.url == value.url && activePositions[id] == value.position
         }) else { throw ApplyError.stopped("\(browser.label)の管理フォルダが計画した状態と一致しません。") }
     }
 

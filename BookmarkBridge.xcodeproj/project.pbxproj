@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		111111111111111111111111 /* ChromeApply.swift in Sources */ = {isa = PBXBuildFile; fileRef = 222222222222222222222222 /* ChromeApply.swift */; };
 		15A1295425B24169AD6C1410 /* SyncPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9339C0F969304068A1E404A0 /* SyncPlanner.swift */; };
+		36C49B7E8F764BEBACE42901 /* SyncIgnore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36C49B7E8F764BEBACE42902 /* SyncIgnore.swift */; };
 		15A1295425B24169AD6C1411 /* SyncExecution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9339C0F969304068A1E404A1 /* SyncExecution.swift */; };
 		15A1295425B24169AD6C140E /* SafariWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9339C0F969304068A1E40498 /* SafariWriter.swift */; };
 		15A1295425B24169AD6C1412 /* BidirectionalSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9339C0F969304068A1E404A2 /* BidirectionalSyncTests.swift */; };
@@ -62,6 +63,7 @@
 /* Begin PBXFileReference section */
 		222222222222222222222222 /* ChromeApply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeApply.swift; sourceTree = "<group>"; };
 		9339C0F969304068A1E404A0 /* SyncPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncPlanner.swift; sourceTree = "<group>"; };
+		36C49B7E8F764BEBACE42902 /* SyncIgnore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncIgnore.swift; sourceTree = "<group>"; };
 		9339C0F969304068A1E404A1 /* SyncExecution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncExecution.swift; sourceTree = "<group>"; };
 		9339C0F969304068A1E40498 /* SafariWriter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafariWriter.swift; sourceTree = "<group>"; };
 		9339C0F969304068A1E404A2 /* BidirectionalSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BidirectionalSyncTests.swift; sourceTree = "<group>"; };
@@ -151,6 +153,7 @@
 				5A30DB7659F80EAD9F790491 /* Models.swift */,
 				686EE35B1102CFF96DB96CDE /* Parsers.swift */,
 				9339C0F969304068A1E404A0 /* SyncPlanner.swift */,
+				36C49B7E8F764BEBACE42902 /* SyncIgnore.swift */,
 				9339C0F969304068A1E404A1 /* SyncExecution.swift */,
 				9339C0F969304068A1E40498 /* SafariWriter.swift */,
 				80C0CF78F0D5035C43E6715E /* SnapshotStore.swift */,
@@ -363,6 +366,7 @@
 				AAE9A3BEB5E18361F3828098 /* Models.swift in Sources */,
 				F09F1BA9D7C605E1425EDE34 /* Parsers.swift in Sources */,
 				15A1295425B24169AD6C1410 /* SyncPlanner.swift in Sources */,
+				36C49B7E8F764BEBACE42901 /* SyncIgnore.swift in Sources */,
 				15A1295425B24169AD6C1411 /* SyncExecution.swift in Sources */,
 				15A1295425B24169AD6C140E /* SafariWriter.swift in Sources */,
 				111111111111111111111111 /* ChromeApply.swift in Sources */,

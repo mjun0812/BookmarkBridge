@@ -386,6 +386,7 @@ private struct SyncPane: View {
                 if let scope = model.scope {
                     scopeSummary("承認済みの管理フォルダ", scope: scope, safari: model.safari.observation?.current,
                                  chrome: model.installationID == scope.installationID ? model.chrome.observation?.current : nil)
+                    IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? []).id(scope.id)
                 }
                 DisclosureGroup("Chromeの接続設定と詳細", isExpanded: $showConnectionDetails) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -541,8 +542,27 @@ private struct SyncPane: View {
                   systemImage: "pause.circle").foregroundStyle(.orange)
         }
         if batch.initial {
-            let paired = batch.items.filter { $0.safariID != nil && $0.chromeID != nil }.count
+            let paired = batch.items.filter { $0.excluded != true && $0.safariID != nil && $0.chromeID != nil }.count
             Text("初回同期 • 対応付け済み \(paired)件").font(.headline)
+        }
+        if plan.scope.ignore?.rules.isEmpty == false {
+            if preview.excluded.isEmpty {
+                Label("除外された項目はありません。", systemImage: "line.3.horizontal.decrease.circle")
+                    .foregroundStyle(.secondary)
+            } else {
+                DisclosureGroup("除外された項目 (\(preview.excluded.count)件)") {
+                    ForEach(preview.excluded) { item in
+                        VStack(alignment: .leading, spacing: 3) {
+                            Label("\(item.browser.label)  \(item.path.displayPath(for: item.browser))",
+                                  systemImage: item.node.url == nil ? "folder" : "bookmark")
+                            if let url = item.node.url { Text(url).font(.caption).foregroundStyle(.secondary) }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 4)
+                        .textSelection(.enabled)
+                    }
+                }
+            }
         }
         ForEach(Array(plan.held.enumerated()), id: \.offset) { _, reason in
             Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -640,11 +660,11 @@ private struct SyncPane: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
                 let percentage = impact.percentage?.formatted(.percent.precision(.fractionLength(0...2))) ?? "割合なし"
-                Text("影響 \(impact.affected)項目 / 反映前 \(impact.existing)項目 (\(percentage))")
+                Text("影響 \(impact.affected)項目 / 反映前の同期対象 \(impact.existing)項目 (\(percentage))")
                     .foregroundStyle(.secondary)
                 if impact.reachesCountLimit { Text("再承認が必要: 影響が25項目以上").foregroundStyle(.orange) }
                 if impact.reachesPercentageLimit { Text("再承認が必要: 影響が2項目以上かつ反映前の10%以上").foregroundStyle(.orange) }
-                if impact.addsMultipleToEmptyFolder { Text("再承認が必要: 空の管理フォルダへの複数項目の追加").foregroundStyle(.orange) }
+                if impact.addsMultipleToEmptyFolder { Text("再承認が必要: 同期対象が0件の管理フォルダへの複数項目の追加").foregroundStyle(.orange) }
                 if !changes.isEmpty {
                     ChangeSummary(kinds: changes.map(\.kind))
                     edits(changes, destination: destination)
@@ -684,7 +704,7 @@ private struct SyncPane: View {
     @ViewBuilder private var recoveryIDs: some View {
         if let changes = model.recoveryIDChanges {
             if changes.isEmpty {
-                Text("管理フォルダ内のIDは同期基準と一致しています。")
+                Text("同期対象のIDは同期基準と一致しています。")
             } else {
                 DisclosureGroup("同期基準とのIDの差 (\(changes.count)件)") {
                     ForEach(changes) { change in
@@ -697,7 +717,62 @@ private struct SyncPane: View {
                 }
             }
         } else {
-            Text("初回同期の確定後に、管理フォルダ内のIDを同期基準と照合できます。")
+            Text("初回同期の確定後に、同期対象のIDを同期基準と比較できます。")
+        }
+    }
+}
+
+private struct IgnoreRulesView: View {
+    @ObservedObject var model: PreviewModel
+    let rules: [SyncIgnoreRule]
+    @State private var folder: [String] = []
+    @State private var pattern = ""
+
+    var body: some View {
+        let paths = model.ignoreFolderPaths
+        GroupBox("同期から除外") {
+            VStack(alignment: .leading, spacing: 10) {
+                if model.applyHistory.contains(where: { $0.status == "prepared" }) {
+                    Text("承認済みの計画を完了するか中止すると、ルールを変更できます。")
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Picker("サブフォルダ", selection: $folder) {
+                        Text("フォルダを選択").tag([String]())
+                        ForEach(paths, id: \.self) { path in
+                            Text(SyncIgnoreRule.folder(path).label).tag(path)
+                        }
+                    }
+                    Button("追加") {
+                        Task { if await model.editIgnoreRule(.folder(folder), adding: true) { folder = [] } }
+                    }
+                    .disabled(!paths.contains(folder))
+                    .accessibilityLabel("サブフォルダの除外ルールを追加")
+                }
+                HStack {
+                    TextField("URL・ドメイン", text: $pattern, prompt: Text("*.example.com"))
+                    Button("追加") {
+                        Task { if await model.addIgnorePattern(pattern) { pattern = "" } }
+                    }
+                    .disabled(pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel("URL・ドメインの除外ルールを追加")
+                }
+                ForEach(rules, id: \.self) { rule in
+                    Divider()
+                    HStack {
+                        if case .folder = rule {
+                            Label(rule.label, systemImage: "folder").textSelection(.enabled)
+                        } else {
+                            Label(rule.label, systemImage: "link").textSelection(.enabled)
+                        }
+                        Spacer()
+                        Button("削除") { Task { await model.editIgnoreRule(rule, adding: false) } }
+                            .accessibilityLabel("除外ルール \(rule.label) を削除")
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .disabled(!model.canEditIgnoreRules)
         }
     }
 }
