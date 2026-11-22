@@ -286,6 +286,7 @@ async function testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime() {
     phase = state;
     await refresh();
     assert.match(storage.syncMonitor.status, instruction);
+    assert.equal(storage.syncMonitor.phase, phase);
     assert.equal(storage.syncMonitor.lastSyncedAt, null);
   }
   phase = "synced";
@@ -307,11 +308,11 @@ async function testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime() {
 }
 
 async function testPopupShowsLastCheckAndLastSyncSeparately() {
-  const elements = new Map(["#profile", "#send", "#apply", "#status", "#sync-status", "#sync-time"]
-    .map(id => [id, { addEventListener() {} }]));
+  const elements = new Map(["#profile", "#send", "#apply", "#status", "#sync-status", "#sync-time", "#check-time"]
+    .map(id => [id, { dataset: {}, addEventListener() {} }]));
   const onChanged = event();
   const monitor = {
-    profileKey: "test", status: "Quit Safari and keep Chrome open.",
+    profileKey: "test", phase: "waitingForSafari", status: "Quit Safari and keep Chrome open.",
     checkedAt: 1795238400000, lastSyncedAt: 1795152000000,
   };
   vm.runInNewContext(fs.readFileSync("ChromeExtension/popup.js", "utf8"), {
@@ -319,10 +320,14 @@ async function testPopupShowsLastCheckAndLastSyncSeparately() {
     chrome: { storage: { onChanged, local: { async get() { return { profileKey: "test", syncMonitor: monitor }; } } } },
   });
   await Promise.resolve();
-  assert.equal(elements.get("#sync-status").textContent, `${monitor.status}\nLast check: ${new Date(monitor.checkedAt).toLocaleString()}`);
+  assert.equal(elements.get("#sync-status").textContent, monitor.status);
+  assert.equal(elements.get("#sync-status").dataset.phase, "waitingForSafari");
+  assert.equal(elements.get("#check-time").textContent, `Last check: ${new Date(monitor.checkedAt).toLocaleString()}`);
   assert.equal(elements.get("#sync-time").textContent, `Last sync: ${new Date(monitor.lastSyncedAt).toLocaleString()}`);
   await onChanged.fire({ profileKey: { newValue: "other" } }, "local");
   assert.equal(elements.get("#sync-time").textContent, "Last sync: No record");
+  assert.equal(elements.get("#check-time").textContent, "");
+  assert.equal(elements.get("#sync-status").dataset.phase, "waiting");
   assert.match(elements.get("#sync-status").textContent, /Waiting for a sync check/);
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

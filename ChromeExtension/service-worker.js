@@ -44,12 +44,12 @@ async function run(request) {
     } catch (error) {
       if (request.action === "read") throw error;
       // Browser diagnostics can contain bookmark content; keep only a fixed local status.
-      result = { status: "Sync check failed. Check that the app is open, the profile key matches, and the Native Host is connected." };
+      result = { phase: "failed", status: "Sync check failed. Check that the app is open, the profile key matches, and the Native Host is connected." };
     }
     if (request.action === "read") return result;
     const { syncMonitor: previous } = await chrome.storage.local.get("syncMonitor");
     const syncMonitor = {
-      profileKey: request.profileKey, status: result.status, checkedAt: Date.now(),
+      profileKey: request.profileKey, phase: result.phase ?? null, status: result.status, checkedAt: Date.now(),
       lastSyncedAt: result.lastSyncedAt === undefined && previous?.profileKey === request.profileKey
         ? previous.lastSyncedAt : result.lastSyncedAt ?? null,
     };
@@ -127,11 +127,11 @@ async function handle(request) {
     if (!response.accepted || !response.command) {
       const status = Object.hasOwn(syncStatuses, response.syncPhase) ? syncStatuses[response.syncPhase]
         : "The app did not report a sync status. Update the app and reload the extension.";
-      return { status, lastSyncedAt };
+      return { phase: response.syncPhase, status, lastSyncedAt };
     }
     const command = response.command;
     const commandKey = `${command.operationID}:${command.phase}`;
-    if (issued.has(commandKey)) return { status: syncStatuses.review, lastSyncedAt };
+    if (issued.has(commandKey)) return { phase: "review", status: syncStatuses.review, lastSyncedAt };
     issued.add(commandKey);
     // Persist arrival before any API call: absence can then prove a command never reached the writer.
     attempt = { operationID: command.operationID, phase: command.phase };
@@ -147,7 +147,7 @@ async function handle(request) {
     } catch (error) { receipt.error = error.message; }
     await chrome.storage.local.set({ lastApplyReceipt: { profileKey: request.profileKey, receipt } });
   }
-  return { status: "Approved changes will continue at the next Chrome check. Keep Chrome open.", lastSyncedAt };
+  return { phase: "applying", status: "Approved changes will continue at the next Chrome check. Keep Chrome open.", lastSyncedAt };
 }
 
 async function executeCommand(command, tree) {

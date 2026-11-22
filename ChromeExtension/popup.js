@@ -3,15 +3,16 @@ const read = document.querySelector("#send");
 const apply = document.querySelector("#apply");
 const status = document.querySelector("#status");
 const syncStatus = document.querySelector("#sync-status");
+const checkTime = document.querySelector("#check-time");
 const syncTime = document.querySelector("#sync-time");
 let activeProfile;
 let syncMonitor;
 
 function renderSyncStatus() {
   const monitor = syncMonitor?.profileKey === activeProfile ? syncMonitor : null;
-  syncStatus.textContent = monitor
-    ? `${monitor.status}\nLast check: ${new Date(monitor.checkedAt).toLocaleString()}`
-    : "Waiting for a sync check. Open the app and keep Chrome open.";
+  syncStatus.textContent = monitor?.status ?? "Waiting for a sync check. Open the app and keep Chrome open.";
+  syncStatus.dataset.phase = monitor?.phase ?? "waiting";
+  checkTime.textContent = monitor ? `Last check: ${new Date(monitor.checkedAt).toLocaleString()}` : "";
   syncTime.textContent = `Last sync: ${monitor?.lastSyncedAt == null ? "No record" : new Date(monitor.lastSyncedAt).toLocaleString()}`;
 }
 

@@ -1,15 +1,27 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>BookmarkBridge</title><link rel="stylesheet" href="popup.css"></head>
+<head>
+  <meta charset="utf-8">
+  <title>BookmarkBridge</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
 <body>
-  <h1>BookmarkBridge</h1>
-  <label for="profile">Profile key (same as Mac app)</label>
-  <input id="profile" value="chrome-default" maxlength="64" pattern="[A-Za-z0-9_-]+">
-  <button id="send">Read and send to app</button>
-  <button id="apply">Check and apply sync</button>
-  <p id="sync-status" role="status">Waiting for a sync check. Open the app and keep Chrome open.</p>
-  <p id="sync-time">Last sync: No record</p>
+  <header><h1>BookmarkBridge</h1></header>
+  <section class="monitor" aria-label="Sync status">
+    <p id="sync-status" role="status" data-phase="waiting">Waiting for a sync check. Open the app and keep Chrome open.</p>
+    <p id="sync-time">Last sync: No record</p>
+    <p id="check-time"></p>
+  </section>
+  <div class="actions">
+    <button id="apply" class="primary" type="button">Check and apply sync</button>
+    <button id="send" type="button">Read and send to app</button>
+  </div>
   <p id="status" role="status"></p>
+  <details>
+    <summary>Connection settings</summary>
+    <label for="profile">Profile key (same as Mac app)</label>
+    <input id="profile" value="chrome-default" maxlength="64" pattern="[A-Za-z0-9_-]+" spellcheck="false">
+  </details>
   <script src="popup.js"></script>
 </body>
 </html>
