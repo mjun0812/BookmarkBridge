@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		1B1D7E210A8344C8BB81C101 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 1B1D7E210A8344C8BB81C102 /* Localizable.xcstrings */; };
 		111111111111111111111111 /* ChromeApply.swift in Sources */ = {isa = PBXBuildFile; fileRef = 222222222222222222222222 /* ChromeApply.swift */; };
 		15A1295425B24169AD6C1410 /* SyncPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9339C0F969304068A1E404A0 /* SyncPlanner.swift */; };
 		36C49B7E8F764BEBACE42901 /* SyncIgnore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36C49B7E8F764BEBACE42902 /* SyncIgnore.swift */; };
@@ -62,6 +63,7 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		1B1D7E210A8344C8BB81C102 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		222222222222222222222222 /* ChromeApply.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChromeApply.swift; sourceTree = "<group>"; };
 		9339C0F969304068A1E404A0 /* SyncPlanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncPlanner.swift; sourceTree = "<group>"; };
 		36C49B7E8F764BEBACE42902 /* SyncIgnore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncIgnore.swift; sourceTree = "<group>"; };
@@ -140,6 +142,7 @@
 				A17CAC936B55BE6375810A68 /* BookmarkBridgeApp.swift */,
 				C514E9260060FE2A495647D4 /* PreviewModel.swift */,
 				34698B8F0CB0D23A8F2301E3 /* PreviewView.swift */,
+				1B1D7E210A8344C8BB81C102 /* Localizable.xcstrings */,
 			);
 			name = App;
 			path = App;
@@ -312,6 +315,7 @@
 			hasScannedForEncodings = 0;
 			knownRegions = (
 				en,
+				ja,
 				Base,
 			);
 			mainGroup = FFCABEADF03DC50018A6BF6A;
@@ -346,6 +350,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				1B1D7E210A8344C8BB81C101 /* Localizable.xcstrings in Resources */,
 				626CBBA8E7F805FE875A5F70 /* safari-sample.plist in Resources */,
 				FAF1E62B36124F1796B5D20A /* chrome-get-tree.json in Resources */,
 				20FA1E8BE26544FF9E7A1173 /* LICENSE in Resources */,

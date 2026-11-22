@@ -57,11 +57,11 @@ enum ChangeKind: String, Codable, CaseIterable, Sendable {
     case added, updated, moved, reordered, deleted
     var label: String {
         switch self {
-        case .added: return "追加"
-        case .updated: return "更新"
-        case .moved: return "移動"
-        case .reordered: return "並び替え"
-        case .deleted: return "削除"
+        case .added: return String(localized: "Add")
+        case .updated: return String(localized: "Update")
+        case .moved: return String(localized: "Move")
+        case .reordered: return String(localized: "Reorder")
+        case .deleted: return String(localized: "Delete")
         }
     }
 }

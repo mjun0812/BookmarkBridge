@@ -48,7 +48,7 @@ enum SafariReader {
             if type == "WebBookmarkTypeProxy" { return }
             if type == "WebBookmarkTypeList", depth == 1, raw["Title"] as? String == "com.apple.ReadingList" { return }
             guard ["WebBookmarkTypeList", "WebBookmarkTypeLeaf"].contains(type) else {
-                warnings.append("未対応のSafari項目を除外しました。")
+                warnings.append(String(localized: "An unsupported Safari item was excluded."))
                 return
             }
             guard let id = raw["WebBookmarkUUID"] as? String, !id.isEmpty else { throw AcquisitionError.malformed }

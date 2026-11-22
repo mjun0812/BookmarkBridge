@@ -8,7 +8,7 @@ struct AcquisitionDrop: LocalizedError {
     fileprivate let tree: ParsedTree
 
     var errorDescription: String? {
-        "\(previous.key.source.label)で前回の取得から\(removedIDs.count)件の消失を検出しました。意図した削除ならBookmarkBridgeの同期タブで確認してください。"
+        String(localized: "Items missing from \(previous.key.source.label) since the last read: \(removedIDs.count). If the deletions were intentional, confirm them in the BookmarkBridge Sync tab.")
     }
 
     func managedRemovalCount(scope: ManagedScope?, installationID: UUID?) -> Int? {
@@ -89,7 +89,7 @@ final class SnapshotStore {
             let saved = try load(key, in: db)
             let previous = saved?.current
             if let drop, drop.previous != previous {
-                throw ApplyError.stopped("確認中に観測が変わりました。再取得して確認してください。", reason: .superseded)
+                throw ApplyError.stopped(String(localized: "The bookmark snapshot changed during confirmation. Refresh bookmarks and check again."), reason: .superseded)
             }
             if let previous {
                 let incomingIDs = Set(tree.nodes.map(\.externalID))
@@ -162,7 +162,7 @@ actor SyncCoordinator: ObservationRepository {
     func confirmDrop(_ drop: AcquisitionDrop) throws -> Observation {
         try store.prepareApplyStorage()
         guard try store.activeRun() == nil else {
-            throw ApplyError.stopped("取得を確認するには、承認済みの計画を完了するか中止してください。", reason: .activePlan)
+            throw ApplyError.stopped(String(localized: "Complete or cancel the approved plan before confirming this acquisition."), reason: .activePlan)
         }
         return try store.confirmDrop(drop)
     }

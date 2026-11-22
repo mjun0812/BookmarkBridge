@@ -7,11 +7,11 @@ struct PreviewView: View {
             if model.sample || model.paused || model.startupError != nil {
                 VStack(alignment: .leading, spacing: 6) {
                     if model.sample {
-                        Label("サンプルモード • 同梱のブックマークを表示中", systemImage: "doc.on.doc")
+                        Label("Sample Mode • Showing bundled bookmarks", systemImage: "doc.on.doc")
                             .foregroundStyle(.secondary)
                     }
                     if model.paused {
-                        Label("同期を一時停止中", systemImage: "pause.circle")
+                        Label("Sync paused", systemImage: "pause.circle")
                             .foregroundStyle(.orange)
                     }
                     if let error = model.startupError {
@@ -27,18 +27,18 @@ struct PreviewView: View {
                 HSplitView {
                     BrowserPane(source: .safari, state: model.safari)
                     BrowserPane(source: .chrome, state: model.chrome)
-                }.tabItem { Label("階層一覧", systemImage: "folder") }
+                }.tabItem { Label("Bookmark Trees", systemImage: "folder") }
                 HSplitView {
                     ChangesPane(source: .safari, state: model.safari)
                     ChangesPane(source: .chrome, state: model.chrome)
-                }.tabItem { Label("前回観測からの変化", systemImage: "clock.arrow.circlepath") }
-                crossBrowser.tabItem { Label("ブラウザ間の内容差", systemImage: "rectangle.split.2x1") }
-                SyncPane(model: model).tabItem { Label("同期", systemImage: "arrow.triangle.2.circlepath") }
+                }.tabItem { Label("Changes Since Last Read", systemImage: "clock.arrow.circlepath") }
+                crossBrowser.tabItem { Label("Browser Differences", systemImage: "rectangle.split.2x1") }
+                SyncPane(model: model).tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
             }
         }
         .toolbar {
             Button { Task { await model.refreshSafari() } } label: {
-                Label("Safariを再取得", systemImage: "arrow.clockwise")
+                Label("Refresh Safari", systemImage: "arrow.clockwise")
             }
         }
     }
@@ -49,12 +49,12 @@ struct PreviewView: View {
             let differences = CrossBrowserComparison.differences(safari: safari, chrome: chrome)
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("ブラウザ間の内容差").font(.title2.weight(.semibold))
-                    Text("パス・タイトル・URLごとの件数を比較します。並び順は階層一覧で確認できます。")
+                    Text("Browser Differences").font(.title2.weight(.semibold))
+                    Text("Compare item counts by path, title, and URL. Open Bookmark Trees to see the order.")
                         .foregroundStyle(.secondary)
                 }.padding([.horizontal, .top], 20)
                 if differences.isEmpty {
-                    ContentUnavailableView("内容の差はありません", systemImage: "checkmark.circle")
+                    ContentUnavailableView("No differences", systemImage: "checkmark.circle")
                 } else {
                     List(differences) { item in
                         HStack(alignment: .firstTextBaseline, spacing: 16) {
@@ -66,15 +66,15 @@ struct PreviewView: View {
                                 }
                             }
                             Spacer()
-                            Text("Safari  \(item.safariCount)件").frame(minWidth: 82, alignment: .trailing)
-                            Text("Chrome  \(item.chromeCount)件").frame(minWidth: 94, alignment: .trailing)
+                            Text("Safari  \(item.safariCount)").frame(minWidth: 82, alignment: .trailing)
+                            Text("Chrome  \(item.chromeCount)").frame(minWidth: 94, alignment: .trailing)
                         }.padding(.vertical, 6)
                     }
                 }
             }
         } else {
-            ContentUnavailableView("両ブラウザの再取得が必要です", systemImage: "arrow.clockwise",
-                                   description: Text("保存済みデータや取得エラーからブラウザ間の差分を作りません。"))
+            ContentUnavailableView("Refresh both browsers", systemImage: "arrow.clockwise",
+                                   description: Text("Comparison requires a successful read from both browsers."))
         }
     }
 }
@@ -90,13 +90,13 @@ private struct SourceHeader: View {
                 Label(state.status, systemImage: statusIcon)
                     .foregroundStyle(state.phase == .failed ? (state.pendingDrop == nil ? Color.red : .orange) : .secondary)
                 if let observation = state.observation {
-                    Text("\(observation.current.nodes.count)項目 • \(observation.current.observedAt.formatted(date: .abbreviated, time: .shortened))")
+                    Text("Items: \(observation.current.nodes.count) • \(observation.current.observedAt.formatted(date: .abbreviated, time: .shortened))")
                         .foregroundStyle(.secondary)
                 }
             }.font(.callout)
             if let error = state.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
             if state.phase == .failed && state.needsFullDiskAccess {
-                Button("フルディスクアクセスの設定を開く") {
+                Button("Open Full Disk Access Settings") {
                     openURL(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")!)
                 }
             }
@@ -135,7 +135,7 @@ private struct BrowserPane: View {
         VStack(alignment: .leading) {
             SourceHeader(source: source, state: state)
             if let snapshot = state.observation?.current {
-                if !state.canPreview { Text("保存済みの参考表示").foregroundStyle(.orange) }
+                if !state.canPreview { Text("Showing last saved data").foregroundStyle(.orange) }
                 List {
                     OutlineGroup(TreeItem.roots(snapshot), children: \.children) { item in
                         VStack(alignment: .leading, spacing: 3) {
@@ -147,7 +147,7 @@ private struct BrowserPane: View {
                 }
             } else {
                 Spacer()
-                Text(source == .chrome ? "拡張の「Read and send to app」を実行してください。" : "Safariを再取得してください。")
+                Text(source == .chrome ? String(localized: "Use the Chrome extension to read and send bookmarks to the app.") : String(localized: "Refresh Safari bookmarks."))
                 Spacer()
             }
         }.padding().frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -167,8 +167,8 @@ private struct ChangesPane: View {
             if state.canPreview, let observation = state.observation {
                 let changes = observation.changes
                 if changes.isEmpty {
-                    ContentUnavailableView("変化なし", systemImage: "checkmark.circle",
-                                           description: Text("初回取得を起点に、直前の取得と比較します。"))
+                    ContentUnavailableView("No changes since last read", systemImage: "checkmark.circle",
+                                           description: Text("The first read sets the starting point. Each later read is compared with the one before it."))
                 } else {
                     ChangeSummary(kinds: changes.map(\.kind))
                     List(changes) { change in
@@ -179,16 +179,16 @@ private struct ChangesPane: View {
                                 Text(node.title.isEmpty ? source.label : node.title).font(.headline)
                             }
                             if let before = change.before {
-                                observedValue("前", node: before, snapshot: observation.previous)
+                                observedValue(String(localized: "Before"), node: before, snapshot: observation.previous)
                             }
                             if let after = change.after {
-                                observedValue("後", node: after, snapshot: observation.current)
+                                observedValue(String(localized: "After"), node: after, snapshot: observation.current)
                             }
                         }.padding(.vertical, 6).textSelection(.enabled)
                     }
                 }
             } else {
-                Text("取得が完了するまで変化のプレビューを停止します。")
+                Text("The change preview will resume after a successful read.")
                 Spacer()
             }
         }.padding().frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -196,7 +196,7 @@ private struct ChangesPane: View {
 
     private func observedValue(_ label: String, node: BookmarkNode, snapshot: BrowserSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("\(label)  \(snapshot.path(for: node).displayPath(for: source)) • 位置 \(node.position + 1)")
+            Text("\(label)  \(snapshot.path(for: node).displayPath(for: source)) • Position \(node.position + 1)")
             if let url = node.url { Text(url) }
         }.font(.caption).foregroundStyle(.secondary)
     }
@@ -211,23 +211,23 @@ private struct SyncLogPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("同期ログ").font(.title2.weight(.semibold))
-                Text("取得や保留、反映結果を新しい順に表示します。計画の詳細や復旧用バックアップは「操作記録」で確認できます。")
+                Text("Sync Log").font(.title2.weight(.semibold))
+                Text("Reads, holds, and results are shown newest first. See Operation History for plan details and recovery backups.")
                     .foregroundStyle(.secondary)
             }.padding(20)
             if log == nil {
-                ContentUnavailableView("同期ログを開けません", systemImage: "exclamationmark.circle",
-                                       description: Text("アプリの保存先を確認してください。"))
+                ContentUnavailableView("Could not open the sync log", systemImage: "exclamationmark.circle",
+                                       description: Text("Check the app storage location."))
             } else if loadFailed {
                 ContentUnavailableView {
-                    Label("同期ログを読み込めませんでした", systemImage: "exclamationmark.circle")
+                    Label("Could not load the sync log", systemImage: "exclamationmark.circle")
                 } actions: {
-                    Button("再読み込み") { retry += 1 }
+                    Button("Reload") { retry += 1 }
                 }
             } else if let entries {
                 if entries.isEmpty {
-                    ContentUnavailableView("同期ログはまだありません", systemImage: "clock",
-                                           description: Text("ブラウザを取得すると、ここに経過が表示されます。"))
+                    ContentUnavailableView("No sync events yet", systemImage: "clock",
+                                           description: Text("Events will appear here after a browser is read."))
                 } else {
                     List(entries) { entry in
                         let text = entry.event.text
@@ -239,7 +239,7 @@ private struct SyncLogPage: View {
                                 Text(text.title).fontWeight(.medium)
                                 if let detail = text.detail { Text(detail).foregroundStyle(.secondary) }
                                 if let planID = entry.planID {
-                                    Text("計画ID  \(planID.uuidString)").font(.caption).foregroundStyle(.secondary)
+                                    Text("Plan ID  \(planID.uuidString)").font(.caption).foregroundStyle(.secondary)
                                         .textSelection(.enabled)
                                 }
                             }
@@ -262,11 +262,17 @@ private struct SyncLogPage: View {
 }
 
 private struct SyncPane: View {
-    private enum Section: String, CaseIterable {
-        case preview = "プレビュー"
-        case folders = "管理フォルダ"
-        case history = "操作記録"
-        case log = "同期ログ"
+    private enum Section: CaseIterable {
+        case preview, folders, history, log
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .preview: "Preview"
+            case .folders: "Managed Folders"
+            case .history: "Operation History"
+            case .log: "Sync Log"
+            }
+        }
     }
 
     @ObservedObject var model: PreviewModel
@@ -276,15 +282,15 @@ private struct SyncPane: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Picker("同期の表示", selection: $section) {
-                    ForEach(Section.allCases, id: \.self) { Text($0.rawValue) }
+                Picker("Sync View", selection: $section) {
+                    ForEach(Section.allCases, id: \.self) { Text($0.title) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
                 Spacer()
                 if let date = model.lastSyncedAt {
-                    Label("最終同期 \(date.formatted(date: .abbreviated, time: .shortened))", systemImage: "clock")
+                    Label("Last sync  \(date.formatted(date: .abbreviated, time: .shortened))", systemImage: "clock")
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }.padding(.horizontal, 20).padding(.vertical, 12)
@@ -292,8 +298,8 @@ private struct SyncPane: View {
             if section == .log {
                 SyncLogPage(log: model.syncEvents)
             } else if model.sample {
-                ContentUnavailableView("同期を使うには", systemImage: "doc.on.doc",
-                                       description: Text("通常モードで両ブラウザを接続し、管理フォルダを設定してください。"))
+                ContentUnavailableView("Set up sync", systemImage: "doc.on.doc",
+                                       description: Text("Connect both browsers in regular mode and select managed folders."))
             } else {
                 if let message = model.applyMessage {
                     Label(message, systemImage: "info.circle")
@@ -316,12 +322,12 @@ private struct SyncPane: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 HStack {
-                    Text("同期プレビュー").font(.title2.weight(.semibold))
+                    Text("Sync Preview").font(.title2.weight(.semibold))
                     Spacer()
                     let previewButton = Button {
                         Task { await model.previewSync() }
                     } label: {
-                        Label("同期プレビューを作成", systemImage: "arrow.triangle.2.circlepath")
+                        Label("Create Sync Preview", systemImage: "arrow.triangle.2.circlepath")
                     }
                     .disabled(!model.canPreviewSync)
                     if model.applyPlan == nil {
@@ -334,18 +340,18 @@ private struct SyncPane: View {
                     if let pending = model.pendingDrop(for: browser) {
                         GroupBox {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("\(browser.label)で前回の取得から\(pending.drop.removedIDs.count)件減少しました。")
+                                Text("Items missing from \(browser.label) since the last read: \(pending.drop.removedIDs.count).")
                                 if let count = pending.drop.managedRemovalCount(scope: model.scope, installationID: pending.installationID) {
-                                    Text("管理フォルダに影響する消失は\(count)件です。").fontWeight(.semibold)
+                                    Text("Missing items in the managed folder: \(count).").fontWeight(.semibold)
                                 } else {
-                                    Text("この取得に対応する管理フォルダは未承認です。")
+                                    Text("No managed folder has been approved for this acquisition.")
                                 }
-                                Button("意図した削除として確認し、取得前バックアップを保存") {
+                                Button("Confirm Deletion and Save Backup Before Read") {
                                     Task { await model.confirmDrop(for: browser, id: pending.drop.id) }
                                 }.disabled(model.busyApplying)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         } label: {
-                            Label("削除の確認待ち", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                            Label("Deletion confirmation required", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                         }
                     }
                 }
@@ -358,18 +364,18 @@ private struct SyncPane: View {
                         } else {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(active.sync == nil
-                                     ? "Chrome拡張の「Check and apply sync」で、承認済みの計画を再開します。"
-                                     : "次回のChrome取得で反映します。すぐに確認するには、Chrome拡張の「Check and apply sync」を押してください。")
+                                     ? String(localized: "To resume the approved plan, use the sync check button in the Chrome extension.")
+                                     : String(localized: "Changes will be applied on the next Chrome read. To check now, use the sync check button in the extension."))
                                 if model.safariWritebackEnabled {
-                                    Text("Safariに反映する変更があるときはSafariを終了してください。")
+                                    Text("Quit Safari if the plan includes changes to Safari.")
                                         .foregroundStyle(.secondary)
                                 }
-                                Button("承認済みの反映を中止", role: .destructive) { Task { await model.cancelSync() } }
+                                Button("Cancel Approved Plan", role: .destructive) { Task { await model.cancelSync() } }
                                     .disabled(model.busyApplying)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                         }
                     } label: {
-                        Label("承認済みの同期計画", systemImage: "clock")
+                        Label("Approved Sync Plan", systemImage: "clock")
                     }
                 }
                 if let plan = model.applyPlan, let batch = plan.sync, let preview = batch.preview {
@@ -378,17 +384,17 @@ private struct SyncPane: View {
                           !model.applyHistory.contains(where: { $0.status == "prepared" }) {
                     if model.canReviewSync && !model.selectionMatchesScope {
                         ContentUnavailableView {
-                            Label("管理フォルダを設定", systemImage: "folder.badge.gearshape")
+                            Label("Set up managed folders", systemImage: "folder.badge.gearshape")
                         } description: {
-                            Text("両ブラウザで同期するフォルダを選び、対応付けを承認してください。")
+                            Text("Choose a folder in each browser and approve the pairing.")
                         } actions: {
-                            Button("管理フォルダを開く") { section = .folders }
+                            Button("Open Managed Folders") { section = .folders }
                         }
                         .frame(maxWidth: .infinity, minHeight: 280)
                     } else {
-                        ContentUnavailableView("プレビューはまだありません", systemImage: "list.bullet.clipboard",
+                        ContentUnavailableView("No preview yet", systemImage: "list.bullet.clipboard",
                                                description: Text(model.canReviewSync
-                                                   ? "プレビューを作成して、反映先と変更内容を確認してください。"
+                                                   ? String(localized: "Create a preview to review the changes and where they will be applied.")
                                                    : model.syncStatus))
                             .frame(maxWidth: .infinity, minHeight: 280)
                     }
@@ -405,17 +411,17 @@ private struct SyncPane: View {
     private var folderPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("管理フォルダ").font(.title2.weight(.semibold))
-                Text("SafariとChromeで同期するフォルダを1つずつ選んでください。")
+                Text("Managed Folders").font(.title2.weight(.semibold))
+                Text("Choose one folder to sync in each browser.")
                     .foregroundStyle(.secondary)
                 if let safari = model.safari.observation?.current, let chrome = model.chrome.observation?.current {
-                    GroupBox("同期するフォルダ") {
+                    GroupBox("Folders to Sync") {
                         VStack(alignment: .leading, spacing: 12) {
                             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                                 GridRow {
                                     Text("Safari").fontWeight(.medium)
-                                    Picker("Safariの管理フォルダ", selection: $model.safariFolder) {
-                                        Text("フォルダを選択").tag("")
+                                    Picker("Safari Managed Folder", selection: $model.safariFolder) {
+                                        Text("Select a Folder").tag("")
                                         ForEach(safari.nodes.filter { $0.url == nil && !$0.protectedRoot }) { node in
                                             Text(safari.path(for: node).safariDisplayPath()).tag(node.externalID)
                                         }
@@ -423,8 +429,8 @@ private struct SyncPane: View {
                                 }
                                 GridRow {
                                     Text("Chrome").fontWeight(.medium)
-                                    Picker("Chromeの管理フォルダ", selection: $model.chromeFolder) {
-                                        Text("フォルダを選択").tag("")
+                                    Picker("Chrome Managed Folder", selection: $model.chromeFolder) {
+                                        Text("Select a Folder").tag("")
                                         ForEach(chrome.nodes.filter { $0.url == nil && !$0.protectedRoot && $0.unmodifiable != true }) { node in
                                             Text(chrome.path(for: node)).tag(node.externalID)
                                         }
@@ -433,42 +439,42 @@ private struct SyncPane: View {
                             }
                             .disabled(model.busyApplying || model.previewingSync)
                             HStack {
-                                Button("この対応付けを承認") { Task { await model.approveFolders() } }
+                                Button("Approve Folder Pairing") { Task { await model.approveFolders() } }
                                     .buttonStyle(.borderedProminent)
                                     .disabled(!model.canReviewSync || model.previewingSync || model.safariFolder.isEmpty || model.chromeFolder.isEmpty)
                                 if model.selectionMatchesScope {
-                                    Button("プレビューへ") { section = .preview }
+                                    Button("Open Preview") { section = .preview }
                                 }
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
                 } else {
-                    Label("Safariを再取得し、Chrome拡張で「Read and send to app」を実行してください。",
+                    Label("Refresh Safari and send bookmarks from the Chrome extension.",
                           systemImage: "info.circle").foregroundStyle(.secondary)
                 }
                 if let scope = model.scope {
-                    scopeSummary("承認済みの管理フォルダ", scope: scope, safari: model.safari.observation?.current,
+                    scopeSummary(String(localized: "Approved Managed Folders"), scope: scope, safari: model.safari.observation?.current,
                                  chrome: model.installationID == scope.installationID ? model.chrome.observation?.current : nil)
                     IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? []).id(scope.id)
                 }
-                DisclosureGroup("Chromeの接続設定と詳細", isExpanded: $showConnectionDetails) {
+                DisclosureGroup("Chrome Connection Details", isExpanded: $showConnectionDetails) {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            TextField("Chromeプロファイルキー", text: $model.profileInput)
+                            TextField("Chrome Profile Key", text: $model.profileInput)
                                 .font(.system(.body, design: .monospaced))
-                            Button("選択") { Task { await model.selectProfile() } }
+                            Button("Select") { Task { await model.selectProfile() } }
                         }.frame(maxWidth: 460)
-                        Text("Chrome拡張の「Connection settings」で同じキーを設定し、「Read and send to app」を押してください。")
+                        Text("Set the same key in the Chrome extension’s connection settings, then send bookmarks to the app.")
                             .foregroundStyle(.secondary)
-                        Text("選択中のキー  \(model.profile)").textSelection(.enabled)
+                        Text("Selected key  \(model.profile)").textSelection(.enabled)
                         if let error = model.chrome.error {
                             Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red)
                         }
                         if let identity = model.installationID {
-                            Text("接続中の拡張ID  \(identity.uuidString)").textSelection(.enabled)
+                            Text("Connected extension ID  \(identity.uuidString)").textSelection(.enabled)
                         }
                         if let scope = model.scope {
-                            Text("承認済みの拡張ID  \(scope.installationID.uuidString)").textSelection(.enabled)
+                            Text("Approved extension ID  \(scope.installationID.uuidString)").textSelection(.enabled)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -483,15 +489,15 @@ private struct SyncPane: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("操作記録").font(.title2.weight(.semibold))
-                    Text("計画ごとの反映結果と復旧用バックアップを確認できます。取得からの経緯は「同期ログ」に表示されます。")
+                    Text("Operation History").font(.title2.weight(.semibold))
+                    Text("See the results and recovery backups for each plan. The Sync Log shows the events leading up to each result.")
                         .foregroundStyle(.secondary)
-                    Text("バックアップは通常30世代、スナップショット合計100 MiBまで保持します。未確定の証拠は保持します。")
+                    Text("Backups normally retain up to 30 versions and 100 MiB of snapshots. Evidence for unresolved operations is kept.")
                         .foregroundStyle(.secondary)
                 }
                 if model.applyHistory.isEmpty {
-                    ContentUnavailableView("操作記録はまだありません", systemImage: "clock",
-                                           description: Text("承認した同期計画と反映前のバックアップがここに表示されます。"))
+                    ContentUnavailableView("No operation history yet", systemImage: "clock",
+                                           description: Text("Approved sync plans and their pre-apply backups will appear here."))
                         .frame(maxWidth: .infinity, minHeight: 280)
                 }
                 ForEach(model.applyHistory) { run in
@@ -504,48 +510,48 @@ private struct SyncPane: View {
                             } else {
                                 changeCounts(run.operations.map { $0.before == nil ? .added : .updated }, destination: .chrome)
                             }
-                            if let message = run.message { Text(message).foregroundStyle(.secondary) }
+                            if let message = run.statusDetail { Text(message).foregroundStyle(.secondary) }
                             HStack {
-                                Button("管理フォルダのHTMLを書き出す") { Task { await model.exportBackup(run.id, managedOnly: true) } }
-                                Button("全階層と操作記録を書き出す") { Task { await model.exportBackup(run.id) } }
+                                Button("Export Managed Folders as HTML") { Task { await model.exportBackup(run.id, managedOnly: true) } }
+                                Button("Export Full Trees and Operation History") { Task { await model.exportBackup(run.id) } }
                             }
-                            DisclosureGroup("操作の詳細") {
+                            DisclosureGroup("Operation Details") {
                                 VStack(alignment: .leading, spacing: 8) {
-                                    ForEach(Array(run.held.enumerated()), id: \.offset) { _, reason in Text(reason).foregroundStyle(.orange) }
+                                    ForEach(Array(run.held.enumerated()), id: \.offset) { _, reason in Text(reason.label).foregroundStyle(.orange) }
                                     if let batch = run.sync {
                                         if let review = run.createReview, let command = batch.chromePending {
                                             UncertainCreateEvidence(path: batch.chromeEdits[batch.chromeIndex].path, command: command)
-                                            Text("確認日時 \(review.recordedAt.formatted(date: .numeric, time: .standard))").font(.caption)
+                                            Text("Reviewed at \(review.recordedAt.formatted(date: .numeric, time: .standard))").font(.caption)
                                             Text(review.finding).textSelection(.enabled)
                                         }
-                                        let safariStatus = batch.safariEdits.isEmpty || batch.safariVerified ? "確認済み" : "確認待ち"
-                                        Text("Safari \(batch.safariEdits.count)件 \(safariStatus) / Chrome \(batch.chromeIndex)/\(batch.chromeEdits.count)件")
+                                        let safariStatus = batch.safariEdits.isEmpty || batch.safariVerified ? String(localized: "Verified") : String(localized: "Awaiting verification")
+                                        Text("Safari: \(batch.safariEdits.count) (\(safariStatus)) / Chrome: \(batch.chromeIndex)/\(batch.chromeEdits.count)")
                                             .font(.caption)
                                         if !batch.safariEdits.isEmpty {
-                                            Text("Safariへの反映").font(.headline)
+                                            Text("Changes to Safari").font(.headline)
                                             edits(batch.safariEdits, destination: .safari)
                                         }
                                         if !batch.chromeEdits.isEmpty {
-                                            Text("Chromeへの反映").font(.headline)
+                                            Text("Changes to Chrome").font(.headline)
                                             edits(batch.chromeEdits, destination: .chrome)
                                         }
                                     }
                                     ForEach(run.operations) { operation in
                                         HStack {
                                             ChangeBadge(operation.before == nil ? .added : .updated)
-                                            Text("\(operation.path) • \(operation.status) • \(operation.id.uuidString)")
+                                            Text("\(operation.path) • \(operation.statusLabel) • \(operation.id.uuidString)")
                                                 .font(.caption).textSelection(.enabled)
                                         }
                                     }
-                                    Text("Chromeプロファイルキー  \(run.scope.chromeKey.profile)").font(.caption).textSelection(.enabled)
-                                    Text("計画ID  \(run.id.uuidString)").font(.caption).textSelection(.enabled)
+                                    Text("Chrome profile key  \(run.scope.chromeKey.profile)").font(.caption).textSelection(.enabled)
+                                    Text("Plan ID  \(run.id.uuidString)").font(.caption).textSelection(.enabled)
                                 }.padding(.top, 8)
                             }.padding(.leading, 24)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     } label: {
                         HStack {
                             historyStatus(run.status)
-                            Text(run.backupObservedAt.map { "反映前 \($0.formatted(date: .numeric, time: .standard))" } ?? "反映前バックアップ")
+                            Text(run.backupObservedAt.map { String(localized: "Before apply  \($0.formatted(date: .numeric, time: .standard))") } ?? String(localized: "Pre-Apply Backup"))
                                 .font(.headline)
                         }
                     }
@@ -556,18 +562,18 @@ private struct SyncPane: View {
 
     @ViewBuilder private func historyStatus(_ status: String) -> some View {
         switch status {
-        case "complete": StatusBadge("確認済み", icon: "checkmark.circle", color: .green)
-        case "prepared": StatusBadge("反映待ち", icon: "clock", color: .blue)
-        case "reviewed": StatusBadge("保留終了", icon: "checkmark.circle", color: .secondary)
-        case "partial": StatusBadge("一部反映", icon: "exclamationmark.triangle", color: .orange)
-        default: StatusBadge("保留", icon: "exclamationmark.triangle", color: .orange)
+        case "complete": StatusBadge(String(localized: "Verified"), icon: "checkmark.circle", color: .green)
+        case "prepared": StatusBadge(String(localized: "Awaiting apply"), icon: "clock", color: .blue)
+        case "reviewed": StatusBadge(String(localized: "Closed for review"), icon: "checkmark.circle", color: .secondary)
+        case "partial": StatusBadge(String(localized: "Partially applied"), icon: "exclamationmark.triangle", color: .orange)
+        default: StatusBadge(String(localized: "On hold"), icon: "exclamationmark.triangle", color: .orange)
         }
     }
 
     private func changeCounts(_ kinds: [ChangeKind], destination: BrowserSource) -> some View {
         HStack {
             Text(destination.label).font(.callout.weight(.semibold)).frame(width: 58, alignment: .leading)
-            if kinds.isEmpty { Text("変更なし").font(.callout).foregroundStyle(.secondary) }
+            if kinds.isEmpty { Text("No changes").font(.callout).foregroundStyle(.secondary) }
             else { ChangeSummary(kinds: kinds) }
         }
     }
@@ -600,22 +606,22 @@ private struct SyncPane: View {
 
     @ViewBuilder
     private func syncPreview(_ plan: ApplyPlan, batch: SyncBatch, preview: SyncPreview) -> some View {
-        scopeSummary("この計画の反映範囲", scope: plan.scope, safari: plan.safari, chrome: plan.chrome)
+        scopeSummary(String(localized: "Folders in This Plan"), scope: plan.scope, safari: plan.safari, chrome: plan.chrome)
         if model.paused {
             recoveryIDs
-            Label("承認するには、メニューの「再開して再取得」を実行し、最新のプレビューを作成してください。",
+            Label("To approve a plan, choose “Resume and Refresh” from the menu and create a new preview.",
                   systemImage: "pause.circle").foregroundStyle(.orange)
         }
         if batch.initial {
             let paired = batch.items.filter { $0.excluded != true && $0.safariID != nil && $0.chromeID != nil }.count
-            Text("初回同期 • 対応付け済み \(paired)件").font(.headline)
+            Text("First Sync • Paired items: \(paired)").font(.headline)
         }
         if plan.scope.ignore?.rules.isEmpty == false {
             if preview.excluded.isEmpty {
-                Label("除外された項目はありません。", systemImage: "line.3.horizontal.decrease.circle")
+                Label("No items are excluded.", systemImage: "line.3.horizontal.decrease.circle")
                     .foregroundStyle(.secondary)
             } else {
-                DisclosureGroup("除外された項目 (\(preview.excluded.count)件)") {
+                DisclosureGroup("Excluded Items (\(preview.excluded.count))") {
                     ForEach(preview.excluded) { item in
                         VStack(alignment: .leading, spacing: 3) {
                             Label("\(item.browser.label)  \(item.path.displayPath(for: item.browser))",
@@ -630,7 +636,7 @@ private struct SyncPane: View {
             }
         }
         ForEach(Array(plan.held.enumerated()), id: \.offset) { _, reason in
-            Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            Label(reason.label, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
         }
         ForEach(preview.conflicts) { conflict in
             GroupBox {
@@ -640,10 +646,10 @@ private struct SyncPane: View {
                 }
             } label: {
                 HStack {
-                    StatusBadge("競合", icon: "exclamationmark.triangle", color: .orange)
-                    Text(conflict.id.kind.rawValue).font(.headline)
+                    StatusBadge(String(localized: "Conflict"), icon: "exclamationmark.triangle", color: .orange)
+                    Text(conflict.id.kind.label).font(.headline)
                     Spacer()
-                    Text(conflict.choice.map { "\($0.label)側を採用" } ?? "選択が必要").foregroundStyle(.secondary)
+                    Text(conflict.choice.map { String(localized: "Using \($0.label)") } ?? String(localized: "Choose a version")).foregroundStyle(.secondary)
                 }
             }
         }
@@ -653,11 +659,11 @@ private struct SyncPane: View {
         }
         if !model.paused {
             if batch.initial {
-                Text("初回同期が完了すると、削除や競合を含まない少数の変更は定期取得時に自動で反映されます。")
+                Text("After the first sync, small changes without deletions or conflicts are applied automatically on scheduled reads.")
                     .foregroundStyle(.secondary)
             }
             if model.safariWritebackEnabled && (batch.initial || !batch.safariEdits.isEmpty) {
-                Label("Safariに反映する変更があるときはSafariを終了し、Chromeは開いたままにしてください。",
+                Label("If the plan includes changes to Safari, quit Safari and keep Chrome open.",
                       systemImage: "info.circle").foregroundStyle(.secondary)
             }
         }
@@ -674,7 +680,7 @@ private struct SyncPane: View {
                 Text(path).fontWeight(.medium)
                 Text(value).foregroundStyle(.secondary)
             }.textSelection(.enabled)
-            Button("\(source.label)を採用") { Task { await model.chooseConflict(conflict.id, browser: source) } }
+            Button("Use \(source.label)") { Task { await model.chooseConflict(conflict.id, browser: source) } }
                 .disabled(!model.canPreviewSync || selected)
         }
         .padding(10)
@@ -689,22 +695,22 @@ private struct SyncPane: View {
             HStack(spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
                     if preview.hasUnresolvedConflicts {
-                        Label("競合ごとに採用する内容を選んでください。", systemImage: "exclamationmark.triangle")
+                        Label("Choose which version to keep for each conflict.", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.orange)
                     } else if !plan.held.isEmpty {
-                        Label("プレビューに表示された保留理由を確認してください。", systemImage: "exclamationmark.triangle")
+                        Label("Review the reasons shown in the preview.", systemImage: "exclamationmark.triangle")
                             .foregroundStyle(.orange)
                     } else {
                         if batch.deletes {
-                            Toggle("この計画に含まれる削除を承認する", isOn: $model.deletesApproved)
+                            Toggle("Approve the deletions in this plan", isOn: $model.deletesApproved)
                                 .toggleStyle(.checkbox)
                         }
                         if plan.requiresLargeApproval {
-                            Toggle("大量変更の内訳を確認し、この計画に限って再承認する", isOn: $model.largeApproved)
+                            Toggle("Review and approve the large changes for this plan", isOn: $model.largeApproved)
                                 .toggleStyle(.checkbox)
                         }
                         if !batch.deletes && !plan.requiresLargeApproval {
-                            Text("承認後、次回のChrome取得で反映します。").foregroundStyle(.secondary)
+                            Text("The plan will apply on the next Chrome read after approval.").foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -712,7 +718,7 @@ private struct SyncPane: View {
                 Button {
                     Task { await model.approveSync() }
                 } label: {
-                    Label("この計画を承認してバックアップを保存", systemImage: "checkmark.circle")
+                    Label("Approve Plan and Save Backup", systemImage: "checkmark.circle")
                 }
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
@@ -724,12 +730,12 @@ private struct SyncPane: View {
     private func impact(_ impact: SyncImpact, changes: [SyncEdit], destination: BrowserSource) -> some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
-                let percentage = impact.percentage?.formatted(.percent.precision(.fractionLength(0...2))) ?? "割合なし"
-                Text("影響 \(impact.affected)項目 / 反映前の同期対象 \(impact.existing)項目 (\(percentage))")
+                let percentage = impact.percentage?.formatted(.percent.precision(.fractionLength(0...2))) ?? String(localized: "No percentage")
+                Text("Affected items: \(impact.affected) / Items in scope before apply: \(impact.existing) (\(percentage))")
                     .foregroundStyle(.secondary)
-                if impact.reachesCountLimit { Text("再承認が必要: 影響が25項目以上").foregroundStyle(.orange) }
-                if impact.reachesPercentageLimit { Text("再承認が必要: 影響が2項目以上かつ反映前の10%以上").foregroundStyle(.orange) }
-                if impact.addsMultipleToEmptyFolder { Text("再承認が必要: 同期対象が0件の管理フォルダへの複数項目の追加").foregroundStyle(.orange) }
+                if impact.reachesCountLimit { Text("Review required for changes affecting 25 or more items.").foregroundStyle(.orange) }
+                if impact.reachesPercentageLimit { Text("Review required for changes affecting at least 2 items and 10% of the original scope.").foregroundStyle(.orange) }
+                if impact.addsMultipleToEmptyFolder { Text("Review required when adding several items to a managed folder with no items in scope.").foregroundStyle(.orange) }
                 if !changes.isEmpty {
                     ChangeSummary(kinds: changes.map(\.kind))
                     edits(changes, destination: destination)
@@ -737,9 +743,9 @@ private struct SyncPane: View {
             }.frame(maxWidth: .infinity, alignment: .leading)
         } label: {
             HStack {
-                Text("\(destination.label)への反映").font(.headline)
+                Text("Changes to \(destination.label)").font(.headline)
                 Spacer()
-                Text(changes.isEmpty ? "変更なし" : "\(changes.count)操作").foregroundStyle(.secondary)
+                Text(changes.isEmpty ? String(localized: "No changes") : String(localized: "Operations: \(changes.count)")).foregroundStyle(.secondary)
             }
         }
     }
@@ -753,14 +759,14 @@ private struct SyncPane: View {
                     Text(change.path).font(.headline).foregroundStyle(.primary)
                 }
                 if let move = change.movePaths {
-                    Text("移動前の親フォルダ  \(move.before.displayPath(for: destination))")
-                    Text("移動後の親フォルダ  \(move.after.displayPath(for: destination))")
+                    Text("Previous parent folder  \(move.before.displayPath(for: destination))")
+                    Text("New parent folder  \(move.after.displayPath(for: destination))")
                 }
                 if let before = change.before {
-                    Text("前  \(before.title) • \(before.url ?? "フォルダ") • 位置 \(before.position + 1)")
+                    Text("Before  \(before.title) • \(before.url ?? String(localized: "Folder")) • Position \(before.position + 1)")
                 }
                 if let after = change.after {
-                    Text("後  \(after.title) • \(after.url ?? "フォルダ") • 位置 \(after.position + 1)")
+                    Text("After  \(after.title) • \(after.url ?? String(localized: "Folder")) • Position \(after.position + 1)")
                 }
             }.font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
         }
@@ -769,11 +775,11 @@ private struct SyncPane: View {
     @ViewBuilder private var recoveryIDs: some View {
         if let changes = model.recoveryIDChanges {
             if changes.isEmpty {
-                Text("同期対象のIDは同期基準と一致しています。")
+                Text("Item IDs in scope match the sync baseline.")
             } else {
-                DisclosureGroup("同期基準とのIDの差 (\(changes.count)件)") {
+                DisclosureGroup("ID Differences from the Baseline (\(changes.count))") {
                     ForEach(changes) { change in
-                        let status = change.observed ? "基準にないID" : "再取得で見つからない基準ID"
+                        let status = change.observed ? String(localized: "ID absent from baseline") : String(localized: "Baseline ID missing from latest read")
                         VStack(alignment: .leading) {
                             Text("\(change.browser.label) • \(status) • \(change.title) • \(change.externalID)")
                             if let url = change.url { Text(url) }
@@ -782,7 +788,7 @@ private struct SyncPane: View {
                 }
             }
         } else {
-            Text("初回同期の確定後に、同期対象のIDを同期基準と比較できます。")
+            Text("Complete the first sync to compare item IDs with the sync baseline.")
         }
     }
 }
@@ -795,32 +801,32 @@ private struct IgnoreRulesView: View {
 
     var body: some View {
         let paths = model.ignoreFolderPaths
-        GroupBox("同期から除外") {
+        GroupBox("Exclude from Sync") {
             VStack(alignment: .leading, spacing: 10) {
                 if model.applyHistory.contains(where: { $0.status == "prepared" }) {
-                    Text("承認済みの計画を完了するか中止すると、ルールを変更できます。")
+                    Text("Complete or cancel the approved plan to edit rules.")
                         .foregroundStyle(.secondary)
                 }
                 HStack {
-                    Picker("サブフォルダ", selection: $folder) {
-                        Text("フォルダを選択").tag([String]())
+                    Picker("Subfolder", selection: $folder) {
+                        Text("Select a Folder").tag([String]())
                         ForEach(paths, id: \.self) { path in
                             Text(SyncIgnoreRule.folder(path).label).tag(path)
                         }
                     }
-                    Button("追加") {
+                    Button("Add") {
                         Task { if await model.editIgnoreRule(.folder(folder), adding: true) { folder = [] } }
                     }
                     .disabled(!paths.contains(folder))
-                    .accessibilityLabel("サブフォルダの除外ルールを追加")
+                    .accessibilityLabel(String(localized: "Add Subfolder Exclusion"))
                 }
                 HStack {
-                    TextField("URL・ドメイン", text: $pattern, prompt: Text("*.example.com"))
-                    Button("追加") {
+                    TextField("URL or Domain", text: $pattern, prompt: Text("*.example.com"))
+                    Button("Add") {
                         Task { if await model.addIgnorePattern(pattern) { pattern = "" } }
                     }
                     .disabled(pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityLabel("URL・ドメインの除外ルールを追加")
+                    .accessibilityLabel(String(localized: "Add URL or Domain Exclusion"))
                 }
                 ForEach(rules, id: \.self) { rule in
                     Divider()
@@ -831,8 +837,8 @@ private struct IgnoreRulesView: View {
                             Label(rule.label, systemImage: "link").textSelection(.enabled)
                         }
                         Spacer()
-                        Button("削除") { Task { await model.editIgnoreRule(rule, adding: false) } }
-                            .accessibilityLabel("除外ルール \(rule.label) を削除")
+                        Button("Delete") { Task { await model.editIgnoreRule(rule, adding: false) } }
+                            .accessibilityLabel(String(localized: "Delete exclusion rule \(rule.label)"))
                     }
                 }
             }
@@ -906,7 +912,7 @@ private extension String {
     }
 
     func safariDisplayPath(quoted: Bool = false) -> String {
-        for (key, title) in [("BookmarksBar", "お気に入り"), ("BookmarksMenu", "ブックマークメニュー")] {
+        for (key, title) in [("BookmarksBar", String(localized: "Favorites")), ("BookmarksMenu", String(localized: "Bookmarks Menu"))] {
             let root = quoted ? String(reflecting: key) : key
             if self == root || hasPrefix(root + " / ") {
                 let name = quoted ? String(reflecting: title) : title
@@ -926,12 +932,12 @@ private struct UncertainCreateReview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("結果を確認できないChromeの作成").font(.headline)
+            Text("Unverified Item Creation in Chrome").font(.headline)
             Text("Chrome  \(run.scope.chromePath)")
             UncertainCreateEvidence(path: edit.path, command: command)
-            Text("Chromeで一時タイトルと対象項目を探し、見つかったか、どのように整理したかを記録してください。保留終了すると、新しいプレビューを承認するまで反映を止めます。")
-            TextField("Chromeで確認した結果", text: $finding, axis: .vertical)
-            Button("確認結果を記録して計画を保留終了") {
+            Text("Find the temporary title and affected item in Chrome. Record whether you found the item and how you handled it. Closing this plan stops changes until a new preview is approved.")
+            TextField("Findings from Chrome", text: $finding, axis: .vertical)
+            Button("Record Findings and Close Plan for Review") {
                 Task { await model.closeUncertainCreate(runID: run.id, operationID: command.operationID, finding: finding) }
             }.disabled(model.busyApplying || finding.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
@@ -944,11 +950,11 @@ private struct UncertainCreateEvidence: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text("対象項目 \(path)")
+            Text("Affected item  \(path)")
             if let url = command.url { Text(url) }
-            Text("最後に確認できた段階 • Chrome拡張が作成の試行を記録")
-            Text("操作ID \(command.operationID.uuidString)")
-            Text("一時タイトル \(command.title)")
+            Text("Last confirmed step • The Chrome extension recorded the creation attempt")
+            Text("Operation ID  \(command.operationID.uuidString)")
+            Text("Temporary title  \(command.title)")
         }.font(.caption).textSelection(.enabled)
     }
 }

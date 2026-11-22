@@ -1,25 +1,25 @@
 <!doctype html>
-<html lang="en">
+<html>
 <head>
   <meta charset="utf-8">
   <title>BookmarkBridge</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <header><h1>BookmarkBridge</h1></header>
-  <section class="monitor" aria-label="Sync status">
-    <p id="sync-status" role="status" data-phase="waiting">Waiting for a sync check. Open the app and keep Chrome open.</p>
-    <p id="sync-time">Last sync: No record</p>
+  <header><h1 data-message="extensionName"></h1></header>
+  <section class="monitor" aria-labelledby="sync-status">
+    <p id="sync-status" role="status" data-phase="waiting"></p>
+    <p id="sync-time"></p>
     <p id="check-time"></p>
   </section>
   <div class="actions">
-    <button id="apply" class="primary" type="button">Check and apply sync</button>
-    <button id="send" type="button">Read and send to app</button>
+    <button id="apply" class="primary" type="button" data-message="checkAndApply"></button>
+    <button id="send" type="button" data-message="readAndSend"></button>
   </div>
   <p id="status" role="status"></p>
   <details>
-    <summary>Connection settings</summary>
-    <label for="profile">Profile key (same as Mac app)</label>
+    <summary data-message="connectionSettings"></summary>
+    <label for="profile" data-message="profileKey"></label>
     <input id="profile" value="chrome-default" maxlength="64" pattern="[A-Za-z0-9_-]+" spellcheck="false">
   </details>
   <script src="popup.js"></script>

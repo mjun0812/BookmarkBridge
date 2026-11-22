@@ -328,7 +328,10 @@ final class BidirectionalSyncTests: XCTestCase {
         let removed = ParsedTree(nodes: chromeTree().nodes.filter { $0.externalID != "b" }, warnings: [])
         let plan = try await preview(actor, chrome: removed)
         XCTAssertEqual(plan.sync?.preview?.excluded.map(\.node.externalID), ["private"])
-        XCTAssertTrue(plan.held.contains { $0.contains("除外項目を含むフォルダ") })
+        XCTAssertTrue(plan.held.contains {
+            if case .excludedDescendant = $0.reason { return true }
+            return false
+        })
         XCTAssertTrue(plan.sync?.safariEdits.isEmpty == true)
         XCTAssertTrue(plan.sync?.chromeEdits.isEmpty == true)
         await assertApprovalRejected(actor, plan, large: true, deletes: true)
@@ -379,7 +382,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let (command, status) = try await poll(restarted, chrome: reduced)
         XCTAssertNil(command)
         XCTAssertEqual(status.phase, .waitingForApproval)
-        XCTAssertTrue(status.message.contains("削除"))
+        XCTAssertEqual(status.logEvent, .held(.deleteApproval))
         XCTAssertEqual(try Data(contentsOf: plist), original)
     }
 
@@ -436,7 +439,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let runningPoll = try await poll(actor, chrome: currentChrome)
         XCTAssertNil(runningPoll.0)
         XCTAssertEqual(runningPoll.1.phase, .waitingForSafari)
-        XCTAssertTrue(runningPoll.1.message.contains("Safariを終了"))
+        XCTAssertEqual(runningPoll.1.logEvent, .held(.safariWrite(.safariRunning)))
         XCTAssertEqual(try Data(contentsOf: plist), original)
         let waitingState = try await actor.applyState()
         let previousSync = try XCTUnwrap(waitingState.lastSyncedAt)
@@ -468,7 +471,6 @@ final class BidirectionalSyncTests: XCTestCase {
         let restarted = try coordinator(writeback: true)
         let finish = try await poll(restarted, chrome: currentChrome)
         XCTAssertEqual(finish.1.phase, .synced)
-        XCTAssertTrue(finish.1.message.contains("確認"))
         let finishedState = try await restarted.applyState()
         let completedAt = try XCTUnwrap(finishedState.lastSyncedAt)
         XCTAssertGreaterThanOrEqual(completedAt, previousSync)
@@ -508,7 +510,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let restarted = try coordinator(writeback: true)
         let result = try await poll(restarted, chrome: current)
         XCTAssertNil(result.0)
-        XCTAssertTrue(result.1.message.contains("同期結果"))
+        XCTAssertEqual(result.1.phase, .synced)
         XCTAssertEqual(try Data(contentsOf: plist), written)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backups.path).count, 1)
     }
@@ -530,7 +532,7 @@ final class BidirectionalSyncTests: XCTestCase {
         for _ in 0..<12 {
             let (command, status) = try await poll(currentActor, chrome: incoming)
             guard let command else {
-                XCTAssertTrue(status.message.contains("同期結果"), status.message)
+                XCTAssertEqual(status.phase, .synced)
                 break
             }
             phases.append(command.phase)
@@ -580,7 +582,7 @@ final class BidirectionalSyncTests: XCTestCase {
         await assertApprovalRejected(actor, plan, large: true, deletes: true)
         let result = try await poll(actor, chrome: currentChrome)
         XCTAssertNil(result.0)
-        XCTAssertTrue(result.1.message.contains("無効"))
+        XCTAssertEqual(result.1.logEvent, .held(.writebackDisabled))
         XCTAssertEqual(try Data(contentsOf: plist), original)
         XCTAssertFalse(FileManager.default.fileExists(atPath: backups.path))
 
@@ -633,7 +635,7 @@ final class BidirectionalSyncTests: XCTestCase {
             _ = try await preview(actor, chrome: moved)
             XCTFail("A mapped item outside the managed folder must stop the plan")
         } catch let error as ApplyError {
-            XCTAssertTrue(error.localizedDescription.contains("外へ移動"))
+            XCTAssertEqual(error.logReason, .outsideFolder)
         }
     }
 
@@ -690,7 +692,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let current = chromeTree(a: [leaf("one", "One", "one"), leaf("two", "Two", "two"), leaf("three", "Three", "three"),
                                      leaf("new-chrome", "New", "new")], extra: 12)
         let safariWrite = try await poll(actor, chrome: current)
-        XCTAssertTrue(safariWrite.1.message.contains("ローカル反映"))
+        XCTAssertEqual(safariWrite.1.phase, .waitingForChrome)
         let newSafariID = try XCTUnwrap(SafariReader.read(plist).nodes.first { $0.title == "New" }?.externalID)
         try await actor.cancelApply()
         let editedChrome = chromeTree(a: [leaf("one", "One", "one"), leaf("two", "Two", "two"), leaf("three", "Three", "three"),
@@ -724,9 +726,9 @@ final class BidirectionalSyncTests: XCTestCase {
                                    extra: 12)
         let stale = try await poll(actor, chrome: unrelated)
         XCTAssertNil(stale.0)
-        XCTAssertTrue(stale.1.message.contains("一致しません"))
+        XCTAssertEqual(stale.1.logEvent, .applyFailed(.resultMismatch(.chrome)))
         let done = try await poll(actor, chrome: edited)
-        XCTAssertTrue(done.1.message.contains("同期結果"))
+        XCTAssertEqual(done.1.phase, .synced)
         let (repeatCommand, _) = try await poll(actor, chrome: edited)
         XCTAssertNil(repeatCommand)
     }
@@ -805,7 +807,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let result = try await restarted.pollManagedScope(safari: s, chrome: c, installationID: installation,
             receipt: nil, start: false, executionProtocol: 2, attempt: nil)
         XCTAssertNil(result.0)
-        XCTAssertTrue(result.1.message.contains("再送を停止"))
+        XCTAssertEqual(result.1.logEvent, .held(.uncertainCreate))
         let state = try await restarted.applyState()
         let pending = try XCTUnwrap(state.1.first)
         XCTAssertEqual(pending.sync?.chromePending?.operationID, command.operationID)
@@ -826,7 +828,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let waiting = try await poll(reopened, chrome: initial)
         XCTAssertNil(waiting.0)
         XCTAssertEqual(waiting.1.phase, .waitingForApproval)
-        XCTAssertTrue(waiting.1.message.contains("プレビューを承認"))
+        XCTAssertEqual(waiting.1.logEvent, .held(.reviewClosed))
 
         let exported = try await reopened.exportBackup(pending.id, to: directory)
         let journal = try JSONDecoder().decode(ApplyPlan.self, from: Data(contentsOf: exported.appendingPathComponent("journal.json")))
@@ -839,7 +841,7 @@ final class BidirectionalSyncTests: XCTestCase {
 
         let lateMarker = chromeTree(a: defaultChildren() + [leaf("late", command.title, "new")], extra: 12)
         let markerPreview = try await preview(reopened, chrome: lateMarker)
-        XCTAssertTrue(markerPreview.held.contains { $0.contains("一時タイトル") })
+        XCTAssertTrue(markerPreview.held.contains { $0.reason == .unresolvedCreate })
         await assertApprovalRejected(reopened, markerPreview, large: true, deletes: true)
         let cleaned = chromeTree(a: defaultChildren() + [leaf("late", "New", "new")], extra: 12)
         let plan = try await preview(reopened, chrome: cleaned)
@@ -849,7 +851,6 @@ final class BidirectionalSyncTests: XCTestCase {
         let completed = try await poll(reopened, chrome: cleaned)
         XCTAssertNil(completed.0)
         XCTAssertEqual(completed.1.phase, .synced)
-        XCTAssertTrue(completed.1.message.contains("同期結果"))
         _ = try seedSafari(a: defaultChildren() + [leaf("new-safari", "Renamed", "new")], extra: 12)
         let automatic = try await poll(reopened, chrome: cleaned)
         XCTAssertEqual(automatic.0?.phase, "update")
@@ -916,14 +917,14 @@ final class BidirectionalSyncTests: XCTestCase {
         let waiting = try await poll(actor, chrome: tree)
         let beforeApproval = try await actor.applyState()
         XCTAssertNil(beforeApproval.lastSyncedAt)
-        XCTAssertTrue(waiting.1.message.contains("初回"))
+        XCTAssertEqual(waiting.1.logEvent, .held(.firstApproval))
         let plan = try await actor.previewSync(safari: s, chrome: c, installationID: installation)
         XCTAssertTrue(plan.sync?.initial == true)
         XCTAssertTrue(plan.sync?.safariEdits.isEmpty == true)
         XCTAssertTrue(plan.sync?.chromeEdits.isEmpty == true)
         try await actor.approveSync(plan, largeApproved: false, deletesApproved: false)
         let finish = try await poll(actor, chrome: tree)
-        XCTAssertTrue(finish.1.message.contains("同期結果"), finish.1.message)
+        XCTAssertEqual(finish.1.phase, .synced)
     }
 
     private func preview(_ actor: SyncCoordinator, chrome tree: ParsedTree, choices: [SyncConflict.ID: BrowserSource] = [:]) async throws -> ApplyPlan {

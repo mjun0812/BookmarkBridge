@@ -1,3 +1,10 @@
+const language = chrome.i18n.getUILanguage();
+document.documentElement.lang = chrome.i18n.getMessage("contentLanguage");
+document.title = chrome.i18n.getMessage("extensionName");
+for (const element of document.querySelectorAll("[data-message]")) {
+  element.textContent = chrome.i18n.getMessage(element.dataset.message);
+}
+
 const profile = document.querySelector("#profile");
 const read = document.querySelector("#send");
 const apply = document.querySelector("#apply");
@@ -10,12 +17,17 @@ let syncMonitor;
 
 function renderSyncStatus() {
   const monitor = syncMonitor?.profileKey === activeProfile ? syncMonitor : null;
-  syncStatus.textContent = monitor?.status ?? "Waiting for a sync check. Open the app and keep Chrome open.";
-  syncStatus.dataset.phase = monitor?.phase ?? "waiting";
-  checkTime.textContent = monitor ? `Last check: ${new Date(monitor.checkedAt).toLocaleString()}` : "";
-  syncTime.textContent = `Last sync: ${monitor?.lastSyncedAt == null ? "No record" : new Date(monitor.lastSyncedAt).toLocaleString()}`;
+  const phase = monitor ? monitor.phase ?? "unknown" : "waiting";
+  syncStatus.textContent = chrome.i18n.getMessage(`sync_${phase}`) || chrome.i18n.getMessage("sync_unknown");
+  syncStatus.dataset.phase = phase;
+  checkTime.textContent = monitor
+    ? chrome.i18n.getMessage("lastCheck", new Date(monitor.checkedAt).toLocaleString(language)) : "";
+  syncTime.textContent = monitor?.lastSyncedAt == null
+    ? chrome.i18n.getMessage("noSyncRecord")
+    : chrome.i18n.getMessage("lastSync", new Date(monitor.lastSyncedAt).toLocaleString(language));
 }
 
+renderSyncStatus();
 chrome.storage.local.get(["profileKey", "syncMonitor"]).then(stored => {
   profile.value = stored.profileKey || "chrome-default";
   activeProfile = profile.value;
@@ -30,9 +42,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 read.addEventListener("click", () => run("read"));
 apply.addEventListener("click", () => run("apply"));
+
 async function run(action) {
   profile.disabled = read.disabled = apply.disabled = true;
-  status.textContent = action === "read" ? "Reading…" : "Checking sync…";
+  status.textContent = chrome.i18n.getMessage(action === "read" ? "reading" : "checking");
   try {
     const result = await chrome.runtime.sendMessage({ action, profileKey: profile.value });
     if (result.syncMonitor) {
@@ -42,7 +55,12 @@ async function run(action) {
       status.textContent = "";
       return;
     }
-    status.textContent = result.error || result.status;
-  } catch (error) { status.textContent = error.message; }
-  finally { profile.disabled = read.disabled = apply.disabled = false; }
+    status.textContent = result.message === "readAccepted"
+      ? chrome.i18n.getMessage("readAccepted", result.nodeCount.toLocaleString(language))
+      : chrome.i18n.getMessage(result.message);
+  } catch {
+    status.textContent = chrome.i18n.getMessage(action === "read" ? "readFailed" : "sync_failed");
+  } finally {
+    profile.disabled = read.disabled = apply.disabled = false;
+  }
 }

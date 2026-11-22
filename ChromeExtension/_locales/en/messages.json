@@ -1,0 +1,110 @@
+{
+  "extensionName": {
+    "message": "BookmarkBridge"
+  },
+  "extensionDescription": {
+    "message": "Sync a managed bookmark folder between Safari and Chrome on this Mac."
+  },
+  "contentLanguage": {
+    "message": "en"
+  },
+  "checkAndApply": {
+    "message": "Check and Apply Sync"
+  },
+  "readAndSend": {
+    "message": "Read and Send to App"
+  },
+  "connectionSettings": {
+    "message": "Connection Settings"
+  },
+  "profileKey": {
+    "message": "Profile key (same as Mac app)"
+  },
+  "lastCheck": {
+    "message": "Last check: $value$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastSync": {
+    "message": "Last sync: $value$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "noSyncRecord": {
+    "message": "Last sync: No record"
+  },
+  "reading": {
+    "message": "Reading…"
+  },
+  "checking": {
+    "message": "Checking sync…"
+  },
+  "invalidProfile": {
+    "message": "Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores for the profile key."
+  },
+  "readAccepted": {
+    "message": "Items received by the app: $value$. Bookmarks were preserved.",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "readFailed": {
+    "message": "Could not send bookmarks. Check the profile key and Native Host connection, then see the error in the app."
+  },
+  "alreadyRunning": {
+    "message": "A read or apply is already running. Try again when it finishes."
+  },
+  "sync_waiting": {
+    "message": "Waiting for a sync check. Open the app and keep Chrome open."
+  },
+  "sync_waitingForApproval": {
+    "message": "Open the app’s Sync tab to review and approve the managed folders or proposed changes."
+  },
+  "sync_waitingForSafari": {
+    "message": "Quit Safari and keep Chrome open. Wait for the next check or click Check and Apply Sync."
+  },
+  "sync_waitingForChrome": {
+    "message": "Keep Chrome open and wait for the next check, or click Check and Apply Sync."
+  },
+  "sync_paused": {
+    "message": "Sync is paused. Resume it from the BookmarkBridge menu."
+  },
+  "sync_safariUnavailable": {
+    "message": "Could not read Safari bookmarks. See the error in the app and try again."
+  },
+  "sync_acquisitionReview": {
+    "message": "Items disappeared from a bookmark tree. Review the acquisition in the app’s Sync tab."
+  },
+  "sync_applying": {
+    "message": "Applying approved changes. Keep Chrome open for the next check."
+  },
+  "sync_synced": {
+    "message": "Approved changes were verified on this Mac."
+  },
+  "sync_upToDate": {
+    "message": "Managed folders are up to date."
+  },
+  "sync_review": {
+    "message": "Sync needs attention. Open the app’s Sync tab and check Operation History."
+  },
+  "sync_reloadExtension": {
+    "message": "Reload the BookmarkBridge extension in chrome://extensions and try again."
+  },
+  "sync_startInExtension": {
+    "message": "An approved plan is waiting. Click Check and Apply Sync to start it."
+  },
+  "sync_failed": {
+    "message": "The sync check failed. Check that the app is open, the profile key matches, and the Native Host is connected."
+  },
+  "sync_unknown": {
+    "message": "The app did not report a sync status. Update the app and reload the extension."
+  }
+}

@@ -36,12 +36,18 @@ struct SyncEdit: Codable, Identifiable, Sendable {
 
 struct SyncConflict: Identifiable, Sendable {
     enum Kind: String, Sendable {
-        case title = "タイトルの競合"
-        case url = "URLの競合"
-        case parent = "移動先の競合"
-        case order = "並び順の競合"
-        case deletion = "削除と変更の競合"
-        case subtree = "フォルダの削除とサブツリーの変更の競合"
+        case title, url, parent, order, deletion, subtree
+
+        var label: String {
+            switch self {
+            case .title: String(localized: "Title conflict")
+            case .url: String(localized: "URL conflict")
+            case .parent: String(localized: "Destination folder conflict")
+            case .order: String(localized: "Order conflict")
+            case .deletion: String(localized: "Deletion and edit conflict")
+            case .subtree: String(localized: "Folder deletion and subtree edit conflict")
+            }
+        }
     }
 
     struct ID: Hashable, Sendable {
@@ -118,7 +124,7 @@ enum SyncPlanner {
             guard Dictionary(grouping: nodes, by: \.parentID).values.allSatisfy({
                       $0.map(\.position).sorted() == Array($0.indices)
                   }) else {
-                throw ApplyError.stopped("管理フォルダに保護項目または未対応の項目があります。", reason: .folderUnavailable)
+                throw ApplyError.stopped(String(localized: "The managed folder contains protected or unsupported items."), reason: .folderUnavailable)
             }
         }
         var items = baseline ?? []
@@ -152,7 +158,7 @@ enum SyncPlanner {
         }
         let safariChildren = Dictionary(grouping: left, by: \.parentID)
         let chromeChildren = Dictionary(grouping: right, by: \.parentID)
-        var held: [String] = []
+        var held: [ApplyHold] = []
         var conflicts: [SyncConflict] = []
         var matchedParents: Set<UUID> = []
         var ambiguous: [(BookmarkNode, [BookmarkNode])] = []
@@ -215,14 +221,14 @@ enum SyncPlanner {
         let participating = left.filter { !excluded.contains(safariIDs[$0.id]!) }
             + right.filter { !excluded.contains(chromeIDs[$0.id]!) }
         guard participating.allSatisfy({ !$0.protectedRoot && $0.unmodifiable != true }) else {
-            throw ApplyError.stopped("管理フォルダに保護項目または未対応の項目があります。", reason: .folderUnavailable)
+            throw ApplyError.stopped(String(localized: "The managed folder contains protected or unsupported items."), reason: .folderUnavailable)
         }
         if let (_, browser) = outside.first(where: { !excluded.contains($0.0) }) {
-            throw ApplyError.stopped("\(browser.label)で同期項目が管理フォルダの外へ移動しました。", reason: .outsideFolder)
+            throw ApplyError.stopped(String(localized: "A synced item in \(browser.label) moved outside the managed folder."), reason: .outsideFolder)
         }
         for (source, candidates) in ambiguous where !excluded.contains(safariIDs[source.id]!) {
             if candidates.contains(where: { !excluded.contains(chromeIDs[$0.id]!) }) {
-                held.append("対応付けが曖昧です。両ブラウザで確認してください。\(safari.path(for: source))")
+                held.append(ApplyHold(.ambiguousMatch(safari.path(for: source))))
             }
         }
         let l = safariTree.filter { !excluded.contains($0.key) }
@@ -289,8 +295,8 @@ enum SyncPlanner {
         var overlappingChoices = false
         for id in subtreeRoots {
             let deletedOn = deletedFolders[id]!
-            let deleted = "フォルダの削除を採用 (パスは前回同期時)"
-            let kept = "フォルダと子孫の現在の状態を採用"
+            let deleted = String(localized: "Use the folder deletion (path from last sync)")
+            let kept = String(localized: "Keep the current folder and its contents")
             let choice = conflict(.subtree, at: id, safariValue: deletedOn == .safari ? deleted : kept,
                                   chromeValue: deletedOn == .chrome ? deleted : kept)
             // Nodes moved into or out of the folder belong to the choice as well.
@@ -304,7 +310,7 @@ enum SyncPlanner {
             }
         }
         if overlappingChoices {
-            held.append("サブツリーの競合で対象が重なっています。重なる競合では同じブラウザを選択してください。")
+            held.append(ApplyHold(.overlappingConflicts))
         }
 
         for id in ids {
@@ -316,7 +322,7 @@ enum SyncPlanner {
             switch (l[id], r[id]) {
             case let (first?, second?):
                 guard (first.url == nil) == (second.url == nil) else {
-                    held.append("項目の種類が一致しません。\(first.title)")
+                    held.append(ApplyHold(.differentItemTypes(first.title)))
                     continue
                 }
                 desired[id] = SyncValue(
@@ -324,7 +330,7 @@ enum SyncPlanner {
                         conflict(.title, at: id, safariValue: first.title, chromeValue: second.title)
                     },
                     url: merge(previous.map(\.url), first.url, second.url) {
-                        conflict(.url, at: id, safariValue: first.url ?? "フォルダ", chromeValue: second.url ?? "フォルダ")
+                        conflict(.url, at: id, safariValue: first.url ?? String(localized: "Folder"), chromeValue: second.url ?? String(localized: "Folder"))
                     },
                     parent: merge(previous?.parent, first.parent, second.parent) {
                         conflict(.parent, at: id, safariValue: path(l[first.parent], tree: l, under: safariRootPath),
@@ -334,21 +340,21 @@ enum SyncPlanner {
             case let (first?, nil):
                 if previous == nil {
                     if known[id]?.chromeID != nil && baseline != nil && !rejoining.contains(id) {
-                        held.append("確定前の対応先がChromeから消えました。\(first.title)")
+                        held.append(ApplyHold(.chromeItemMissing(first.title)))
                     }
                     desired[id] = first
                 } else if edited(id, on: l, orders: lChildren),
-                          conflict(.deletion, at: id, safariValue: conflictValue(first), chromeValue: "削除済み (パスは前回同期時)") == .safari {
+                          conflict(.deletion, at: id, safariValue: conflictValue(first), chromeValue: String(localized: "Deleted (path from last sync)")) == .safari {
                     desired[id] = first
                 }
             case let (nil, second?):
                 if previous == nil {
                     if known[id]?.safariID != nil && baseline != nil && !rejoining.contains(id) {
-                        held.append("確定前の対応先がSafariから消えました。\(second.title)")
+                        held.append(ApplyHold(.safariItemMissing(second.title)))
                     }
                     desired[id] = second
                 } else if edited(id, on: r, orders: rChildren),
-                          conflict(.deletion, at: id, safariValue: "削除済み (パスは前回同期時)", chromeValue: conflictValue(second)) == .chrome {
+                          conflict(.deletion, at: id, safariValue: String(localized: "Deleted (path from last sync)"), chromeValue: conflictValue(second)) == .chrome {
                     desired[id] = second
                 }
             case (nil, nil): break
@@ -384,10 +390,10 @@ enum SyncPlanner {
         }
         let ordered = preorder(desired, root: scope.id)
         if ordered.count != desired.count {
-            held.append("選んだ変更を組み合わせると、存在しない親フォルダか循環する移動が発生します。両ブラウザで階層を確認してください。")
+            held.append(ApplyHold(.invalidHierarchy))
         }
         if participating.contains(where: { $0.title.hasPrefix("BookmarkBridge pending ") }) {
-            held.append("未確定の作成項目があります。操作記録と一時タイトルを確認してください。")
+            held.append(ApplyHold(.unresolvedCreate))
         }
         var safariEdits: [SyncEdit] = []
         var chromeEdits: [SyncEdit] = []
@@ -397,14 +403,14 @@ enum SyncPlanner {
             for (tree, changes, browser) in [(safariTree, safariEdits, BrowserSource.safari), (chromeTree, chromeEdits, .chrome)] {
                 let ancestors = ancestors(of: excluded, in: tree)
                 for edit in changes where ancestors.contains(edit.item) && [.deleted, .moved, .updated].contains(edit.kind) {
-                    held.append("\(browser.label)で除外項目を含むフォルダへの反映を保留しました。\(edit.path)")
+                    held.append(ApplyHold(.excludedDescendant(browser, edit.path)))
                 }
                 for edit in changes where edit.kind == .deleted && rejoining.contains(edit.item) {
-                    held.append("\(browser.label)で同期に戻る項目の削除を保留しました。\(edit.path)")
+                    held.append(ApplyHold(.returningDeletion(browser, edit.path)))
                 }
             }
             if !matcher.matches(in: desired, root: scope.id).isEmpty {
-                held.append("変更を組み合わせると除外ルールに一致する項目ができるため、反映を保留しました。")
+                held.append(ApplyHold(.resultWouldBeExcluded))
             }
             if !held.isEmpty { safariEdits = []; chromeEdits = [] }
         }
@@ -463,7 +469,7 @@ enum SyncPlanner {
     }
 
     private static func conflictValue(_ value: SyncValue) -> String {
-        "\(value.title) • \(value.url ?? "フォルダ") • 位置 \(value.position + 1)"
+        String(localized: "\(value.title) • \(value.url ?? String(localized: "Folder")) • Position \(value.position + 1)")
     }
 
     private static func orderValue(_ ids: [UUID], tree: [UUID: SyncValue]) -> String {

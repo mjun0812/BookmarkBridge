@@ -19,7 +19,7 @@ enum SyncIgnoreRule: Codable, Hashable, Sendable {
             self = .domain(domain)
             return
         }
-        throw ApplyError.stopped("ドメイン (*.example.com など) またはスキームを含むURL (https://example.com/private/* など) を入力してください。")
+        throw ApplyError.stopped(String(localized: "Enter a domain (such as *.example.com) or a URL with a scheme (such as https://example.com/private/*)."))
     }
 
     var label: String {

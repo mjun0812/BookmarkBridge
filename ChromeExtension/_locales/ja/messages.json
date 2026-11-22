@@ -1,0 +1,110 @@
+{
+  "extensionName": {
+    "message": "BookmarkBridge ブックマーク同期"
+  },
+  "extensionDescription": {
+    "message": "このMacのSafariとChromeで、指定したブックマークフォルダを同期します。"
+  },
+  "contentLanguage": {
+    "message": "ja"
+  },
+  "checkAndApply": {
+    "message": "同期を確認して反映"
+  },
+  "readAndSend": {
+    "message": "ブックマークを取得してアプリに送信"
+  },
+  "connectionSettings": {
+    "message": "接続設定"
+  },
+  "profileKey": {
+    "message": "プロファイルキー (Macアプリと同じ値)"
+  },
+  "lastCheck": {
+    "message": "最終確認: $value$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "lastSync": {
+    "message": "最終同期: $value$",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "noSyncRecord": {
+    "message": "最終同期: 記録なし"
+  },
+  "reading": {
+    "message": "取得中…"
+  },
+  "checking": {
+    "message": "同期を確認中…"
+  },
+  "invalidProfile": {
+    "message": "プロファイルキーは英数字・ハイフン・アンダースコアの1〜64文字にしてください。"
+  },
+  "readAccepted": {
+    "message": "アプリが$value$件を受信しました。ブックマークは変更していません。",
+    "placeholders": {
+      "value": {
+        "content": "$1"
+      }
+    }
+  },
+  "readFailed": {
+    "message": "ブックマークを送信できませんでした。プロファイルキーとNative Hostの接続を確認し、アプリでエラーを確認してください。"
+  },
+  "alreadyRunning": {
+    "message": "取得または反映を実行中です。処理が終わってからやり直してください。"
+  },
+  "sync_waiting": {
+    "message": "同期の確認を待っています。アプリを起動し、Chromeを開いたままにしてください。"
+  },
+  "sync_waitingForApproval": {
+    "message": "アプリの「同期」タブで、管理フォルダまたは変更プレビューを確認して承認してください。"
+  },
+  "sync_waitingForSafari": {
+    "message": "Safariを終了し、Chromeを開いたまま次の確認を待つか、「同期を確認して反映」を押してください。"
+  },
+  "sync_waitingForChrome": {
+    "message": "Chromeを開いたまま次の確認を待つか、「同期を確認して反映」を押してください。"
+  },
+  "sync_paused": {
+    "message": "同期は一時停止中です。BookmarkBridgeのメニューから再開してください。"
+  },
+  "sync_safariUnavailable": {
+    "message": "Safariのブックマークを取得できませんでした。アプリでエラーを確認してから、やり直してください。"
+  },
+  "sync_acquisitionReview": {
+    "message": "前回の取得からブックマークの項目が減りました。アプリの「同期」タブで取得内容を確認してください。"
+  },
+  "sync_applying": {
+    "message": "承認済みの変更を反映中です。次の確認までChromeを開いたままにしてください。"
+  },
+  "sync_synced": {
+    "message": "承認済みの変更がこのMacに反映されたことを確認しました。"
+  },
+  "sync_upToDate": {
+    "message": "管理フォルダは最新の状態です。"
+  },
+  "sync_review": {
+    "message": "同期を確認する必要があります。アプリの「同期」タブで「操作記録」を確認してください。"
+  },
+  "sync_reloadExtension": {
+    "message": "chrome://extensions でBookmarkBridge拡張を再読み込みし、やり直してください。"
+  },
+  "sync_startInExtension": {
+    "message": "承認済みの計画があります。「同期を確認して反映」を押して開始してください。"
+  },
+  "sync_failed": {
+    "message": "同期を確認できませんでした。アプリの起動、プロファイルキーの一致、Native Hostの接続を確認してください。"
+  },
+  "sync_unknown": {
+    "message": "アプリから同期状態を取得できませんでした。アプリを更新し、拡張を再読み込みしてください。"
+  }
+}

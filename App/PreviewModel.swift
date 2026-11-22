@@ -14,11 +14,11 @@ struct SourceViewState {
     var canPreview: Bool { phase == .fresh }
     var status: String {
         switch phase {
-        case .waiting: return "未取得"
-        case .saved: return "保存済み・未再取得"
-        case .loading: return "取得中"
-        case .fresh: return "最終取得成功"
-        case .failed: return pendingDrop == nil ? "取得エラー・差分停止" : "取得の確認待ち"
+        case .waiting: return String(localized: "Not acquired")
+        case .saved: return String(localized: "Saved, awaiting refresh")
+        case .loading: return String(localized: "Reading")
+        case .fresh: return String(localized: "Last read succeeded")
+        case .failed: return pendingDrop == nil ? String(localized: "Read failed, comparison paused") : String(localized: "Awaiting confirmation")
         }
     }
 
@@ -98,7 +98,7 @@ final class PreviewModel: ObservableObject {
                 coordinator = actor
                 applyCoordinator = actor
             }
-            catch { coordinator = nil; applyCoordinator = nil; startupError = "保存先を開けません: \(error.localizedDescription)" }
+            catch { coordinator = nil; applyCoordinator = nil; startupError = String(localized: "Could not open app storage. \(error.localizedDescription)") }
         }
         if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil { Task { await start() } }
     }
@@ -121,7 +121,7 @@ final class PreviewModel: ObservableObject {
                 self.server = server
             }
         } catch {
-            startupError = "取得サービスを開始できません。別のBookmarkBridgeが起動していないか確認してください。"
+            startupError = String(localized: "Could not start the bookmark service. Check whether another copy of BookmarkBridge is running.")
             syncEvents?.record(.error(.startup, startingIPC ? .service : SyncLogReason(error)))
         }
         if !paused { await refreshSafari() }
@@ -215,17 +215,17 @@ final class PreviewModel: ObservableObject {
     }
 
     var syncStatus: String {
-        if sample { return "サンプルモード" }
+        if sample { return String(localized: "Sample Mode") }
         if paused { return SyncPollStatus.paused.message }
-        if startupError != nil { return "同期サービスを開始できませんでした。" }
+        if startupError != nil { return String(localized: "Could not start the sync service.") }
         if let browser = BrowserSource.allCases.first(where: { pendingDrop(for: $0) != nil }) {
-            return "\(browser.label)の取得が確認待ちです。「同期」タブで消失件数を確認してください。"
+            return String(localized: "Review the \(browser.label) acquisition in the Sync tab to see how many items disappeared.")
         }
-        if safari.phase == .failed { return "Safariの取得エラーで同期を停止しています。比較画面でエラーを確認してください。" }
-        if chrome.phase == .failed { return "Chromeの取得または同期に失敗しました。比較画面でエラーを確認してください。" }
+        if safari.phase == .failed { return String(localized: "Sync is paused because Safari could not be read. Open Comparison to see the error.") }
+        if chrome.phase == .failed { return String(localized: "Chrome could not be read or synced. Open Comparison to see the error.") }
         if let pollStatus, chrome.canPreview || pollStatus.phase == .waitingForSafari { return pollStatus.message }
         if chrome.canPreview, scope?.chromeKey != chromeKey || scope?.installationID != installationID {
-            return "アプリの「同期」タブで管理フォルダの対応付けを承認してください。"
+            return String(localized: "Open the Sync tab to approve the managed folder pairing.")
         }
         return SyncPollStatus.waitingForChrome.message
     }
@@ -237,7 +237,7 @@ final class PreviewModel: ObservableObject {
         defaults.set(value, forKey: "monitorPaused")
         await applyCoordinator?.setPaused(value)
         guard paused == value else { return }
-        applyMessage = value ? "一時停止中です。送信済みの操作は完了する場合があります。" : "再開しました。両ブラウザを再取得します。"
+        applyMessage = value ? String(localized: "Sync is paused. Operations already sent may still finish.") : String(localized: "Sync resumed. Both browsers will be read again.")
         log.notice("Monitoring paused=\(value)")
         guard !value else { return }
         await refreshSafari()
@@ -269,7 +269,7 @@ final class PreviewModel: ObservableObject {
     private func expireChrome() {
         guard chrome.phase == .fresh, let lastChromeSuccess, Date().timeIntervalSince(lastChromeSuccess) > 300 else { return }
         chrome.phase = .saved
-        chrome.error = "Chromeの定期取得を待っています。起動状態と拡張の接続を確認してください。"
+        chrome.error = String(localized: "Waiting for the next scheduled Chrome read. Check that Chrome is open and the extension is connected.")
         syncEvents?.record(.held(.waitingForChrome))
         applyPlan = nil
         largeApproved = false
@@ -277,13 +277,13 @@ final class PreviewModel: ObservableObject {
 
     var loginEnabled: Bool { loginStatus == .enabled }
     var loginDescription: String {
-        if sample { return "サンプルモードでは登録しません。" }
+        if sample { return String(localized: "Open at Login is unavailable in Sample Mode.") }
         switch loginStatus {
-        case .enabled: return "ログイン時起動: 有効"
-        case .notRegistered: return "ログイン時起動: 未登録"
-        case .requiresApproval: return "ログイン時起動: システム設定で承認が必要です。"
-        case .notFound: return "ログイン時起動: アプリを確認できません。"
-        @unknown default: return "ログイン時起動: 状態を確認してください。"
+        case .enabled: return String(localized: "Open at Login is enabled.")
+        case .notRegistered: return String(localized: "Open at Login is disabled.")
+        case .requiresApproval: return String(localized: "Approve Open at Login in System Settings.")
+        case .notFound: return String(localized: "The app could not be found for Open at Login.")
+        @unknown default: return String(localized: "Check the Open at Login status.")
         }
     }
     var canSetLogin: Bool { !sample }
@@ -294,7 +294,7 @@ final class PreviewModel: ObservableObject {
         do {
             if value { try SMAppService.mainApp.register() }
             else { try await SMAppService.mainApp.unregister() }
-        } catch { loginError = "ログイン時起動を変更できません: \(error.localizedDescription)" }
+        } catch { loginError = String(localized: "Could not change Open at Login. \(error.localizedDescription)") }
         refreshLoginStatus()
         log.notice("Login registration status=\(self.loginStatus.rawValue)")
     }
@@ -316,7 +316,7 @@ final class PreviewModel: ObservableObject {
         guard !sample else { return }
         guard profileInput.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil else {
             chrome.phase = .failed
-            chrome.error = "プロファイルキーは英数字・ハイフン・アンダースコアの1〜64文字にしてください。"
+            chrome.error = String(localized: "Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores for the profile key.")
             chrome.pendingDrop = nil
             logAcquisitionError(AcquisitionError.invalidProfile, browser: .chrome)
             return
@@ -383,14 +383,14 @@ final class PreviewModel: ObservableObject {
             case .readError:
                 chrome.phase = .failed
                 applyPlan = nil
-                chrome.error = "Chromeの取得に失敗しました。接続を確認して再取得してください。"
+                chrome.error = String(localized: "Could not read Chrome bookmarks. Check the connection and try again.")
                 syncEvents?.record(.error(.chromeAcquisition, .browserRead))
                 log.error("Chrome acquisition failed; comparison stopped")
                 return encodeResponse(message.requestId, type: "readErrorReceived", accepted: true)
             case .applyPoll:
                 guard !sample, !busyApplying, let applyCoordinator, let identity = message.installationID else {
                     processingApply = true
-                    throw ApplyError.stopped("反映中、または実データの拡張インストールIDがありません。",
+                    throw ApplyError.stopped(String(localized: "Sync is applying changes or the live extension installation ID is missing."),
                                              reason: busyApplying ? .applying : .missingInstallation)
                 }
                 busyApplying = true
@@ -411,7 +411,7 @@ final class PreviewModel: ObservableObject {
                     if paused { return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: .paused) }
                     let status = error is AcquisitionDrop
                         ? SyncPollStatus(.acquisitionReview, error.localizedDescription)
-                        : SyncPollStatus(.safariUnavailable, "Safariの取得に失敗したため反映を停止しています。次の定期取得で再確認します。")
+                        : SyncPollStatus(.safariUnavailable, String(localized: "Changes are on hold because Safari could not be read. The app will check again on the next scheduled read."))
                     applyMessage = status.message
                     return encodeSyncResponse(message.requestId, count: tree.nodes.count,
                         status: status, error: error.localizedDescription)
@@ -526,7 +526,7 @@ final class PreviewModel: ObservableObject {
             case .chrome: acceptChrome(observation, identity: pending.installationID)
             }
             pollStatus = nil
-            applyMessage = "\(browser.label)の取得前バックアップを保存しました。同期プレビューで反映内容を確認してください。"
+            applyMessage = String(localized: "Saved a backup from before the \(browser.label) read. Check the proposed changes in the sync preview.")
         } catch {
             syncEvents?.record(.error(.acquisitionConfirmation, SyncLogReason(error)))
             applyMessage = error.localizedDescription
@@ -574,7 +574,7 @@ final class PreviewModel: ObservableObject {
         guard canEditIgnoreRules, let scope, let actor = applyCoordinator else { return false }
         var rules = scope.ignore?.rules ?? []
         if adding {
-            guard !rules.contains(rule) else { applyMessage = "同じ除外ルールが登録されています。"; return false }
+            guard !rules.contains(rule) else { applyMessage = String(localized: "This exclusion rule already exists."); return false }
             rules.append(rule)
         } else {
             rules.removeAll { $0 == rule }
@@ -585,7 +585,7 @@ final class PreviewModel: ObservableObject {
             self.scope = try await actor.updateIgnoreRules(rules, for: scope)
             clearSyncPreview()
             pollStatus = nil
-            applyMessage = "除外ルールを保存しました。新しい同期プレビューを作成してください。"
+            applyMessage = String(localized: "Exclusion rules saved. Create a new sync preview.")
             return true
         } catch { applyMessage = error.localizedDescription; return false }
     }
@@ -634,7 +634,7 @@ final class PreviewModel: ObservableObject {
             }
             scope = approved
             clearSyncPreview()
-            applyMessage = "管理フォルダの対応付けを承認しました。"
+            applyMessage = String(localized: "Managed folder pairing approved.")
         } catch {
             syncEvents?.record(.error(.folderApproval, SyncLogReason(error)))
             applyMessage = error.localizedDescription
@@ -702,7 +702,7 @@ final class PreviewModel: ObservableObject {
             try await actor.approveSync(plan, largeApproved: largeApproved, deletesApproved: deletesApproved)
             clearSyncPreview()
             pollStatus = .waitingForChrome
-            applyMessage = "バックアップと操作記録を保存しました。次回のChrome取得時に検証して反映します。"
+            applyMessage = String(localized: "The backup and operation history were saved. Changes will be verified and applied on the next Chrome read.")
             await restoreApplyState()
         } catch {
             syncEvents?.record(.error(.approval, SyncLogReason(error)), planID: plan.id)
@@ -730,7 +730,7 @@ final class PreviewModel: ObservableObject {
         do {
             try await actor.closeUncertainCreate(runID: runID, operationID: operationID, finding: finding)
             invalidateSyncInputs()
-            applyMessage = "計画を保留終了しました。「Safariを再取得」とChrome拡張の「Read and send to app」を実行して、新しいプレビューを作成してください。"
+            applyMessage = String(localized: "The plan was closed for review. Use “Refresh Safari” and manually send bookmarks from the Chrome extension, then create a new preview.")
             await restoreApplyState()
         } catch {
             syncEvents?.record(.error(.closeReview, SyncLogReason(error)), planID: runID)
@@ -745,12 +745,12 @@ final class PreviewModel: ObservableObject {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = managedOnly ? "管理フォルダのHTMLの保存先を選択してください。" : "全階層と操作記録の保存先を選択してください。"
+        panel.message = managedOnly ? String(localized: "Choose where to save the managed folders as HTML.") : String(localized: "Choose where to save the full bookmark trees and operation history.")
         guard await panel.begin() == .OK, let parent = panel.url else { return }
         do {
             let directory = try await actor.exportBackup(id, to: parent, managedOnly: managedOnly)
             NSWorkspace.shared.activateFileViewerSelecting([directory])
-            applyMessage = "バックアップを書き出しました。READMEの手動復旧手順を確認してください。"
+            applyMessage = String(localized: "Backup exported. See the README for manual recovery steps.")
         } catch { applyMessage = error.localizedDescription }
     }
 

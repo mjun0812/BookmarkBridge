@@ -39,39 +39,40 @@ enum SyncLogReason: Codable, Equatable, Sendable {
         switch self {
         case .acquisition(let error): return error.localizedDescription
         case .safariWrite(let error): return error.localizedDescription
-        case .activePlan: return "承認済みの計画が残っています。"
-        case .scopeApproval: return "管理フォルダの対応付けを承認してください。"
-        case .scopeChanged: return "管理フォルダ、除外ルール、または計画が変わりました。"
-        case .browserRead: return "Chrome拡張がブックマークを取得できませんでした。"
-        case .chromeRejected: return "Chrome拡張が反映エラーを報告しました。"
+        case .activePlan: return String(localized: "An approved plan is still pending.")
+        case .scopeApproval: return String(localized: "Approve the managed folder pairing.")
+        case .scopeChanged: return String(localized: "The managed folders, exclusion rules, or plan changed.")
+        case .browserRead: return String(localized: "The Chrome extension could not read bookmarks.")
+        case .chromeRejected: return String(localized: "The Chrome extension reported an error while applying changes.")
         case .resultMismatch(let browser):
-            return "\(browser.map { $0.label + "を" } ?? "")再取得した結果が計画と一致しません。"
-        case .safariChanged: return "Safariの内容が計画作成後に変わりました。"
-        case .chromeChanged: return "Chromeの内容が計画作成後に変わりました。"
-        case .uncertainCreate: return "Chromeで作成の成否を確認できません。重複を防ぐため再送を停止しました。"
-        case .writebackDisabled: return "Safariへの書き戻しが無効です。"
-        case .folderUnavailable: return "管理フォルダまたは配下の項目が見つからないか、同期の対象にできません。"
-        case .outsideFolder: return "同期項目が管理フォルダの外へ移動しました。"
-        case .deleteApproval: return "プレビューで削除を承認してください。"
-        case .largeApproval: return "プレビューで大量変更を承認してください。"
-        case .firstApproval: return "初回同期のプレビューを承認してください。"
-        case .rulesChanged: return "除外ルールが変わりました。新しいプレビューを承認してください。"
-        case .reviewClosed: return "保留終了後のプレビューを承認してください。"
-        case .extensionVersion: return "Chrome拡張を更新または再読み込みしてください。"
-        case .missingInstallation: return "Chrome拡張のインストールIDがありません。"
-        case .applying: return "反映処理の完了を待っています。"
-        case .backupLimit: return "バックアップが容量の上限に達しました。"
-        case .resultPending: return "書き込み結果の確認を待っています。"
-        case .bookmarkMismatch: return "項目の対応付けをプレビューで確認してください。"
-        case .waitingForChrome: return "Chromeの定期取得が途切れました。起動状態と拡張の接続を確認してください。"
-        case .startInExtension: return "Chrome拡張の反映ボタンで開始してください。"
-        case .superseded: return "取得や設定が更新されたため、処理結果を破棄しました。"
-        case .missingFile: return "必要なファイルが見つかりません。"
-        case .fileAccess: return "ファイルの読み書きに失敗しました。"
-        case .diskFull: return "ディスクの空き容量が足りません。"
-        case .database: return "ローカルデータベースの読み書きに失敗しました。"
-        case .service: return "Chromeとの接続を受け付けるサービスを開始できませんでした。"
-        case .other: return "処理に失敗しました。比較画面や操作記録で状態を確認してください。"
+            if let browser { return String(localized: "The latest \(browser.label) read did not match the plan.") }
+            return String(localized: "The latest read did not match the plan.")
+        case .safariChanged: return String(localized: "Safari changed after the plan was created.")
+        case .chromeChanged: return String(localized: "Chrome changed after the plan was created.")
+        case .uncertainCreate: return String(localized: "Could not verify item creation in Chrome. Retrying was disabled to avoid a duplicate.")
+        case .writebackDisabled: return String(localized: "Writing to Safari is disabled.")
+        case .folderUnavailable: return String(localized: "The managed folder or an item in it is missing or cannot be synced.")
+        case .outsideFolder: return String(localized: "A synced item moved outside the managed folder.")
+        case .deleteApproval: return String(localized: "Approve the deletions in the preview.")
+        case .largeApproval: return String(localized: "Approve the large changes in the preview.")
+        case .firstApproval: return String(localized: "Approve the first sync preview.")
+        case .rulesChanged: return String(localized: "Exclusion rules changed. Approve a new preview.")
+        case .reviewClosed: return String(localized: "Approve a new preview after closing the plan for review.")
+        case .extensionVersion: return String(localized: "Update or reload the Chrome extension.")
+        case .missingInstallation: return String(localized: "The Chrome extension installation ID is missing.")
+        case .applying: return String(localized: "Waiting for changes to finish applying.")
+        case .backupLimit: return String(localized: "Backups reached the storage limit.")
+        case .resultPending: return String(localized: "Waiting to verify the write result.")
+        case .bookmarkMismatch: return String(localized: "Review the item matches in the preview.")
+        case .waitingForChrome: return String(localized: "Scheduled Chrome reads stopped. Check that Chrome is open and the extension is connected.")
+        case .startInExtension: return String(localized: "Use the sync check button in the Chrome extension to start.")
+        case .superseded: return String(localized: "The result was discarded because the data or settings changed.")
+        case .missingFile: return String(localized: "A required file could not be found.")
+        case .fileAccess: return String(localized: "A file could not be read or written.")
+        case .diskFull: return String(localized: "There is not enough free disk space.")
+        case .database: return String(localized: "Could not read from or write to the local database.")
+        case .service: return String(localized: "Could not start the service that accepts connections from Chrome.")
+        case .other: return String(localized: "The operation failed. Check Comparison or Operation History.")
         }
     }
 }
@@ -81,11 +82,11 @@ enum SyncLogPhase: String, Codable, Sendable {
 
     var label: String {
         switch self {
-        case .create: return "追加"
-        case .finalize: return "正式タイトルへの更新"
-        case .update: return "更新"
-        case .move: return "移動・並び替え"
-        case .delete: return "削除"
+        case .create: return String(localized: "Add")
+        case .finalize: return String(localized: "Set Final Title")
+        case .update: return String(localized: "Update")
+        case .move: return String(localized: "Move or Reorder")
+        case .delete: return String(localized: "Delete")
         }
     }
 }
@@ -116,50 +117,50 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
 
         var label: String {
             switch self {
-            case .safariAcquisition: return "Safariの取得エラー"
-            case .chromeAcquisition: return "Chromeの取得エラー"
-            case .startup: return "サービスの開始エラー"
-            case .preview: return "プレビューの作成エラー"
-            case .folderApproval: return "管理フォルダの承認エラー"
-            case .approval: return "同期計画の承認エラー"
-            case .sync: return "同期エラー"
-            case .acquisitionConfirmation: return "取得の確認エラー"
-            case .cancel: return "計画の中止エラー"
-            case .closeReview: return "計画の保留終了エラー"
-            case .history: return "操作記録の読み込みエラー"
+            case .safariAcquisition: return String(localized: "Could not read Safari")
+            case .chromeAcquisition: return String(localized: "Could not read Chrome")
+            case .startup: return String(localized: "Could not start the service")
+            case .preview: return String(localized: "Could not create a preview")
+            case .folderApproval: return String(localized: "Could not approve managed folders")
+            case .approval: return String(localized: "Could not approve the sync plan")
+            case .sync: return String(localized: "Sync error")
+            case .acquisitionConfirmation: return String(localized: "Could not confirm the acquisition")
+            case .cancel: return String(localized: "Could not cancel the plan")
+            case .closeReview: return String(localized: "Could not close the plan for review")
+            case .history: return String(localized: "Could not load operation history")
             }
         }
     }
 
     var text: (title: String, detail: String?) {
         switch self {
-        case .acquiring(let browser): return ("\(browser.label)の取得を開始", nil)
-        case .acquired(let browser, let count): return ("\(browser.label)の取得が完了", "取得した項目 \(count)件")
-        case .acquisitionReview(let browser, let removed): return ("\(browser.label)の取得を保留", "前回から\(removed)件の消失を検出しました。")
-        case .acquisitionConfirmed(let browser): return ("\(browser.label)の消失を確認", "取得前バックアップを保存しました。")
-        case .foldersApproved: return ("管理フォルダの対応付けを承認", nil)
-        case .preview(let safari, let chrome): return ("同期プレビューを作成", editCounts(safari, chrome))
-        case .conflict(let unresolved, let held): return ("同期を保留", "未解決の競合 \(unresolved)件・対応付けの保留 \(held)件")
-        case .approved: return ("同期計画を承認", "反映前バックアップを保存しました。")
-        case .automaticPlan(let safari, let chrome): return ("自動反映の計画を作成", editCounts(safari, chrome))
-        case .applyingSafari(let count): return ("Safariへの反映を開始", "変更 \(count)件")
-        case .safariVerified(let count): return ("Safariへの反映を確認", "変更 \(count)件")
-        case .chromeCommand(let phase): return ("Chromeへの反映指示を準備", phase?.label)
-        case .chromeVerified(let phase): return ("Chromeへの反映を確認", phase?.label)
-        case .completed: return ("両ブラウザでローカルの同期結果を確認", nil)
-        case .legacyCompleted(let held): return ("Chromeで計画の結果を確認", "保留 \(held)件")
-        case .held(let reason): return ("同期を保留", reason.label)
-        case .applyFailed(let reason): return ("反映エラーで同期を保留", reason.label)
-        case .paused: return ("同期を一時停止", nil)
-        case .resumed: return ("同期を再開", nil)
-        case .cancelled: return ("同期計画を中止", nil)
-        case .reviewClosed: return ("同期計画を保留終了", "Chromeでの確認結果を操作記録に保存しました。")
+        case .acquiring(let browser): return (String(localized: "Started reading \(browser.label)"), nil)
+        case .acquired(let browser, let count): return (String(localized: "Finished reading \(browser.label)"), String(localized: "Items read: \(count)"))
+        case .acquisitionReview(let browser, let removed): return (String(localized: "Paused acquisition from \(browser.label)"), String(localized: "Items missing since the last read: \(removed)."))
+        case .acquisitionConfirmed(let browser): return (String(localized: "Confirmed missing items in \(browser.label)"), String(localized: "Saved a backup from before the read."))
+        case .foldersApproved: return (String(localized: "Approved managed folder pairing"), nil)
+        case .preview(let safari, let chrome): return (String(localized: "Created sync preview"), editCounts(safari, chrome))
+        case .conflict(let unresolved, let held): return (String(localized: "Sync on hold"), String(localized: "Unresolved conflicts: \(unresolved) • Matches on hold: \(held)"))
+        case .approved: return (String(localized: "Approved sync plan"), String(localized: "Saved a backup from before applying changes."))
+        case .automaticPlan(let safari, let chrome): return (String(localized: "Created an automatic sync plan"), editCounts(safari, chrome))
+        case .applyingSafari(let count): return (String(localized: "Started applying changes to Safari"), String(localized: "Changes: \(count)"))
+        case .safariVerified(let count): return (String(localized: "Verified changes in Safari"), String(localized: "Changes: \(count)"))
+        case .chromeCommand(let phase): return (String(localized: "Prepared a change for Chrome"), phase?.label)
+        case .chromeVerified(let phase): return (String(localized: "Verified changes in Chrome"), phase?.label)
+        case .completed: return (String(localized: "Verified local sync results in both browsers"), nil)
+        case .legacyCompleted(let held): return (String(localized: "Verified plan results in Chrome"), String(localized: "On hold: \(held)"))
+        case .held(let reason): return (String(localized: "Sync on hold"), reason.label)
+        case .applyFailed(let reason): return (String(localized: "Sync on hold after an apply error"), reason.label)
+        case .paused: return (String(localized: "Paused sync"), nil)
+        case .resumed: return (String(localized: "Resumed sync"), nil)
+        case .cancelled: return (String(localized: "Cancelled sync plan"), nil)
+        case .reviewClosed: return (String(localized: "Closed sync plan for review"), String(localized: "Saved the Chrome findings in Operation History."))
         case .error(let activity, let reason): return (activity.label, reason.label)
         }
     }
 
     private func editCounts(_ safari: Int, _ chrome: Int) -> String {
-        "変更 Safari \(safari)件・Chrome \(chrome)件"
+        String(localized: "Changes • Safari: \(safari) • Chrome: \(chrome)")
     }
 }
 

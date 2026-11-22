@@ -14,13 +14,13 @@ enum SafariWriteError: String, LocalizedError, Codable, Sendable {
 
     var errorDescription: String? {
         switch self {
-        case .outsideScope: return "Safariの管理対象フォルダまたはその配下を確認してください。"
-        case .invalidOperation: return "Safariの操作対象、項目の種類、または挿入位置が不正です。"
-        case .unsupportedSync: return "SafariのiCloud変更記録に必要な情報が不足しているか、形式が不明です。"
-        case .staleSnapshot: return "Safariのデータがプレビュー後に変化しました。再取得してください。"
-        case .busy: return "Safariのブックマークがロックされています。処理が終わってから再取得してください。"
-        case .safariRunning: return "Safariを終了してからブックマークを再取得してください。"
-        case .coordinationFailed: return "Safariのブックマークの書き込みを調整できませんでした。"
+        case .outsideScope: return String(localized: "Check the managed Safari folder and its contents.")
+        case .invalidOperation: return String(localized: "The Safari operation has an invalid target, item type, or insertion position.")
+        case .unsupportedSync: return String(localized: "Safari iCloud change tracking data is missing or uses an unknown format.")
+        case .staleSnapshot: return String(localized: "Safari data changed after the preview. Refresh Safari bookmarks.")
+        case .busy: return String(localized: "Safari bookmarks are locked. Wait for the current operation to finish, then try again.")
+        case .safariRunning: return String(localized: "Quit Safari, then refresh its bookmarks.")
+        case .coordinationFailed: return String(localized: "Could not coordinate the write to Safari bookmarks.")
         }
     }
 }

@@ -35,12 +35,113 @@ struct ApplyOperation: Codable, Identifiable, Sendable {
     var error: String?
     var attemptTracked: Bool? = nil
     var marker: String { "BookmarkBridge pending \(id.uuidString)" }
-    var label: String { before == nil ? "追加" : "更新" }
+    var statusLabel: String {
+        switch status {
+        case "pending": String(localized: "Awaiting apply")
+        case "dispatched": String(localized: "Sent to Chrome")
+        case "staged": String(localized: "Temporary item created")
+        case "finalizing": String(localized: "Setting final title")
+        case "done": String(localized: "Verified")
+        case "cancelled": String(localized: "Cancelled")
+        default: String(localized: "On hold")
+        }
+    }
 }
 
 struct CreateReview: Codable, Sendable {
     let recordedAt: Date
     let finding: String
+}
+
+struct ApplyHold: Codable, Equatable, Sendable {
+    enum Reason: Codable, Equatable, Sendable {
+        case parentHeld(String), matchedItemUnavailable(String), changedInChrome(String), typeChanged(String)
+        case existingItemAmbiguous(String), ambiguousMatch(String), overlappingConflicts, differentItemTypes(String)
+        case chromeItemMissing(String), safariItemMissing(String), invalidHierarchy, unresolvedCreate
+        case excludedDescendant(BrowserSource, String), returningDeletion(BrowserSource, String), resultWouldBeExcluded
+        case recorded(String)
+    }
+
+    let reason: Reason
+
+    init(_ reason: Reason) { self.reason = reason }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        // Older operation records stored rendered text.
+        if let text = try? container.decode(String.self) { reason = .recorded(text) }
+        else { reason = try container.decode(Reason.self) }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(reason)
+    }
+
+    var label: String {
+        switch reason {
+        case .parentHeld(let path):
+            String(localized: "The parent folder is on hold. \(path)")
+        case .matchedItemUnavailable(let path):
+            String(localized: "The matched item was removed, moved, or protected. \(path)")
+        case .changedInChrome(let path):
+            String(localized: "A change was detected in Chrome. \(path)")
+        case .typeChanged(let path):
+            String(localized: "The item type changed. \(path)")
+        case .existingItemAmbiguous(let path):
+            String(localized: "The match with an existing item is ambiguous. The existing item was kept. \(path)")
+        case .ambiguousMatch(let path):
+            String(localized: "The item match is ambiguous. Check both browsers. \(path)")
+        case .overlappingConflicts:
+            String(localized: "Subtree conflicts overlap. Choose the same browser for overlapping conflicts.")
+        case .differentItemTypes(let title):
+            String(localized: "The item types do not match. \(title)")
+        case .chromeItemMissing(let title):
+            String(localized: "A matched item disappeared from Chrome before sync was confirmed. \(title)")
+        case .safariItemMissing(let title):
+            String(localized: "A matched item disappeared from Safari before sync was confirmed. \(title)")
+        case .invalidHierarchy:
+            String(localized: "The selected changes would create a missing parent or a folder cycle. Check the hierarchy in both browsers.")
+        case .unresolvedCreate:
+            String(localized: "An item creation is unresolved. Check Operation History and the temporary title.")
+        case .excludedDescendant(let browser, let path):
+            String(localized: "A change in \(browser.label) was put on hold because the folder contains excluded items. \(path)")
+        case .returningDeletion(let browser, let path):
+            String(localized: "A deletion in \(browser.label) was put on hold because the item is returning to sync. \(path)")
+        case .resultWouldBeExcluded:
+            String(localized: "Changes are on hold because combining them would create an item that matches an exclusion rule.")
+        case .recorded(let text):
+            text
+        }
+    }
+}
+
+enum ApplyRunNotice: Codable, Equatable, Sendable {
+    case cancelled, legacyCompleted(Int), closedForReview, waitingForSafari, safariVerified
+    case applyingChrome, uncertainCreate, completed, failed(SyncLogReason)
+
+    var label: String {
+        switch self {
+        case .cancelled:
+            String(localized: "The plan was cancelled. Operation history and backups were kept.")
+        case .legacyCompleted(let held):
+            String(localized: "Verified the approved changes by reading Chrome again. Operations on hold: \(held).")
+        case .closedForReview:
+            String(localized: "Creation findings were recorded and the plan was closed for review. Refresh both browsers and approve a new preview.")
+        case .waitingForSafari:
+            String(localized: "Quit Safari and keep Chrome open for the next read.")
+        case .safariVerified:
+            String(localized: "Changes were verified in Safari. \(SyncPollStatus.waitingForChrome.message)")
+        case .applyingChrome:
+            String(localized: "Applying changes to Chrome")
+        case .uncertainCreate:
+            String(localized: "Item creation in Chrome could not be verified. The operation was not retried to avoid a duplicate.")
+        case .completed:
+            String(localized: "Local sync results were verified in both browsers.")
+        case .failed(let reason):
+            reason.label
+        }
+    }
 }
 
 struct ApplyPlan: Codable, Identifiable, Sendable {
@@ -50,14 +151,17 @@ struct ApplyPlan: Codable, Identifiable, Sendable {
     var chrome: BrowserSnapshot
     var links: [ApplyLink]
     var operations: [ApplyOperation]
-    let held: [String]
+    let held: [ApplyHold]
     let requiresLargeApproval: Bool
     var status = "prepared"
     var message: String?
+    var notice: ApplyRunNotice?
     var startedAt: Date? = nil
     var sync: SyncBatch? = nil
     var createReview: CreateReview? = nil
     var backupObservedAt: Date? = nil
+
+    var statusDetail: String? { notice?.label ?? message }
 }
 
 enum ApplyError: Error, LocalizedError {
@@ -96,7 +200,7 @@ extension SnapshotStore {
     func saveScope(_ scope: ManagedScope) throws {
         try database.write { db in
             guard try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM apply_runs WHERE status = 'prepared'") == 0 else {
-                throw ApplyError.stopped("承認済みの反映が残っています。先に反映または中止してください。", reason: .activePlan)
+                throw ApplyError.stopped(String(localized: "An approved plan is still pending. Apply or cancel it first."), reason: .activePlan)
             }
             try db.execute(sql: "INSERT OR REPLACE INTO managed_scope VALUES (1, ?)", arguments: [try JSONEncoder().encode(scope)])
         }
@@ -141,7 +245,7 @@ extension SnapshotStore {
         for entry in data {
             let run = try JSONDecoder().decode(ApplyPlan.self, from: entry)
             if run.operations.contains(where: { $0.status == "held" && $0.before == nil }) {
-                throw ApplyError.stopped("未確定の作成記録があります。操作記録とChromeの一時タイトルを確認してください。", reason: .uncertainCreate)
+                throw ApplyError.stopped(String(localized: "An item creation is unresolved. Check Operation History and look for the temporary title in Chrome."), reason: .uncertainCreate)
             }
         }
     }
@@ -205,14 +309,14 @@ extension SnapshotStore {
             bytes -= row["bytes"] as Int
         }
         guard bytes <= 100 * 1024 * 1024 else {
-            throw ApplyError.stopped("バックアップが100 MiBの上限に達しました。未確定の操作記録を保持して反映を停止しました。", reason: .backupLimit)
+            throw ApplyError.stopped(String(localized: "Backups reached the 100 MiB limit. Changes are on hold and unresolved operation records were kept."), reason: .backupLimit)
         }
     }
 
     func exportBackup(_ id: UUID, to parent: URL, managedOnly: Bool = false) throws -> URL {
         let (safari, chrome, journal) = try database.read { db -> (BrowserSnapshot, BrowserSnapshot, Data) in
             guard let row = try Row.fetchOne(db, sql: "SELECT safari, chrome, payload FROM apply_backups JOIN apply_runs ON runID = id WHERE runID = ?", arguments: [id.uuidString]) else {
-                throw ApplyError.stopped("バックアップが見つかりません。")
+                throw ApplyError.stopped(String(localized: "The backup could not be found."))
             }
             return (try JSONDecoder().decode(BrowserSnapshot.self, from: row["safari"] as Data),
                     try JSONDecoder().decode(BrowserSnapshot.self, from: row["chrome"] as Data), row["payload"] as Data)
@@ -276,7 +380,7 @@ enum ChromePlanner {
     static func folder(_ id: String, in snapshot: BrowserSnapshot, writable: Bool) throws -> BookmarkNode {
         guard let node = snapshot.nodes.first(where: { $0.externalID == id }), node.url == nil,
               !writable || (!node.protectedRoot && node.unmodifiable != true) else {
-            throw ApplyError.stopped("管理フォルダが見つからないか、保護されています。通常のフォルダを選択してください。", reason: .folderUnavailable)
+            throw ApplyError.stopped(String(localized: "The managed folder is missing or protected. Choose a regular folder."), reason: .folderUnavailable)
         }
         return node
     }
@@ -291,7 +395,7 @@ enum ChromePlanner {
         var paired = [sourceRoot.externalID: targetRoot.externalID]
         var accepted = links
         var operations: [ApplyOperation] = []
-        var held: [String] = []
+        var held: [ApplyHold] = []
         let sourceByID = Dictionary(uniqueKeysWithValues: safari.nodes.map { ($0.id, $0.externalID) })
         let targetByExternal = Dictionary(uniqueKeysWithValues: targets.map { ($0.externalID, $0) })
         let targetByID = Dictionary(uniqueKeysWithValues: chrome.nodes.map { ($0.id, $0.externalID) })
@@ -300,21 +404,21 @@ enum ChromePlanner {
             let path = safari.path(for: source)
             let parent = sourceByID[source.parentID!]!
             guard paired[parent] != nil || operations.contains(where: { $0.source.externalID == parent && $0.source.url == nil }) else {
-                held.append("\(path): 親フォルダが保留です。")
+                held.append(ApplyHold(.parentHeld(path)))
                 continue
             }
             if let old = previous[source.externalID] {
                 guard let target = targetByExternal[old.targetID], target.unmodifiable != true, !target.protectedRoot,
                       targetByID[target.parentID!] == paired[parent] else {
-                    held.append("\(path): 対応先の削除、移動、または保護を検出しました。")
+                    held.append(ApplyHold(.matchedItemUnavailable(path)))
                     continue
                 }
                 guard target == old.target else {
-                    held.append("\(path): Chrome側の変更を検出しました。")
+                    held.append(ApplyHold(.changedInChrome(path)))
                     continue
                 }
                 guard (source.url == nil) == (target.url == nil) else {
-                    held.append("\(path): 項目の種類が変わりました。")
+                    held.append(ApplyHold(.typeChanged(path)))
                     continue
                 }
                 paired[source.externalID] = target.externalID
@@ -335,7 +439,7 @@ enum ChromePlanner {
                 continue
             }
             if !candidates.isEmpty || source.title.hasPrefix("BookmarkBridge pending ") {
-                held.append("\(path): 既存項目との対応が曖昧です。既存項目を保持しました。")
+                held.append(ApplyHold(.existingItemAmbiguous(path)))
                 continue
             }
             operations.append(ApplyOperation(id: UUID(), source: source, parentSourceID: parent, before: nil, path: path))
@@ -374,24 +478,24 @@ extension SyncCoordinator {
 
     func previewApply(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> ApplyPlan {
         try store.prepareApplyStorage()
-        guard try store.activeRun() == nil else { throw ApplyError.stopped("承認済みの反映が残っています。拡張から反映を続けるか中止してください。") }
+        guard try store.activeRun() == nil else { throw ApplyError.stopped(String(localized: "An approved plan is still pending. Continue from the Chrome extension or cancel it.")) }
         guard let scope = try store.managedScope(), scope.installationID == installationID else {
-            throw ApplyError.stopped("管理フォルダと拡張インストールの対応付けを承認してください。")
+            throw ApplyError.stopped(String(localized: "Approve the pairing between the managed folders and the extension installation."))
         }
         try store.checkUnresolvedCreates()
         guard scope.ignore?.rules.isEmpty != false, scope.ignore?.needsApproval != true else {
-            throw ApplyError.stopped("除外ルールのある管理フォルダは双方向同期のプレビューを作成してください。")
+            throw ApplyError.stopped(String(localized: "Create a two-way sync preview for managed folders with exclusion rules."))
         }
         return try ChromePlanner.plan(scope: scope, safari: safari, chrome: chrome, links: store.applyLinks(scope))
     }
 
     func approveApply(_ plan: ApplyPlan, largeApproved: Bool) throws {
-        guard !paused else { throw ApplyError.stopped("一時停止中です。再開して再取得してください。") }
+        guard !paused else { throw ApplyError.stopped(String(localized: "Sync is paused. Resume it and refresh both browsers.")) }
         guard try store.activeRun() == nil, let scope = try store.managedScope(), scope.id == plan.scope.id,
               scope.ignore == plan.scope.ignore else {
-            throw ApplyError.stopped("対応付け、除外ルール、または承認済みの計画が変化しました。プレビューを作り直してください。", reason: .scopeChanged)
+            throw ApplyError.stopped(String(localized: "The folder pairing, exclusion rules, or approved plan changed. Create a new preview."), reason: .scopeChanged)
         }
-        guard !plan.requiresLargeApproval || largeApproved else { throw ApplyError.stopped("大量変更の再承認が必要です。", reason: .largeApproval) }
+        guard !plan.requiresLargeApproval || largeApproved else { throw ApplyError.stopped(String(localized: "Approve the large changes again."), reason: .largeApproval) }
         do { try store.saveRun(plan, backup: true) }
         catch { applyLog.error("Approval failed; backup and journal unchanged"); throw error }
         events.record(.approved, planID: plan.id)
@@ -407,14 +511,14 @@ extension SyncCoordinator {
         guard var run = try store.activeRun() else { return }
 
         if let batch = run.sync, batch.chromePending != nil || batch.staged || batch.expectedSafari != nil {
-            throw ApplyError.stopped("書き込み結果の確認待ちです。再取得し、操作記録とバックアップを確認してください。", reason: .resultPending)
+            throw ApplyError.stopped(String(localized: "The write result is awaiting verification. Refresh bookmarks and check Operation History and the backup."), reason: .resultPending)
         }
         if let batch = run.sync { run.links = batch.links(in: run) }
         run.status = "held"
-        run.message = "ユーザーが中止しました。操作記録とバックアップを保持しています。"
+        run.notice = .cancelled
         for index in run.operations.indices where run.operations[index].status != "done" {
             run.operations[index].status = ["pending", "cancelled"].contains(run.operations[index].status) ? "cancelled" : "held"
-            run.operations[index].error = run.message
+            run.operations[index].error = run.statusDetail
         }
         try store.saveRun(run)
         events.record(.cancelled, planID: run.id)
@@ -425,13 +529,13 @@ extension SyncCoordinator {
                    executionProtocol: Int? = nil, attempt: ApplyAttempt? = nil) throws -> (ChromeCommand?, SyncPollStatus) {
         try store.prepareApplyStorage()
         guard !paused else { return (nil, .paused) }
-        guard var run = try store.activeRun() else { return (nil, .init(.upToDate, "承認済みの反映はありません。")) }
-        guard executionProtocol == 1 || executionProtocol == 2 else { throw ApplyError.stopped("Chrome拡張を更新して再読み込みしてください。試行記録に対応した拡張が必要です。", reason: .extensionVersion) }
+        guard var run = try store.activeRun() else { return (nil, .init(.upToDate, String(localized: "No approved changes are pending."))) }
+        guard executionProtocol == 1 || executionProtocol == 2 else { throw ApplyError.stopped(String(localized: "Update and reload the Chrome extension. The extension must support recording attempts."), reason: .extensionVersion) }
         guard run.scope.installationID == installationID, run.scope.chromeKey == chrome.key else {
-            throw ApplyError.stopped("承認したChromeプロファイルまたは拡張インストールが一致しません。", reason: .acquisition(.invalidProfile))
+            throw ApplyError.stopped(String(localized: "The Chrome profile or extension installation does not match the approved pairing."), reason: .acquisition(.invalidProfile))
         }
         guard run.startedAt != nil || start || run.operations.contains(where: { $0.status != "pending" }) else {
-            return (nil, .init(.startInExtension, "承認済みです。Chrome拡張の反映ボタンで開始してください。",
+            return (nil, .init(.startInExtension, String(localized: "The plan is approved. Use the sync check button in the Chrome extension to start."),
                                planID: run.id, logEvent: .held(.startInExtension)))
         }
         if run.startedAt == nil {
@@ -442,7 +546,7 @@ extension SyncCoordinator {
         do {
             var retrying = false
             guard safari.key == run.safari.key, safari.nodes == run.safari.nodes else {
-                throw ApplyError.stopped("Safariの入力が承認後に変化しました。再取得してプレビューを作り直してください。", reason: .safariChanged)
+                throw ApplyError.stopped(String(localized: "Safari data changed after approval. Refresh bookmarks and create a new preview."), reason: .safariChanged)
             }
             _ = try ChromePlanner.folder(run.scope.chromeRoot, in: chrome, writable: true)
             if let index = run.operations.firstIndex(where: { $0.status != "done" }) {
@@ -453,16 +557,16 @@ extension SyncCoordinator {
                     if chrome.nodes == run.chrome.nodes, currentReceipt == nil {
                         if phase == "create" {
                             guard operation.attemptTracked == true, attempt?.operationID != operation.id else {
-                                throw ApplyError.stopped("作成の成否を確認できません。再送せず操作記録を保留しました。", reason: .uncertainCreate)
+                                throw ApplyError.stopped(String(localized: "Item creation could not be verified. The operation was placed on hold without retrying."), reason: .uncertainCreate)
                             }
                         }
                         retrying = true
                         applyLog.notice("Retrying unreceived command phase=\(phase, privacy: .public)")
                         operation.status = phase == "finalize" ? "staged" : "pending"
                     } else {
-                        if chrome.nodes == run.chrome.nodes, phase != "finalize", let error = currentReceipt?.error {
+                        if chrome.nodes == run.chrome.nodes, phase != "finalize", currentReceipt?.error != nil {
                             run.operations[index].status = "cancelled"
-                            throw ApplyError.stopped(error, reason: .chromeRejected)
+                            throw ApplyError.stopped(SyncLogReason.chromeRejected.label, reason: .chromeRejected)
                         }
                         try reconcile(&operation, in: chrome, run: &run, receipt: receipt)
                     }
@@ -470,24 +574,25 @@ extension SyncCoordinator {
                     try store.saveRun(run)
                     if !retrying { events.record(.chromeVerified(SyncLogPhase(rawValue: phase)), planID: run.id) }
                 } else {
-                    guard chrome.nodes == run.chrome.nodes else { throw ApplyError.stopped("Chromeが承認後に変化しました。反映を保留しました。", reason: .chromeChanged) }
+                    guard chrome.nodes == run.chrome.nodes else { throw ApplyError.stopped(String(localized: "Chrome changed after approval. Changes are on hold."), reason: .chromeChanged) }
                 }
             } else {
-                guard chrome.nodes == run.chrome.nodes else { throw ApplyError.stopped("Chromeの検証結果が一致しません。", reason: .resultMismatch(.chrome)) }
+                guard chrome.nodes == run.chrome.nodes else { throw ApplyError.stopped(String(localized: "The verified result in Chrome differs from the plan."), reason: .resultMismatch(.chrome)) }
             }
             guard let index = run.operations.firstIndex(where: { $0.status != "done" }) else {
                 run.status = run.held.isEmpty ? "complete" : "partial"
-                run.message = "Chromeを再取得し、承認した反映を確認しました。保留 \(run.held.count)件。"
+                let notice = ApplyRunNotice.legacyCompleted(run.held.count)
+                run.notice = notice
                 try store.saveRun(run)
                 events.record(.legacyCompleted(held: run.held.count), planID: run.id)
                 applyLog.notice("Apply verified status=\(run.status, privacy: .public) held=\(run.held.count)")
-                return (nil, .init(run.held.isEmpty ? .synced : .review, run.message!))
+                return (nil, .init(run.held.isEmpty ? .synced : .review, notice.label))
             }
             var operation = run.operations[index]
             let parentID: String
             if operation.parentSourceID == run.scope.safariRoot { parentID = run.scope.chromeRoot }
             else if let link = run.links.first(where: { $0.sourceID == operation.parentSourceID }) { parentID = link.targetID }
-            else { throw ApplyError.stopped("反映先の親フォルダを確認できません。", reason: .folderUnavailable) }
+            else { throw ApplyError.stopped(String(localized: "Could not verify the destination parent folder."), reason: .folderUnavailable) }
             let phase = operation.status == "staged" ? "finalize" : operation.before == nil ? "create" : "update"
             let expected = phase == "finalize" ? operation.stagedNode : operation.before
             let command = ChromeCommand(operationID: operation.id, phase: phase, installationID: installationID,
@@ -500,10 +605,10 @@ extension SyncCoordinator {
             run.operations[index] = operation
             try store.saveRun(run)
             applyLog.info("Command dispatched phase=\(phase, privacy: .public)")
-            return (command, .init(.applying, retrying ? "再試行中" : "反映中", planID: run.id))
+            return (command, .init(.applying, retrying ? String(localized: "Retrying") : String(localized: "Applying"), planID: run.id))
         } catch {
             run.status = "held"
-            run.message = error.localizedDescription
+            run.notice = .failed(SyncLogReason(error))
             for index in run.operations.indices where run.operations[index].status != "done" {
                 run.operations[index].status = ["pending", "cancelled"].contains(run.operations[index].status) ? "cancelled" : "held"
                 run.operations[index].error = error.localizedDescription
@@ -516,51 +621,51 @@ extension SyncCoordinator {
     }
 
     private func reconcile(_ operation: inout ApplyOperation, in chrome: BrowserSnapshot, run: inout ApplyPlan, receipt: ApplyReceipt?) throws {
-        if let receipt, receipt.operationID == operation.id, let error = receipt.error { throw ApplyError.stopped(error, reason: .chromeRejected) }
+        if let receipt, receipt.operationID == operation.id, receipt.error != nil { throw ApplyError.stopped(SyncLogReason.chromeRejected.label, reason: .chromeRejected) }
         let expectedParent = operation.parentSourceID == run.scope.safariRoot ? run.scope.chromeRoot
             : run.links.first { $0.sourceID == operation.parentSourceID }?.targetID
         let parent = chrome.nodes.first { $0.externalID == expectedParent }
-        guard let parent, parent.url == nil, parent.unmodifiable != true else { throw ApplyError.stopped("親フォルダが不在または保護されています。", reason: .folderUnavailable) }
+        guard let parent, parent.url == nil, parent.unmodifiable != true else { throw ApplyError.stopped(String(localized: "The parent folder is missing or protected."), reason: .folderUnavailable) }
         let target: BookmarkNode
         if operation.before == nil && operation.status == "dispatched" {
             let matches = chrome.nodes.filter { $0.title == operation.marker && $0.parentID == parent.id && ($0.url == nil) == (operation.source.url == nil) }
-            guard matches.count == 1 else { throw ApplyError.stopped("作成の成否を確認できません。重複を避けるため再送せず保留しました。", reason: .uncertainCreate) }
+            guard matches.count == 1 else { throw ApplyError.stopped(String(localized: "Item creation could not be verified. The operation was placed on hold to avoid creating a duplicate."), reason: .uncertainCreate) }
             target = matches[0]
-            guard target.unmodifiable != true, !target.protectedRoot else { throw ApplyError.stopped("作成した項目が保護されています。", reason: .folderUnavailable) }
+            guard target.unmodifiable != true, !target.protectedRoot else { throw ApplyError.stopped(String(localized: "The newly created item is protected."), reason: .folderUnavailable) }
             if let receipt, receipt.operationID == operation.id {
                 guard receipt.phase == "create", receipt.nodeID == target.externalID, receipt.actualURL == target.url else {
-                    throw ApplyError.stopped("作成結果の操作種別・ID・URLが一致しません。", reason: .resultMismatch(.chrome))
+                    throw ApplyError.stopped(String(localized: "The create result has an unexpected operation type, ID, or URL."), reason: .resultMismatch(.chrome))
                 }
             } else {
-                guard target.url == operation.source.url else { throw ApplyError.stopped("作成後のURLを承認値として確認できません。", reason: .resultMismatch(.chrome)) }
+                guard target.url == operation.source.url else { throw ApplyError.stopped(String(localized: "Could not verify that the newly created URL matches the approved value."), reason: .resultMismatch(.chrome)) }
             }
             let existing = chrome.nodes.filter { $0.externalID != target.externalID }
-            guard existing == run.chrome.nodes else { throw ApplyError.stopped("作成中にChromeの別項目が変化しました。", reason: .chromeChanged) }
+            guard existing == run.chrome.nodes else { throw ApplyError.stopped(String(localized: "Another Chrome item changed while an item was being created."), reason: .chromeChanged) }
             operation.targetID = target.externalID
             operation.stagedNode = target
             operation.status = "staged"
         } else {
             guard let node = chrome.nodes.first(where: { $0.externalID == operation.targetID }), node.parentID == parent.id,
                   node.title == operation.source.title, node.unmodifiable != true, !node.protectedRoot else {
-                throw ApplyError.stopped("更新の結果を確認できません。操作を保留しました。", reason: .resultMismatch(.chrome))
+                throw ApplyError.stopped(String(localized: "The update could not be verified. The operation is on hold."), reason: .resultMismatch(.chrome))
             }
             target = node
             if operation.status == "finalizing" {
-                guard node.url == operation.stagedNode?.url else { throw ApplyError.stopped("作成後のURLが変化しました。", reason: .resultMismatch(.chrome)) }
+                guard node.url == operation.stagedNode?.url else { throw ApplyError.stopped(String(localized: "The URL changed after creation."), reason: .resultMismatch(.chrome)) }
                 if let receipt, receipt.operationID == operation.id, receipt.phase == "finalize" {
                     guard receipt.nodeID == node.externalID, receipt.actualURL == node.url else {
-                        throw ApplyError.stopped("正式タイトルへの更新結果が一致しません。", reason: .resultMismatch(.chrome))
+                        throw ApplyError.stopped(String(localized: "The final title update does not match the plan."), reason: .resultMismatch(.chrome))
                     }
                 }
             } else if let receipt, receipt.operationID == operation.id {
                 guard receipt.phase == "update", receipt.nodeID == node.externalID, node.url == receipt.actualURL else {
-                    throw ApplyError.stopped("更新結果の操作種別・ID・URLが一致しません。", reason: .resultMismatch(.chrome))
+                    throw ApplyError.stopped(String(localized: "The update result has an unexpected operation type, ID, or URL."), reason: .resultMismatch(.chrome))
                 }
             } else {
-                guard node.url == operation.source.url else { throw ApplyError.stopped("中断したURL更新の成否を確認できません。", reason: .resultMismatch(.chrome)) }
+                guard node.url == operation.source.url else { throw ApplyError.stopped(String(localized: "Could not verify the interrupted URL update."), reason: .resultMismatch(.chrome)) }
             }
             guard chrome.nodes.filter({ $0.externalID != node.externalID }) == run.chrome.nodes.filter({ $0.externalID != node.externalID }) else {
-                throw ApplyError.stopped("反映中にChromeの別項目が変化しました。", reason: .chromeChanged)
+                throw ApplyError.stopped(String(localized: "Another Chrome item changed while applying the plan."), reason: .chromeChanged)
             }
             operation.status = "done"
             run.links.removeAll { $0.sourceID == operation.source.externalID }

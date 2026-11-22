@@ -1,18 +1,4 @@
 const host = "com.mjun0812.bookmarkbridge";
-const syncStatuses = {
-  waitingForApproval: "Open the app’s Sync tab to review and approve the managed folders or proposed changes.",
-  waitingForSafari: "Quit Safari and keep Chrome open. Wait for the next Chrome check or click Check and apply sync.",
-  waitingForChrome: "Keep Chrome open and wait for the next Chrome check, or click Check and apply sync.",
-  paused: "Sync is paused. Resume it from the BookmarkBridge menu in the app.",
-  safariUnavailable: "Could not read Safari bookmarks. Check the error in the app and retry.",
-  acquisitionReview: "Some items disappeared from a bookmark tree. Open the app’s Sync tab to review the acquisition.",
-  applying: "Applying approved changes. Keep Chrome open for the next check.",
-  synced: "Approved changes were verified on this Mac.",
-  upToDate: "Managed folders are up to date.",
-  review: "Sync needs attention. Open the app’s Sync tab and check the operation history.",
-  reloadExtension: "Reload the BookmarkBridge extension in chrome://extensions and retry.",
-  startInExtension: "An approved plan is waiting. Click Check and apply sync to start it.",
-};
 let running = false;
 let pendingRefresh = false;
 let refreshTimer;
@@ -26,15 +12,15 @@ const identity = (async () => {
 
 chrome.runtime.onMessage.addListener((request, sender, reply) => {
   if (sender.id !== chrome.runtime.id || !["read", "apply"].includes(request.action)) return false;
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(request.profileKey)) { reply({ error: "Invalid profile key." }); return false; }
-  run(request).then(reply, error => reply({ error: error.message }));
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(request.profileKey)) { reply({ message: "invalidProfile" }); return false; }
+  run(request).then(reply, () => reply({ message: request.action === "read" ? "readFailed" : "sync_failed" }));
   return true;
 });
 
 async function run(request) {
   if (running) {
     if (request.action === "resume") pendingRefresh = true;
-    return { status: "A refresh or apply is already running. Retry after it finishes." };
+    return { message: "alreadyRunning" };
   }
   running = true;
   try {
@@ -44,12 +30,12 @@ async function run(request) {
     } catch (error) {
       if (request.action === "read") throw error;
       // Browser diagnostics can contain bookmark content; keep only a fixed local status.
-      result = { phase: "failed", status: "Sync check failed. Check that the app is open, the profile key matches, and the Native Host is connected." };
+      result = { phase: "failed" };
     }
     if (request.action === "read") return result;
     const { syncMonitor: previous } = await chrome.storage.local.get("syncMonitor");
     const syncMonitor = {
-      profileKey: request.profileKey, phase: result.phase ?? null, status: result.status, checkedAt: Date.now(),
+      profileKey: request.profileKey, phase: result.phase ?? null, checkedAt: Date.now(),
       lastSyncedAt: result.lastSyncedAt === undefined && previous?.profileKey === request.profileKey
         ? previous.lastSyncedAt : result.lastSyncedAt ?? null,
     };
@@ -106,7 +92,7 @@ async function handle(request) {
     try { nodes = await chrome.bookmarks.getTree(); }
     catch (error) { try { await send("readError", request.profileKey); } catch {} throw error; }
     const response = await send("snapshot", request.profileKey, { nodes });
-    return { status: `Accepted ${response.nodeCount} items. No changes were made.` };
+    return { message: "readAccepted", nodeCount: response.nodeCount };
   }
   const saved = await chrome.storage.local.get("lastApplyReceipt");
   let receipt = saved.lastApplyReceipt?.profileKey === request.profileKey ? saved.lastApplyReceipt.receipt : undefined;
@@ -125,13 +111,11 @@ async function handle(request) {
     if (response.accepted && response.type !== "applyCommand") throw new Error("Unexpected apply response.");
     lastSyncedAt = response.lastSyncedAt ?? null;
     if (!response.accepted || !response.command) {
-      const status = Object.hasOwn(syncStatuses, response.syncPhase) ? syncStatuses[response.syncPhase]
-        : "The app did not report a sync status. Update the app and reload the extension.";
-      return { phase: response.syncPhase, status, lastSyncedAt };
+      return { phase: response.syncPhase, lastSyncedAt };
     }
     const command = response.command;
     const commandKey = `${command.operationID}:${command.phase}`;
-    if (issued.has(commandKey)) return { phase: "review", status: syncStatuses.review, lastSyncedAt };
+    if (issued.has(commandKey)) return { phase: "review", lastSyncedAt };
     issued.add(commandKey);
     // Persist arrival before any API call: absence can then prove a command never reached the writer.
     attempt = { operationID: command.operationID, phase: command.phase };
@@ -147,7 +131,7 @@ async function handle(request) {
     } catch (error) { receipt.error = error.message; }
     await chrome.storage.local.set({ lastApplyReceipt: { profileKey: request.profileKey, receipt } });
   }
-  return { phase: "applying", status: "Approved changes will continue at the next Chrome check. Keep Chrome open.", lastSyncedAt };
+  return { phase: "applying", lastSyncedAt };
 }
 
 async function executeCommand(command, tree) {

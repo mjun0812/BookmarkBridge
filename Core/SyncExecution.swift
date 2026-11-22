@@ -23,9 +23,9 @@ struct SyncPollStatus: Sendable {
         self.logEvent = logEvent
     }
 
-    static let paused = Self(.paused, "一時停止中です。メニューから同期を再開してください。")
-    static let waitingForChrome = Self(.waitingForChrome, "次のChrome取得を待っています。拡張が動作するChromeを開いておいてください。")
-    static let initialApproval = Self(.waitingForApproval, "アプリの「同期」タブで初回同期のプレビューを承認してください。",
+    static let paused = Self(.paused, String(localized: "Sync is paused. Resume it from the menu."))
+    static let waitingForChrome = Self(.waitingForChrome, String(localized: "Waiting for the next Chrome read. Keep Chrome open with the extension running."))
+    static let initialApproval = Self(.waitingForApproval, String(localized: "Open the Sync tab to approve the first sync preview."),
                                       logEvent: .held(.firstApproval))
 }
 
@@ -84,7 +84,7 @@ extension SnapshotStore {
 extension SyncCoordinator {
     func updateIgnoreRules(_ rules: [SyncIgnoreRule], for scope: ManagedScope) throws -> ManagedScope {
         guard var current = try store.managedScope(), current.id == scope.id, current.ignore == scope.ignore else {
-            throw ApplyError.stopped("管理フォルダまたは除外ルールが変わりました。現在の設定を確認してください。")
+            throw ApplyError.stopped(String(localized: "Managed folders or exclusion rules changed. Check the current settings."))
         }
         let previous = current.ignore?.rules ?? []
         guard rules != previous else { return current }
@@ -98,7 +98,7 @@ extension SyncCoordinator {
     func previewSync(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID,
                      choices: [SyncConflict.ID: BrowserSource] = [:]) throws -> ApplyPlan {
         try store.prepareApplyStorage()
-        guard try store.activeRun() == nil else { throw ApplyError.stopped("開始済みの計画を完了するか中止してください。", reason: .activePlan) }
+        guard try store.activeRun() == nil else { throw ApplyError.stopped(String(localized: "Complete or cancel the active plan."), reason: .activePlan) }
         let scope = try syncScope(safari: safari, chrome: chrome, installationID: installationID)
         try store.checkUnresolvedCreates()
         return try SyncPlanner.plan(scope: scope, safari: safari, chrome: chrome,
@@ -128,16 +128,16 @@ extension SyncCoordinator {
 
     func closeUncertainCreate(runID: UUID, operationID: UUID, finding: String) throws {
         let finding = finding.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !finding.isEmpty else { throw ApplyError.stopped("Chromeで確認した結果を入力してください。") }
+        guard !finding.isEmpty else { throw ApplyError.stopped(String(localized: "Enter what you found in Chrome.")) }
         guard var run = try store.activeRun(), run.id == runID, let batch = run.sync,
               batch.uncertainCreateAttempt?.operationID == operationID,
               batch.chromePending?.operationID == operationID else {
-            throw ApplyError.stopped("確認待ちの作成操作が変わりました。操作記録を再確認してください。")
+            throw ApplyError.stopped(String(localized: "The item creation awaiting review changed. Check Operation History again."))
         }
         run.links = batch.links(in: run)
         run.status = "reviewed"
         run.createReview = CreateReview(recordedAt: Date(), finding: finding)
-        run.message = "作成結果の確認を記録し、計画を保留終了しました。両ブラウザを再取得し、新しいプレビューを承認してください。"
+        run.notice = .closedForReview
         try store.saveRun(run)
         events.record(.reviewClosed, planID: run.id)
         syncLog.notice("Sync closed after reviewing uncertain Chrome create")
@@ -145,11 +145,11 @@ extension SyncCoordinator {
 
     func approveSync(_ plan: ApplyPlan, largeApproved: Bool, deletesApproved: Bool) throws {
         guard let batch = plan.sync, let preview = batch.preview, plan.held.isEmpty, !preview.hasUnresolvedConflicts else {
-            throw ApplyError.stopped("保留中の対応付けや競合を解決してください。", reason: .bookmarkMismatch)
+            throw ApplyError.stopped(String(localized: "Resolve pending item matches and conflicts."), reason: .bookmarkMismatch)
         }
-        guard !batch.deletes || deletesApproved else { throw ApplyError.stopped("削除の確認が必要です。", reason: .deleteApproval) }
+        guard !batch.deletes || deletesApproved else { throw ApplyError.stopped(String(localized: "Confirm the deletions."), reason: .deleteApproval) }
         guard batch.safariEdits.isEmpty || safariTarget != nil else {
-            throw ApplyError.stopped("Safariへの書き戻しは無効です。Safari側の変更を手動で反映して再取得してください。", reason: .writebackDisabled)
+            throw ApplyError.stopped(String(localized: "Writing to Safari is disabled. Make the Safari changes manually and refresh bookmarks."), reason: .writebackDisabled)
         }
         try approveApply(plan, largeApproved: largeApproved)
     }
@@ -214,21 +214,23 @@ extension SyncCoordinator {
             return (nil, .init(.waitingForApproval, error.localizedDescription, logEvent: .held(error.logReason)))
         }
         guard executionProtocol == 2 else {
-            return (nil, .init(.reloadExtension, "双方向同期を使うにはChrome拡張を再読み込みしてください。",
+            return (nil, .init(.reloadExtension, String(localized: "Reload the Chrome extension to use two-way sync."),
                                logEvent: .held(.extensionVersion)))
         }
         if var run = try store.activeRun() {
             guard run.scope.id == scope.id, var batch = run.sync else { throw AcquisitionError.invalidProfile }
             do {
                 let command = try advanceSync(&run, batch: &batch, safari: safari, chrome: chrome, receipt: receipt, attempt: attempt)
-                if let command { return (command, .init(.applying, "Chromeへ反映中です。", planID: run.id)) }
-                if run.status == "complete" { return (nil, .init(.synced, run.message!)) }
-                return (nil, .init(.waitingForChrome, run.message!))
+                if let command { return (command, .init(.applying, String(localized: "Applying changes to Chrome."), planID: run.id)) }
+                if run.status == "complete" { return (nil, .init(.synced, ApplyRunNotice.completed.label)) }
+                return (nil, .init(.waitingForChrome, ApplyRunNotice.safariVerified.label))
             } catch {
                 let status: SyncPollStatus
                 let reason = SyncLogReason(error)
+                let notice: ApplyRunNotice
                 if case SafariWriteError.safariRunning = error {
-                    status = .init(.waitingForSafari, "Safariを終了してください。Chromeを開いたまま、次のChrome取得を待ってください。",
+                    notice = .waitingForSafari
+                    status = .init(.waitingForSafari, notice.label,
                                    planID: run.id, logEvent: .held(reason))
                 } else {
                     let event: SyncLogEvent
@@ -238,11 +240,12 @@ extension SyncCoordinator {
                         event = .held(reason)
                     default: event = .applyFailed(reason)
                     }
+                    notice = .failed(reason)
                     status = .init(.review, error.localizedDescription, planID: run.id, logEvent: event)
                 }
                 // advanceSync checkpoints before dispatch. Keep that checkpoint for re-observation.
-                if var saved = try store.activeRun(), saved.message != status.message {
-                    saved.message = status.message
+                if var saved = try store.activeRun(), saved.notice != notice {
+                    saved.notice = notice
                     try store.saveRun(saved)
                     syncLog.notice("Sync stopped pending re-observation or review")
                 }
@@ -250,14 +253,14 @@ extension SyncCoordinator {
             }
         }
         if try store.requiresSyncReview(for: scope) {
-            return (nil, .init(.waitingForApproval, "保留終了後の同期プレビューを承認してください。",
+            return (nil, .init(.waitingForApproval, String(localized: "Approve the sync preview after closing the plan for review."),
                                logEvent: .held(.reviewClosed)))
         }
         guard let baseline = try store.syncBaseline(for: scope) else {
             return (nil, .initialApproval)
         }
         if scope.ignore?.needsApproval == true {
-            return (nil, .init(.waitingForApproval, "除外ルールが変わりました。新しい同期プレビューを承認してください。",
+            return (nil, .init(.waitingForApproval, String(localized: "Exclusion rules changed. Approve a new sync preview."),
                                logEvent: .held(.rulesChanged)))
         }
         let run = try SyncPlanner.plan(scope: scope, safari: safari, chrome: chrome, baseline: baseline,
@@ -265,15 +268,15 @@ extension SyncCoordinator {
         let batch = run.sync!
         let unresolved = batch.preview!.conflicts.count { $0.choice == nil }
         if !run.held.isEmpty || unresolved > 0 {
-            return (nil, .init(.waitingForApproval, "同期を保留しました。プレビューで競合と対応付けを確認してください。",
+            return (nil, .init(.waitingForApproval, String(localized: "Sync is on hold. Review conflicts and item matches in the preview."),
                                logEvent: .conflict(unresolved: unresolved, held: run.held.count)))
         }
         if batch.deletes || run.requiresLargeApproval {
-            return (nil, .init(.waitingForApproval, "同期を保留しました。プレビューで削除または大量変更を承認してください。",
+            return (nil, .init(.waitingForApproval, String(localized: "Sync is on hold. Approve the deletions or large changes in the preview."),
                                logEvent: .held(batch.deletes ? .deleteApproval : .largeApproval)))
         }
         if !batch.safariEdits.isEmpty && safariTarget == nil {
-            return (nil, .init(.review, "Safariへの書き戻しは無効です。プレビューで手動反映の内容を確認してください。",
+            return (nil, .init(.review, String(localized: "Writing to Safari is disabled. Check the preview for changes to make manually."),
                                logEvent: .held(.writebackDisabled)))
         }
         if batch.safariEdits.isEmpty && batch.chromeEdits.isEmpty {
@@ -284,7 +287,7 @@ extension SyncCoordinator {
                     try store.writeApplyLinks(links, scope: scope, in: db)
                 }
             }
-            let message = batch.preview!.excluded.isEmpty ? "管理フォルダの内容は一致しています。" : "除外項目を除き、管理フォルダの内容は一致しています。"
+            let message = batch.preview!.excluded.isEmpty ? String(localized: "The managed folders match.") : String(localized: "The managed folders match after exclusions.")
             return (nil, .init(.upToDate, message))
         }
         try store.saveRun(run, backup: true)
@@ -297,7 +300,7 @@ extension SyncCoordinator {
     private func syncScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> ManagedScope {
         guard let scope = try store.managedScope(), scope.installationID == installationID,
               safari.key == scope.safariKey, chrome.key == scope.chromeKey else {
-            throw ApplyError.stopped("アプリの「同期」タブで管理フォルダとChrome拡張の対応付けを承認してください。", reason: .scopeApproval)
+            throw ApplyError.stopped(String(localized: "Open the Sync tab to approve the pairing between the managed folders and the Chrome extension."), reason: .scopeApproval)
         }
         return scope
     }
@@ -305,7 +308,7 @@ extension SyncCoordinator {
     private func advanceSync(_ run: inout ApplyPlan, batch: inout SyncBatch, safari: BrowserSnapshot, chrome: BrowserSnapshot,
                              receipt: ApplyReceipt?, attempt: ApplyAttempt?) throws -> ChromeCommand? {
         if let failure = batch.failure {
-            throw ApplyError.stopped(failure, reason: batch.failureReason ?? .resultMismatch(.chrome))
+            throw ApplyError.stopped(batch.failureReason?.label ?? failure, reason: batch.failureReason ?? .resultMismatch(.chrome))
         }
         let matchedChromeID = batch.chromePending.flatMap {
             ChromeSyncExecution.matches(chrome.externalNodes, command: $0, before: run.chrome.externalNodes)
@@ -313,11 +316,11 @@ extension SyncCoordinator {
         if let command = batch.chromePending, matchedChromeID == nil {
             try recordUncertainCreate(&run, batch: &batch, command: command, receipt: receipt, attempt: attempt)
             if batch.uncertainCreateAttempt != nil {
-                throw ApplyError.stopped("Chromeで作成の成否が不明です。重複を防ぐため再送を停止しました。", reason: .uncertainCreate)
+                throw ApplyError.stopped(String(localized: "Item creation in Chrome could not be verified. The operation was not retried to avoid a duplicate."), reason: .uncertainCreate)
             }
         }
         guard safari.nodes == run.safari.nodes || (!batch.safariVerified && batch.expectedSafari == safari.externalNodes) else {
-            throw ApplyError.stopped("Safariが計画作成後に変化しました。操作記録を確認してください。", reason: .safariChanged)
+            throw ApplyError.stopped(String(localized: "Safari changed after the plan was created. Check Operation History."), reason: .safariChanged)
         }
         if let command = batch.chromePending {
             if let target = matchedChromeID {
@@ -337,10 +340,12 @@ extension SyncCoordinator {
                 events.record(.chromeVerified(SyncLogPhase(rawValue: command.phase)), planID: run.id)
             } else {
                 guard chrome.nodes == run.chrome.nodes else {
-                    throw ApplyError.stopped("Chromeの再取得結果が計画と一致しません。操作記録を確認してください。", reason: .resultMismatch(.chrome))
+                    throw ApplyError.stopped(String(localized: "The latest Chrome read does not match the plan. Check Operation History."), reason: .resultMismatch(.chrome))
                 }
                 if let receipt, receipt.operationID == command.operationID, receipt.phase == command.phase {
-                    let error = receipt.error ?? "Chromeから結果を受け取りましたが、再取得したツリーは操作前と同じです。"
+                    let error = receipt.error == nil
+                        ? String(localized: "Chrome reported a result, but the latest bookmark tree has not changed.")
+                        : SyncLogReason.chromeRejected.label
                     let reason: SyncLogReason = receipt.error == nil ? .resultMismatch(.chrome) : .chromeRejected
                     if !batch.staged {
                         batch.chromePending = nil
@@ -355,14 +360,14 @@ extension SyncCoordinator {
             }
         }
         guard chrome.nodes == run.chrome.nodes else {
-            throw ApplyError.stopped("Chromeが計画作成後に変化しました。再取得してプレビューを作り直してください。", reason: .chromeChanged)
+            throw ApplyError.stopped(String(localized: "Chrome changed after the plan was created. Refresh bookmarks and create a new preview."), reason: .chromeChanged)
         }
         if !batch.safariEdits.isEmpty && !batch.safariVerified {
             if batch.expectedSafari == safari.externalNodes {
                 try verifySafari(safari, run: &run, batch: &batch)
             } else {
                 guard let safariTarget else {
-                    throw ApplyError.stopped("Safariへの書き戻しは無効です。Safariへの反映を保留しています。", reason: .writebackDisabled)
+                    throw ApplyError.stopped(String(localized: "Writing to Safari is disabled. Changes to Safari are on hold."), reason: .writebackDisabled)
                 }
                 let writer = SafariWriter(url: safariTarget.url)
                 let snapshot = try writer.read()
@@ -396,12 +401,12 @@ extension SyncCoordinator {
                 }
                 let observed = try writer.read().tree
                 guard observed.nodes == plan.tree.nodes, observed.warnings.isEmpty else {
-                    throw ApplyError.stopped("Safariの再取得結果が計画と一致しません。操作記録とバックアップを確認してください。", reason: .resultMismatch(.safari))
+                    throw ApplyError.stopped(String(localized: "The latest Safari read does not match the plan. Check Operation History and the backup."), reason: .resultMismatch(.safari))
                 }
                 let verified = try store.accept(observed, for: safari.key, confirmedChange: true).current
                 try verifySafari(verified, run: &run, batch: &batch)
                 // A fresh Chrome poll is required after the Safari write before sending a new command.
-                run.message = "Safariでローカル反映を確認しました。\(SyncPollStatus.waitingForChrome.message)"
+                run.notice = .safariVerified
                 try store.saveRun(run)
                 return nil
             }
@@ -413,7 +418,7 @@ extension SyncCoordinator {
         let command = batch.chromeCommand(scope: run.scope)
         batch.chromePending = command
         run.sync = batch
-        run.message = "Chromeへ反映中"
+        run.notice = .applyingChrome
         try store.saveRun(run)
         return command
     }
@@ -426,7 +431,7 @@ extension SyncCoordinator {
            receipt.error != nil { return }
         batch.uncertainCreateAttempt = attempt
         run.sync = batch
-        run.message = "Chromeで作成の成否が不明です。重複を防ぐため再送を停止しました。"
+        run.notice = .uncertainCreate
         try store.saveRun(run)
         recordPollHold(.held(.uncertainCreate), planID: run.id)
     }
@@ -450,14 +455,14 @@ extension SyncCoordinator {
         let confirmed = try batch.desired.map { item in
             var item = item
             guard let ids = actual[item.id], let safariID = ids.safariID, let chromeID = ids.chromeID else {
-                throw ApplyError.stopped("両ブラウザで項目の作成を確認できません。", reason: .resultMismatch(nil))
+                throw ApplyError.stopped(String(localized: "Item creation could not be verified in both browsers."), reason: .resultMismatch(nil))
             }
             item.safariID = safariID
             item.chromeID = chromeID
             return item
         }
         run.status = "complete"
-        run.message = "両ブラウザでローカルの同期結果を確認しました。"
+        run.notice = .completed
         run.sync = batch
         run.links = batch.links(in: run)
         try store.saveRun(run, baseline: confirmed + batch.items.filter { $0.excluded == true })
@@ -486,7 +491,7 @@ extension SyncBatch {
     func verify(_ nodes: [ExternalNode], scope: ManagedScope, browser: BrowserSource) throws {
         let root = browser == .safari ? scope.safariRoot : scope.chromeRoot
         guard nodes.contains(where: { $0.externalID == root && $0.url == nil && !$0.protectedRoot && $0.unmodifiable != true }) else {
-            throw ApplyError.stopped("管理フォルダが見つからないか、保護されています。", reason: .folderUnavailable)
+            throw ApplyError.stopped(String(localized: "The managed folder is missing or protected."), reason: .folderUnavailable)
         }
         var ids = Dictionary(uniqueKeysWithValues: items.compactMap { item in item.externalID(in: browser).map { (item.id, $0) } })
         ids[scope.id] = root
@@ -508,7 +513,7 @@ extension SyncBatch {
             let value = item.value
             return node.parentID == ids[value.parent] && node.title == value.title
                 && node.url == value.url && activePositions[id] == value.position
-        }) else { throw ApplyError.stopped("\(browser.label)の管理フォルダが計画した状態と一致しません。", reason: .resultMismatch(browser)) }
+        }) else { throw ApplyError.stopped(String(localized: "The \(browser.label) managed folder does not match the planned result."), reason: .resultMismatch(browser)) }
     }
 
     func safariOperations(root: ManagedScope) -> [SafariWriteOperation] {
