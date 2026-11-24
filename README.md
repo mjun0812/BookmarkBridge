@@ -50,7 +50,7 @@ The bundled data appears in **Bookmark Trees**. Repeated reads of the same bundl
 
 2. Launch the installed `BookmarkBridge.app` without arguments. Choose **Open Comparison** from the menu and open **Bookmark Trees** to check the Safari read status.
 
-   If Safari reports a permission error, click **Open Full Disk Access Settings**. You can also open **Privacy & Security** and then **Full Disk Access** in System Settings. Add and grant access to the installed `BookmarkBridge.app` and restart it.
+   If reading Safari fails with a permission error, an access guide window opens automatically and shows how to grant Full Disk Access. In the access guide, click **Open Full Disk Access Settings** and turn on `BookmarkBridge` in the list. If it is not in the list, click the add button (+) and add the installed `BookmarkBridge.app`, which **Show in Finder** reveals. Within a few seconds of granting access, the access guide shows that access is confirmed and Safari is read again. If it does not change, click **Restart BookmarkBridge** in the access guide. After you close the access guide, you can reopen it from **Allow Access to Safari Bookmarks** in the menu or in the Safari column of the comparison window while the permission error remains.
 
 3. Open `chrome://extensions` in the Chrome profile you want to sync. Enable **Developer mode**, choose **Load unpacked**, and select the repository’s `ChromeExtension/` folder.
 4. From the repository root, register the Native Host using its absolute path. This example uses the standard per-user registration directory for Chrome. For a test browser, use its own `NativeMessagingHosts` directory.
@@ -72,7 +72,7 @@ If you cannot connect, check each browser’s read status in **Bookmark Trees**.
 
 ### Reconnect after an update or move
 
-Quit the app before replacing the installed app and Native Host with a new build. The Native Host registration still works if its absolute path stays the same. Reload the extension on `chrome://extensions` in the relevant profile after updating it. If you moved `ChromeExtension/`, load it from the new location. If Safari reports a permission error after an update or move, check Full Disk Access for the current app and restart it.
+Quit the app before replacing the installed app and Native Host with a new build. The Native Host registration still works if its absolute path stays the same. Reload the extension on `chrome://extensions` in the relevant profile after updating it. If you moved `ChromeExtension/`, load it from the new location. If Safari reports a permission error after an update or move, follow the access guide to check Full Disk Access for the current app and restart it.
 
 If you moved the Native Host, locate `com.mjun0812.bookmarkbridge.json` in the registration directory and move it aside. The registration script stops if a registration file already exists. Repeat step 4 with the new absolute path.
 
@@ -82,7 +82,7 @@ After the update or move, launch the app in regular mode and repeat step 6 to ch
 
 In regular mode with sync unpaused, the app reads `~/Library/Safari/Bookmarks.plist` about every two minutes and when the Mac wakes. **Refresh Safari** in the menu or comparison window also reads the file, including while sync is paused. The app compares file size, modification time, and file number before and after the read.
 
-If access is missing, the app displays an error with instructions. Safari uses a private plist format. When the app encounters unknown items, it pauses comparison updates until it can read the input successfully.
+If access is missing, the app displays an error on the Safari side and opens the access guide with the steps to grant access. Safari uses a private plist format. When the app encounters unknown items, it pauses comparison updates until it can read the input successfully.
 
 ## Connecting Chrome
 

@@ -5,6 +5,14 @@ enum SafariReader {
         try parse(readData(url), requireBookmarks: requireBookmarks)
     }
 
+    /// Opens the file without reading its contents. Full Disk Access is enforced when a file is opened,
+    /// so permission bits alone cannot tell whether the grant has taken effect.
+    static func isReadable(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        try? handle.close()
+        return true
+    }
+
     static func readData(_ url: URL) throws -> Data {
         do {
             for _ in 0..<3 {

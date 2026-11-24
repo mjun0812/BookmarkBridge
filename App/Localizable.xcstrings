@@ -21,6 +21,36 @@
         }
       }
     },
+    "1. Open Full Disk Access in System Settings.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. システム設定の「フルディスクアクセス」を開きます。"
+          }
+        }
+      }
+    },
+    "2. Turn on BookmarkBridge in the list.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. 一覧のBookmarkBridgeをオンにします。"
+          }
+        }
+      }
+    },
+    "3. If BookmarkBridge is not in the list, click the add button (+) and choose the app shown with Show in Finder.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3. 一覧にBookmarkBridgeが無い場合は、追加ボタン(+)を押し、「Finderで表示」で表示したアプリを選びます。"
+          }
+        }
+      }
+    },
     "A change in %@ was put on hold because the folder contains excluded items. %@": {
       "localizations": {
         "ja": {
@@ -111,6 +141,16 @@
         }
       }
     },
+    "Access confirmed. You can close this window.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可を確認できました。このウィンドウは閉じてかまいません。"
+          }
+        }
+      }
+    },
     "Add": {
       "localizations": {
         "ja": {
@@ -187,6 +227,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "初回同期が完了すると、削除や競合を含まない少数の変更は定期取得時に自動で反映されます。"
+          }
+        }
+      }
+    },
+    "Allow Access to Safari Bookmarks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariのブックマークへのアクセスを許可"
           }
         }
       }
@@ -611,6 +661,16 @@
         }
       }
     },
+    "BookmarkBridge needs Full Disk Access to read Safari bookmarks.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariのブックマークを読むには、BookmarkBridgeへのフルディスクアクセスの許可が要ります。"
+          }
+        }
+      }
+    },
     "Bookmarks Menu": {
       "localizations": {
         "ja": {
@@ -777,6 +837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safariの管理対象フォルダまたはその配下を確認してください。"
+          }
+        }
+      }
+    },
+    "Checking access…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "許可を確認しています…"
           }
         }
       }
@@ -1251,6 +1321,16 @@
         }
       }
     },
+    "Could not restart BookmarkBridge. Quit the app and open it again. %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BookmarkBridgeを再起動できません。アプリを終了してから、もう一度開いてください。%@"
+          }
+        }
+      }
+    },
     "Could not start the bookmark service. Check whether another copy of BookmarkBridge is running.": {
       "localizations": {
         "ja": {
@@ -1657,6 +1737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "基準にないID"
+          }
+        }
+      }
+    },
+    "If access is not confirmed after you turn it on, restart BookmarkBridge.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オンにしても許可を確認できない場合は、BookmarkBridgeを再起動してください。"
           }
         }
       }
@@ -2441,6 +2531,16 @@
         }
       }
     },
+    "Restart BookmarkBridge": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BookmarkBridgeを再起動"
+          }
+        }
+      }
+    },
     "Resume and Refresh": {
       "localizations": {
         "ja": {
@@ -2847,6 +2947,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "差分だけ表示"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Finderで表示"
           }
         }
       }

@@ -57,6 +57,13 @@ final class PreviewModel: ObservableObject {
     @Published private(set) var paused: Bool
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published var loginError: String?
+    /// The access guide window is open while this is true; closing the window sets it back to false.
+    @Published var showsAccessGuide = false
+    /// True once the Safari bookmarks file could be opened, regardless of whether the following read succeeded.
+    @Published private(set) var accessGranted = false
+    @Published private(set) var relaunchError: String?
+    @Published private(set) var relaunching = false
+    private var openedAccessGuideAutomatically = false
     private let log = Logger(subsystem: "com.mjun0812.BookmarkBridge", category: "monitor")
     private var monitorTask: Task<Void, Never>?
     private var wakeObserver: NSObjectProtocol?
@@ -180,8 +187,13 @@ final class PreviewModel: ObservableObject {
             }
             if safariGeneration == generation {
                 safariReadTask = nil
-                if sourceEpoch == epoch, !stopped { safari.fail(error) }
-                else { safari.phase = .saved }
+                if sourceEpoch == epoch, !stopped {
+                    safari.fail(error)
+                    if safari.needsFullDiskAccess, !openedAccessGuideAutomatically {
+                        openedAccessGuideAutomatically = true
+                        requestAccessGuide()
+                    }
+                } else { safari.phase = .saved }
                 applyPlan = nil
                 largeApproved = false
                 log.error("Safari acquisition failed; comparison stopped")
@@ -299,6 +311,39 @@ final class PreviewModel: ObservableObject {
         log.notice("Login registration status=\(self.loginStatus.rawValue)")
     }
     func openLoginSettings() { SMAppService.openSystemSettingsLoginItems() }
+
+    var canShowAccessGuide: Bool { !sample && safari.needsFullDiskAccess }
+
+    func requestAccessGuide() {
+        guard canShowAccessGuide else { return }
+        showsAccessGuide = true
+    }
+
+    /// Checks only whether the file opens, so a denied check leaves the sync log and Safari state untouched.
+    /// The single read after access is granted is not retried; scheduled and manual reads cover later failures.
+    func checkAccess() async {
+        guard !accessGranted, SafariReader.isReadable(safariURL) else { return }
+        accessGranted = true
+        await refreshSafari()
+    }
+
+    /// The bookmark socket accepts one app at a time, so this app stops serving before the new instance starts.
+    /// A second new instance could not open the socket and would fail to start, so overlapping calls do nothing.
+    func relaunch() async {
+        guard !relaunching else { return }
+        relaunching = true
+        stop()
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.arguments = Array(CommandLine.arguments.dropFirst())
+        do { _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) }
+        catch {
+            relaunchError = String(localized: "Could not restart BookmarkBridge. Quit the app and open it again. \(error.localizedDescription)")
+            relaunching = false
+            return
+        }
+        NSApp.terminate(nil)
+    }
 
     private func loadChromeSample() async {
         guard let coordinator else { return }
