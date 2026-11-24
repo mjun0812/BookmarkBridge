@@ -26,47 +26,6 @@ enum DiffEngine {
     }
 }
 
-struct CrossBrowserDifference: Identifiable {
-    struct ID: Hashable {
-        let pathComponents: [String]
-        let url: String?
-    }
-    let id: ID
-    let safariCount: Int
-    let chromeCount: Int
-    var path: String { id.pathComponents.map { String(reflecting: $0) }.joined(separator: " / ") }
-    var url: String? { id.url }
-}
-
-enum CrossBrowserComparison {
-    // Exact components and multiplicities expose differences without inventing shared identity.
-    static func differences(safari: BrowserSnapshot, chrome: BrowserSnapshot) -> [CrossBrowserDifference] {
-        func counts(_ snapshot: BrowserSnapshot) -> [CrossBrowserDifference.ID: Int] {
-            let byID = Dictionary(uniqueKeysWithValues: snapshot.nodes.map { ($0.id, $0) })
-            var result: [CrossBrowserDifference.ID: Int] = [:]
-            for node in snapshot.nodes where node.parentID != nil {
-                var components = [node.title]
-                var parent = node.parentID
-                while let id = parent, let ancestor = byID[id] {
-                    if ancestor.parentID != nil || !ancestor.title.isEmpty { components.insert(ancestor.title, at: 0) }
-                    parent = ancestor.parentID
-                }
-                result[CrossBrowserDifference.ID(pathComponents: components, url: node.url), default: 0] += 1
-            }
-            return result
-        }
-        let left = counts(safari), right = counts(chrome)
-        return Set(left.keys).union(right.keys).filter { left[$0, default: 0] != right[$0, default: 0] }
-            .sorted {
-                if $0.pathComponents != $1.pathComponents {
-                    return $0.pathComponents.lexicographicallyPrecedes($1.pathComponents)
-                }
-                return ($0.url ?? "") < ($1.url ?? "")
-            }
-            .map { CrossBrowserDifference(id: $0, safariCount: left[$0, default: 0], chromeCount: right[$0, default: 0]) }
-    }
-}
-
 struct CrossBrowserDiff: Equatable {
     struct Counts: Equatable {
         let safari: Int
@@ -78,13 +37,88 @@ struct CrossBrowserDiff: Equatable {
 
     /// IDs of the differing nodes in `snapshot` and all of their ancestors.
     func visibleNodeIDs(in snapshot: BrowserSnapshot) -> Set<UUID> {
-        fatalError("skeleton: not implemented")
+        let differing = snapshot.key.source == .safari ? safari : chrome
+        let parents = Dictionary(uniqueKeysWithValues: snapshot.nodes.map { ($0.id, $0.parentID) })
+        var visible = Set<UUID>()
+        for id in differing.keys {
+            var next: UUID? = id
+            while let current = next, visible.insert(current).inserted {
+                next = parents[current] ?? nil
+            }
+        }
+        return visible
     }
 }
 
-extension CrossBrowserComparison {
+enum CrossBrowserComparison {
     // Bookmarks bar and menu/other roots are compared as the same place; their browser-specific names never count as differences.
     static func diff(safari: BrowserSnapshot, chrome: BrowserSnapshot) -> CrossBrowserDiff {
-        fatalError("skeleton: not implemented")
+        let safariKeys = itemKeys(safari), chromeKeys = itemKeys(chrome)
+        let safariCounts = Dictionary(safariKeys.values.map { ($0, 1) }, uniquingKeysWith: +)
+        let chromeCounts = Dictionary(chromeKeys.values.map { ($0, 1) }, uniquingKeysWith: +)
+        func differing(_ keys: [UUID: ItemKey]) -> [UUID: CrossBrowserDiff.Counts] {
+            keys.compactMapValues { key in
+                let counts = CrossBrowserDiff.Counts(safari: safariCounts[key, default: 0], chrome: chromeCounts[key, default: 0])
+                return counts.safari == counts.chrome ? nil : counts
+            }
+        }
+        return CrossBrowserDiff(safari: differing(safariKeys), chrome: differing(chromeKeys))
+    }
+
+    /// Keys of every node below the top-level root, except the mapped roots themselves.
+    private static func itemKeys(_ snapshot: BrowserSnapshot) -> [UUID: ItemKey] {
+        let byID = Dictionary(uniqueKeysWithValues: snapshot.nodes.map { ($0.id, $0) })
+        var mappedRoots: [UUID: MappedRoot] = [:]
+        for node in snapshot.nodes {
+            guard let parentID = node.parentID, let parent = byID[parentID], parent.parentID == nil else { continue }
+            mappedRoots[node.id] = MappedRoot(topLevelNode: node, of: snapshot.key.source)
+        }
+        var keys: [UUID: ItemKey] = [:]
+        for node in snapshot.nodes where node.parentID != nil && mappedRoots[node.id] == nil {
+            var path = [node.title]
+            var root: MappedRoot?
+            var parent = node.parentID
+            while let id = parent, let ancestor = byID[id], ancestor.parentID != nil {
+                if let mapped = mappedRoots[id] {
+                    root = mapped
+                    break
+                }
+                path.insert(ancestor.title, at: 0)
+                parent = ancestor.parentID
+            }
+            keys[node.id] = ItemKey(root: root, path: path, url: node.url)
+        }
+        return keys
+    }
+
+    private struct ItemKey: Hashable {
+        /// `nil` when the node is not under a mapped root; `path` then starts below the top-level root.
+        let root: MappedRoot?
+        /// Folder titles below the root followed by the node's own title, kept as separate components so a title containing " / " never collides with nested folders.
+        let path: [String]
+        let url: String?
+    }
+
+    private enum MappedRoot: Hashable {
+        case bar, menu
+
+        // Chrome root titles follow the display language, so Chrome roots are identified by their fixed IDs instead.
+        init?(topLevelNode node: BookmarkNode, of source: BrowserSource) {
+            switch source {
+            case .safari:
+                guard node.protectedRoot else { return nil }
+                switch node.title {
+                case "BookmarksBar": self = .bar
+                case "BookmarksMenu": self = .menu
+                default: return nil
+                }
+            case .chrome:
+                switch node.externalID {
+                case "1": self = .bar
+                case "2": self = .menu
+                default: return nil
+                }
+            }
+        }
     }
 }

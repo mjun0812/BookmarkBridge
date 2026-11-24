@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PreviewView: View {
     @ObservedObject var model: PreviewModel
+    @State private var differencesOnly = false
     var body: some View {
         VStack(spacing: 0) {
             if model.sample || model.paused || model.startupError != nil {
@@ -24,15 +25,11 @@ struct PreviewView: View {
                 .background(.bar)
             }
             TabView {
-                HSplitView {
-                    BrowserPane(source: .safari, state: model.safari)
-                    BrowserPane(source: .chrome, state: model.chrome)
-                }.tabItem { Label("Bookmark Trees", systemImage: "folder") }
+                bookmarkTrees.tabItem { Label("Bookmark Trees", systemImage: "folder") }
                 HSplitView {
                     ChangesPane(source: .safari, state: model.safari)
                     ChangesPane(source: .chrome, state: model.chrome)
                 }.tabItem { Label("Changes Since Last Read", systemImage: "clock.arrow.circlepath") }
-                crossBrowser.tabItem { Label("Browser Differences", systemImage: "rectangle.split.2x1") }
                 SyncPane(model: model).tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
             }
         }
@@ -43,38 +40,29 @@ struct PreviewView: View {
         }
     }
 
-    @ViewBuilder private var crossBrowser: some View {
-        if model.safari.canPreview, model.chrome.canPreview,
-           let safari = model.safari.observation?.current, let chrome = model.chrome.observation?.current {
-            let differences = CrossBrowserComparison.differences(safari: safari, chrome: chrome)
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Browser Differences").font(.title2.weight(.semibold))
-                    Text("Compare item counts by path, title, and URL. Open Bookmark Trees to see the order.")
-                        .foregroundStyle(.secondary)
-                }.padding([.horizontal, .top], 20)
-                if differences.isEmpty {
+    @ViewBuilder private var bookmarkTrees: some View {
+        let canCompare = model.safari.canPreview && model.chrome.canPreview
+        VStack(alignment: .leading, spacing: 0) {
+            Toggle("Show Differences Only", isOn: Binding(get: { canCompare && differencesOnly }, set: { differencesOnly = $0 }))
+                .toggleStyle(.switch).disabled(!canCompare)
+                .padding(.horizontal, 20).padding(.vertical, 10)
+            if canCompare, differencesOnly,
+               let safari = model.safari.observation?.current, let chrome = model.chrome.observation?.current {
+                let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+                if diff.safari.isEmpty && diff.chrome.isEmpty {
                     ContentUnavailableView("No differences", systemImage: "checkmark.circle")
                 } else {
-                    List(differences) { item in
-                        HStack(alignment: .firstTextBaseline, spacing: 16) {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.safariCount > 0 ? item.path.safariDisplayPath(quoted: true) : item.path)
-                                    .font(.headline).textSelection(.enabled)
-                                if let url = item.url {
-                                    Text(url).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                                }
-                            }
-                            Spacer()
-                            Text("Safari  \(item.safariCount)").frame(minWidth: 82, alignment: .trailing)
-                            Text("Chrome  \(item.chromeCount)").frame(minWidth: 94, alignment: .trailing)
-                        }.padding(.vertical, 6)
+                    HSplitView {
+                        BrowserPane(source: .safari, state: model.safari, diff: diff)
+                        BrowserPane(source: .chrome, state: model.chrome, diff: diff)
                     }
                 }
+            } else {
+                HSplitView {
+                    BrowserPane(source: .safari, state: model.safari, diff: nil)
+                    BrowserPane(source: .chrome, state: model.chrome, diff: nil)
+                }
             }
-        } else {
-            ContentUnavailableView("Refresh both browsers", systemImage: "arrow.clockwise",
-                                   description: Text("Comparison requires a successful read from both browsers."))
         }
     }
 }
@@ -117,8 +105,8 @@ private struct TreeItem: Identifiable {
     let children: [TreeItem]?
     var id: UUID { node.id }
 
-    static func roots(_ snapshot: BrowserSnapshot) -> [TreeItem] {
-        let grouped = Dictionary(grouping: snapshot.nodes, by: \.parentID)
+    static func roots(_ snapshot: BrowserSnapshot, keeping visible: Set<UUID>? = nil) -> [TreeItem] {
+        let grouped = Dictionary(grouping: snapshot.nodes.filter { visible?.contains($0.id) ?? true }, by: \.parentID)
         func items(_ parent: UUID?) -> [TreeItem] {
             (grouped[parent] ?? []).sorted { $0.position < $1.position }.map {
                 TreeItem(node: $0, children: $0.url == nil ? items($0.id) : nil)
@@ -131,18 +119,27 @@ private struct TreeItem: Identifiable {
 private struct BrowserPane: View {
     let source: BrowserSource
     let state: SourceViewState
+    /// When set, only the differing items of this browser and their ancestors are shown.
+    let diff: CrossBrowserDiff?
     var body: some View {
         VStack(alignment: .leading) {
             SourceHeader(source: source, state: state)
             if let snapshot = state.observation?.current {
                 if !state.canPreview { Text("Showing last saved data").foregroundStyle(.orange) }
-                List {
-                    OutlineGroup(TreeItem.roots(snapshot), children: \.children) { item in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Label(item.node.title.isEmpty ? source.label : title(for: item.node),
-                                  systemImage: item.node.url == nil ? "folder" : "bookmark")
-                            if let url = item.node.url { Text(url).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
-                        }.padding(.vertical, 3)
+                if let diff {
+                    let differing = source == .safari ? diff.safari : diff.chrome
+                    if differing.isEmpty {
+                        ContentUnavailableView("No differing items in \(source.label)", systemImage: "checkmark.circle")
+                    } else {
+                        List(TreeItem.roots(snapshot, keeping: diff.visibleNodeIDs(in: snapshot))) { item in
+                            DifferenceTreeRow(item: item, source: source, differing: differing)
+                        }
+                    }
+                } else {
+                    List {
+                        OutlineGroup(TreeItem.roots(snapshot), children: \.children) { item in
+                            TreeRow(node: item.node, source: source, counts: nil)
+                        }
                     }
                 }
             } else {
@@ -152,8 +149,53 @@ private struct BrowserPane: View {
             }
         }.padding().frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
+}
 
-    private func title(for node: BookmarkNode) -> String {
+// OutlineGroup cannot take expansion state from outside, so the filtered tree is drawn recursively to start fully expanded.
+private struct DifferenceTreeRow: View {
+    let item: TreeItem
+    let source: BrowserSource
+    let differing: [UUID: CrossBrowserDiff.Counts]
+    @State private var expanded = true
+    var body: some View {
+        if let children = item.children {
+            DisclosureGroup(isExpanded: $expanded) {
+                ForEach(children) { DifferenceTreeRow(item: $0, source: source, differing: differing) }
+            } label: {
+                TreeRow(node: item.node, source: source, counts: differing[item.id])
+            }
+        } else {
+            TreeRow(node: item.node, source: source, counts: differing[item.id])
+        }
+    }
+}
+
+private struct TreeRow: View {
+    let node: BookmarkNode
+    let source: BrowserSource
+    let counts: CrossBrowserDiff.Counts?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 8) {
+                Label(node.title.isEmpty ? source.label : title, systemImage: node.url == nil ? "folder" : "bookmark")
+                if let counts {
+                    Group {
+                        switch (counts.safari, counts.chrome) {
+                        case (_, 0): Text("Safari only")
+                        case (0, _): Text("Chrome only")
+                        default: Text("Safari \(counts.safari) / Chrome \(counts.chrome)")
+                        }
+                    }
+                    .font(.caption.weight(.medium)).foregroundStyle(.orange)
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(.orange.opacity(0.12), in: Capsule())
+                }
+            }
+            if let url = node.url { Text(url).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+        }.padding(.vertical, 3)
+    }
+
+    private var title: String {
         source == .safari && node.protectedRoot ? node.title.safariDisplayPath() : node.title
     }
 }
@@ -911,12 +953,10 @@ private extension String {
         source == .safari ? safariDisplayPath() : self
     }
 
-    func safariDisplayPath(quoted: Bool = false) -> String {
-        for (key, title) in [("BookmarksBar", String(localized: "Favorites")), ("BookmarksMenu", String(localized: "Bookmarks Menu"))] {
-            let root = quoted ? String(reflecting: key) : key
+    func safariDisplayPath() -> String {
+        for (root, title) in [("BookmarksBar", String(localized: "Favorites")), ("BookmarksMenu", String(localized: "Bookmarks Menu"))] {
             if self == root || hasPrefix(root + " / ") {
-                let name = quoted ? String(reflecting: title) : title
-                return name + dropFirst(root.count)
+                return title + dropFirst(root.count)
             }
         }
         return self

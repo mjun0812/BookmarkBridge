@@ -144,19 +144,6 @@ final class BookmarkTests: XCTestCase {
         }
     }
 
-    func testCrossBrowserComparisonPreservesMultiplicityWithoutMatchingIDs() throws {
-        let first = try store().accept(tree(), for: key).current
-        let second = try store().accept(tree(), for: SourceKey(source: .safari, profile: "other")).current
-        XCTAssertTrue(CrossBrowserComparison.differences(safari: second, chrome: first).isEmpty)
-        var nodes = try tree().nodes
-        nodes.append(ExternalNode(externalID: "copy", title: "Guide A", url: "https://bookmarkbridge.example/guide?lang=en", parentID: "5", position: 3, protectedRoot: false))
-        let extra = try store().accept(ParsedTree(nodes: nodes, warnings: []), for: key).current
-        let diff = CrossBrowserComparison.differences(safari: second, chrome: extra)
-        XCTAssertEqual(diff.count, 1)
-        XCTAssertEqual(diff.first?.safariCount, 1)
-        XCTAssertEqual(diff.first?.chromeCount, 2)
-    }
-
     func testSavedAndFailedStatesNeverExposeActionableChanges() throws {
         var state = SourceViewState()
         state.observation = try store().accept(tree(), for: key)
@@ -240,25 +227,177 @@ final class BookmarkTests: XCTestCase {
         XCTAssertThrowsError(try FramedTransport.receive(from: truncated.fileHandleForReading.fileDescriptor, limit: FramedTransport.requestLimit))
     }
 
-    func testCrossBrowserComparisonKeepsFolderNamesSeparateFromPathSeparators() throws {
-        let folders = [
-            ExternalNode(externalID: "root", title: "", url: nil, parentID: nil, position: 0, protectedRoot: true),
-            ExternalNode(externalID: "a", title: "A", url: nil, parentID: "root", position: 0, protectedRoot: false),
-            ExternalNode(externalID: "b", title: "B", url: nil, parentID: "a", position: 0, protectedRoot: false),
-            ExternalNode(externalID: "joined", title: "A / B", url: nil, parentID: "root", position: 1, protectedRoot: false),
-        ]
-        let safari = try store().accept(ParsedTree(nodes: folders + [
-            ExternalNode(externalID: "leaf", title: "Leaf", url: "https://same.test", parentID: "b", position: 0, protectedRoot: false),
-        ], warnings: []), for: SourceKey(source: .safari, profile: "paths")).current
-        let chrome = try store().accept(ParsedTree(nodes: folders + [
-            ExternalNode(externalID: "leaf", title: "Leaf", url: "https://same.test", parentID: "joined", position: 0, protectedRoot: false),
-        ], warnings: []), for: key).current
-        let differences = CrossBrowserComparison.differences(safari: safari, chrome: chrome)
-        XCTAssertEqual(differences.count, 2)
-        XCTAssertEqual(Set(differences.map(\.id)).count, 2)
-        XCTAssertEqual(Set(differences.map(\.path)).count, 2)
-        XCTAssertTrue(differences.contains { $0.safariCount == 1 && $0.chromeCount == 0 })
-        XCTAssertTrue(differences.contains { $0.safariCount == 0 && $0.chromeCount == 1 })
+    private func folder(_ id: String, _ title: String, in parent: String, at position: Int = 0) -> ExternalNode {
+        ExternalNode(externalID: id, title: title, url: nil, parentID: parent, position: position, protectedRoot: false)
+    }
+    private func link(_ id: String, _ title: String, _ url: String, in parent: String, at position: Int = 0) -> ExternalNode {
+        ExternalNode(externalID: id, title: title, url: url, parentID: parent, position: position, protectedRoot: false)
+    }
+    private func safariSnapshot(_ items: [ExternalNode]) throws -> BrowserSnapshot {
+        try store().accept(ParsedTree(nodes: [
+            ExternalNode(externalID: "safari-root", title: "", url: nil, parentID: nil, position: 0, protectedRoot: true),
+            ExternalNode(externalID: "safari-bar", title: "BookmarksBar", url: nil, parentID: "safari-root", position: 0, protectedRoot: true),
+            ExternalNode(externalID: "safari-menu", title: "BookmarksMenu", url: nil, parentID: "safari-root", position: 1, protectedRoot: true),
+        ] + items, warnings: []), for: SourceKey(source: .safari, profile: "comparison")).current
+    }
+    private func chromeSnapshot(_ items: [ExternalNode]) throws -> BrowserSnapshot {
+        try store().accept(ParsedTree(nodes: [
+            ExternalNode(externalID: "0", title: "", url: nil, parentID: nil, position: 0, protectedRoot: true),
+            ExternalNode(externalID: "1", title: "Bookmarks bar", url: nil, parentID: "0", position: 0, protectedRoot: true),
+            ExternalNode(externalID: "2", title: "Other bookmarks", url: nil, parentID: "0", position: 1, protectedRoot: true),
+        ] + items, warnings: []), for: SourceKey(source: .chrome, profile: "comparison")).current
+    }
+    private func nodeID(_ externalID: String, in snapshot: BrowserSnapshot) throws -> UUID {
+        try XCTUnwrap(snapshot.nodes.first { $0.externalID == externalID }).id
+    }
+
+    func testMappedBarRootsWithSameContentHaveNoDifferences() throws {
+        let safari = try safariSnapshot([
+            folder("s-work", "Work", in: "safari-bar"),
+            link("s-docs", "Docs", "https://docs.test", in: "s-work"),
+            link("s-news", "News", "https://news.test", in: "safari-bar", at: 1),
+        ])
+        let chrome = try chromeSnapshot([
+            folder("c-work", "Work", in: "1"),
+            link("c-docs", "Docs", "https://docs.test", in: "c-work"),
+            link("c-news", "News", "https://news.test", in: "1", at: 1),
+        ])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.safari, [:])
+        XCTAssertEqual(diff.chrome, [:])
+    }
+
+    func testMappedMenuAndOtherRootsWithSameContentHaveNoDifferences() throws {
+        let safari = try safariSnapshot([
+            folder("s-reading", "Reading", in: "safari-menu"),
+            link("s-article", "Article", "https://article.test", in: "s-reading"),
+        ])
+        let chrome = try chromeSnapshot([
+            folder("c-reading", "Reading", in: "2"),
+            link("c-article", "Article", "https://article.test", in: "c-reading"),
+        ])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.safari, [:])
+        XCTAssertEqual(diff.chrome, [:])
+    }
+
+    func testItemOnlyInSafariIsReportedOnTheSafariSide() throws {
+        let safari = try safariSnapshot([
+            link("s-shared", "Shared", "https://shared.test", in: "safari-bar"),
+            link("s-only", "Only", "https://only.test", in: "safari-bar", at: 1),
+        ])
+        let chrome = try chromeSnapshot([link("c-shared", "Shared", "https://shared.test", in: "1")])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.safari, [try nodeID("s-only", in: safari): CrossBrowserDiff.Counts(safari: 1, chrome: 0)])
+        XCTAssertEqual(diff.chrome, [:])
+    }
+
+    func testCountMismatchMarksEveryItemWithBothCounts() throws {
+        let safari = try safariSnapshot([link("s-dup", "Guide", "https://guide.test", in: "safari-bar")])
+        let chrome = try chromeSnapshot([
+            link("c-dup-1", "Guide", "https://guide.test", in: "1"),
+            link("c-dup-2", "Guide", "https://guide.test", in: "1", at: 1),
+            link("c-dup-3", "Guide", "https://guide.test", in: "1", at: 2),
+        ])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        let counts = CrossBrowserDiff.Counts(safari: 1, chrome: 3)
+        XCTAssertEqual(diff.safari, [try nodeID("s-dup", in: safari): counts])
+        XCTAssertEqual(diff.chrome, [
+            try nodeID("c-dup-1", in: chrome): counts,
+            try nodeID("c-dup-2", in: chrome): counts,
+            try nodeID("c-dup-3", in: chrome): counts,
+        ])
+    }
+
+    func testOrderOnlyDifferenceIsNotADifference() throws {
+        let safari = try safariSnapshot([
+            link("s-a", "A", "https://a.test", in: "safari-bar", at: 0),
+            link("s-b", "B", "https://b.test", in: "safari-bar", at: 1),
+        ])
+        let chrome = try chromeSnapshot([
+            link("c-b", "B", "https://b.test", in: "1", at: 0),
+            link("c-a", "A", "https://a.test", in: "1", at: 1),
+        ])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.safari, [:])
+        XCTAssertEqual(diff.chrome, [:])
+    }
+
+    func testItemUnderUnmappedRootIsADifference() throws {
+        let safari = try safariSnapshot([link("s-shared", "Shared", "https://shared.test", in: "safari-bar")])
+        let chrome = try chromeSnapshot([
+            link("c-shared", "Shared", "https://shared.test", in: "1"),
+            ExternalNode(externalID: "3", title: "Mobile bookmarks", url: nil, parentID: "0", position: 2, protectedRoot: true),
+            link("c-phone", "Phone", "https://phone.test", in: "3"),
+        ])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.chrome[try nodeID("c-phone", in: chrome)], CrossBrowserDiff.Counts(safari: 0, chrome: 1))
+        XCTAssertNil(diff.chrome[try nodeID("c-shared", in: chrome)])
+        XCTAssertEqual(diff.safari, [:])
+    }
+
+    func testFolderTitlesContainingSeparatorsStayDistinct() throws {
+        let safari = try safariSnapshot([
+            folder("s-a", "A", in: "safari-bar"),
+            folder("s-b", "B", in: "s-a"),
+            folder("s-joined", "A / B", in: "safari-bar", at: 1),
+            link("s-leaf", "Leaf", "https://same.test", in: "s-b"),
+        ])
+        let chrome = try chromeSnapshot([
+            folder("c-a", "A", in: "1"),
+            folder("c-b", "B", in: "c-a"),
+            folder("c-joined", "A / B", in: "1", at: 1),
+            link("c-leaf", "Leaf", "https://same.test", in: "c-joined"),
+        ])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.safari, [try nodeID("s-leaf", in: safari): CrossBrowserDiff.Counts(safari: 1, chrome: 0)])
+        XCTAssertEqual(diff.chrome, [try nodeID("c-leaf", in: chrome): CrossBrowserDiff.Counts(safari: 0, chrome: 1)])
+    }
+
+    func testVisibleNodesAreDifferingItemsAndTheirAncestors() throws {
+        let safari = try safariSnapshot([
+            folder("s-outer", "Outer", in: "safari-bar"),
+            folder("s-inner", "Inner", in: "s-outer"),
+            link("s-same", "Same", "https://same.test", in: "s-inner"),
+            link("s-deep", "Deep", "https://deep.test", in: "s-inner", at: 1),
+            folder("s-other", "Other", in: "safari-bar", at: 1),
+            link("s-other-link", "Other Link", "https://other.test", in: "s-other"),
+        ])
+        let chrome = try chromeSnapshot([
+            folder("c-outer", "Outer", in: "1"),
+            folder("c-inner", "Inner", in: "c-outer"),
+            link("c-same", "Same", "https://same.test", in: "c-inner"),
+            folder("c-other", "Other", in: "1", at: 1),
+            link("c-other-link", "Other Link", "https://other.test", in: "c-other"),
+        ])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        let expected = try Set(["safari-root", "safari-bar", "s-outer", "s-inner", "s-deep"].map { try nodeID($0, in: safari) })
+        XCTAssertEqual(diff.visibleNodeIDs(in: safari), expected)
+    }
+
+    func testUserFolderNamedLikeARootIsNotMapped() throws {
+        let safari = try safariSnapshot([
+            folder("s-named", "BookmarksBar", in: "safari-menu"),
+            link("s-inner", "Inner", "https://inner.test", in: "s-named"),
+        ])
+        let chrome = try chromeSnapshot([
+            folder("c-named", "BookmarksBar", in: "2"),
+            link("c-inner", "Inner", "https://inner.test", in: "c-named"),
+        ])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.safari, [:])
+        XCTAssertEqual(diff.chrome, [:])
+    }
+
+    func testSideWithoutDifferencesHasNoVisibleNodes() throws {
+        let safari = try safariSnapshot([
+            link("s-shared", "Shared", "https://shared.test", in: "safari-bar"),
+            link("s-only", "Only", "https://only.test", in: "safari-bar", at: 1),
+        ])
+        let chrome = try chromeSnapshot([link("c-shared", "Shared", "https://shared.test", in: "1")])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.visibleNodeIDs(in: chrome), [])
+        XCTAssertFalse(diff.visibleNodeIDs(in: safari).isEmpty)
     }
 
     @MainActor
