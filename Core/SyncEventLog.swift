@@ -110,6 +110,7 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
     case held(SyncLogReason), applyFailed(SyncLogReason)
     case paused, resumed, cancelled, reviewClosed
     case error(Activity, SyncLogReason)
+    case manualEdit(BrowserSource, SyncLogPhase)
 
     enum Activity: String, Codable, Sendable {
         case safariAcquisition, chromeAcquisition
@@ -156,6 +157,7 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
         case .cancelled: return (String(localized: "Cancelled sync plan"), nil)
         case .reviewClosed: return (String(localized: "Closed sync plan for review"), String(localized: "Saved the Chrome findings in Operation History."))
         case .error(let activity, let reason): return (activity.label, reason.label)
+        case .manualEdit(let browser, let phase): return (String(localized: "Edited \(browser.label) manually"), phase.label)
         }
     }
 

@@ -613,3 +613,32 @@ enum ChromeSyncExecution {
                      protectedRoot: old.protectedRoot, unmodifiable: old.unmodifiable)
     }
 }
+
+/// A single edit that the user makes by hand in one browser's managed folder.
+enum ManualEdit: Equatable, Sendable {
+    case delete(id: String)
+    case moveUp(id: String)
+    case moveDown(id: String)
+    case createFolder(parentID: String, title: String)
+}
+
+struct ManualEditOptions: Equatable, Sendable {
+    var delete = false
+    var moveUp = false
+    var moveDown = false
+    var createFolder = false
+}
+
+extension BrowserSnapshot {
+    /// Edits that can be offered for `node` of the Safari snapshot inside the managed folder of `scope`.
+    func manualEditOptions(for node: BookmarkNode, scope: ManagedScope) -> ManualEditOptions {
+        fatalError("skeleton: not implemented")
+    }
+}
+
+extension SyncCoordinator {
+    /// Applies one edit to Safari only. The sync baseline is left untouched so the next sync plans the change for Chrome.
+    func editSafari(_ edit: ManualEdit, observed: BrowserSnapshot, scope: ManagedScope) throws -> Observation {
+        fatalError("skeleton: not implemented")
+    }
+}

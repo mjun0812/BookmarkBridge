@@ -501,6 +501,16 @@ final class PreviewModel: ObservableObject {
                                                   accepted: accepted, nodeCount: count, error: error))
     }
 
+    @Published var editError: String?
+
+    func safariEditOptions(for node: BookmarkNode) -> ManualEditOptions {
+        fatalError("skeleton: not implemented")
+    }
+
+    func editSafari(_ edit: ManualEdit) async {
+        fatalError("skeleton: not implemented")
+    }
+
     var canReviewSync: Bool { !sample && safari.canPreview && chrome.canPreview && installationID != nil && !busyApplying }
     var canManage: Bool { !paused && canReviewSync }
 
