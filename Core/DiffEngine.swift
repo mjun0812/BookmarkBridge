@@ -26,10 +26,22 @@ enum DiffEngine {
     }
 }
 
+/// How a differing item reads when one browser is taken as the base: only in the base, only in the other browser, or in both with different counts.
+enum DiffMark: Equatable {
+    case removed, added, changed
+}
+
 struct CrossBrowserDiff: Equatable {
     struct Counts: Equatable {
         let safari: Int
         let chrome: Int
+
+        func mark(base: BrowserSource) -> DiffMark {
+            let (inBase, inOther) = base == .safari ? (safari, chrome) : (chrome, safari)
+            if inOther == 0 { return .removed }
+            if inBase == 0 { return .added }
+            return .changed
+        }
     }
     /// Differing nodes of each snapshot, keyed by node ID, with the number of nodes sharing the same key in both browsers.
     let safari: [UUID: Counts]

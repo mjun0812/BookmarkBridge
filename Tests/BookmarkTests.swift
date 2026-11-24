@@ -309,6 +309,18 @@ final class BookmarkTests: XCTestCase {
         ])
     }
 
+    func testDiffMarkWithSafariAsBase() {
+        XCTAssertEqual(CrossBrowserDiff.Counts(safari: 1, chrome: 0).mark(base: .safari), .removed)
+        XCTAssertEqual(CrossBrowserDiff.Counts(safari: 0, chrome: 1).mark(base: .safari), .added)
+        XCTAssertEqual(CrossBrowserDiff.Counts(safari: 1, chrome: 3).mark(base: .safari), .changed)
+    }
+
+    func testDiffMarkWithChromeAsBase() {
+        XCTAssertEqual(CrossBrowserDiff.Counts(safari: 1, chrome: 0).mark(base: .chrome), .added)
+        XCTAssertEqual(CrossBrowserDiff.Counts(safari: 0, chrome: 1).mark(base: .chrome), .removed)
+        XCTAssertEqual(CrossBrowserDiff.Counts(safari: 1, chrome: 3).mark(base: .chrome), .changed)
+    }
+
     func testOrderOnlyDifferenceIsNotADifference() throws {
         let safari = try safariSnapshot([
             link("s-a", "A", "https://a.test", in: "safari-bar", at: 0),

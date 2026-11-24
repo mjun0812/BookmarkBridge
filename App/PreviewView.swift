@@ -3,6 +3,7 @@ import SwiftUI
 struct PreviewView: View {
     @ObservedObject var model: PreviewModel
     @State private var differencesOnly = false
+    @State private var base = BrowserSource.safari
     var body: some View {
         VStack(spacing: 0) {
             if model.sample || model.paused || model.startupError != nil {
@@ -43,9 +44,15 @@ struct PreviewView: View {
     @ViewBuilder private var bookmarkTrees: some View {
         let canCompare = model.safari.canPreview && model.chrome.canPreview
         VStack(alignment: .leading, spacing: 0) {
-            Toggle("Show Differences Only", isOn: Binding(get: { canCompare && differencesOnly }, set: { differencesOnly = $0 }))
-                .toggleStyle(.switch).disabled(!canCompare)
-                .padding(.horizontal, 20).padding(.vertical, 10)
+            HStack(spacing: 20) {
+                Toggle("Show Differences Only", isOn: Binding(get: { canCompare && differencesOnly }, set: { differencesOnly = $0 }))
+                    .toggleStyle(.switch).disabled(!canCompare)
+                if canCompare && differencesOnly {
+                    Picker("Base Browser", selection: $base) {
+                        ForEach(BrowserSource.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }.pickerStyle(.segmented).fixedSize()
+                }
+            }.padding(.horizontal, 20).padding(.vertical, 10)
             if canCompare, differencesOnly,
                let safari = model.safari.observation?.current, let chrome = model.chrome.observation?.current {
                 let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
@@ -53,14 +60,14 @@ struct PreviewView: View {
                     ContentUnavailableView("No differences", systemImage: "checkmark.circle")
                 } else {
                     HSplitView {
-                        BrowserPane(source: .safari, state: model.safari, diff: diff)
-                        BrowserPane(source: .chrome, state: model.chrome, diff: diff)
+                        BrowserPane(source: .safari, state: model.safari, diff: diff, base: base)
+                        BrowserPane(source: .chrome, state: model.chrome, diff: diff, base: base)
                     }
                 }
             } else {
                 HSplitView {
-                    BrowserPane(source: .safari, state: model.safari, diff: nil)
-                    BrowserPane(source: .chrome, state: model.chrome, diff: nil)
+                    BrowserPane(source: .safari, state: model.safari, diff: nil, base: base)
+                    BrowserPane(source: .chrome, state: model.chrome, diff: nil, base: base)
                 }
             }
         }
@@ -121,6 +128,7 @@ private struct BrowserPane: View {
     let state: SourceViewState
     /// When set, only the differing items of this browser and their ancestors are shown.
     let diff: CrossBrowserDiff?
+    let base: BrowserSource
     var body: some View {
         VStack(alignment: .leading) {
             SourceHeader(source: source, state: state)
@@ -132,13 +140,13 @@ private struct BrowserPane: View {
                         ContentUnavailableView("No differing items in \(source.label)", systemImage: "checkmark.circle")
                     } else {
                         List(TreeItem.roots(snapshot, keeping: diff.visibleNodeIDs(in: snapshot))) { item in
-                            DifferenceTreeRow(item: item, source: source, differing: differing)
+                            DifferenceTreeRow(item: item, source: source, differing: differing, base: base)
                         }
                     }
                 } else {
                     List {
                         OutlineGroup(TreeItem.roots(snapshot), children: \.children) { item in
-                            TreeRow(node: item.node, source: source, counts: nil)
+                            TreeRow(node: item.node, source: source, counts: nil, base: base)
                         }
                     }
                 }
@@ -156,16 +164,17 @@ private struct DifferenceTreeRow: View {
     let item: TreeItem
     let source: BrowserSource
     let differing: [UUID: CrossBrowserDiff.Counts]
+    let base: BrowserSource
     @State private var expanded = true
     var body: some View {
         if let children = item.children {
             DisclosureGroup(isExpanded: $expanded) {
-                ForEach(children) { DifferenceTreeRow(item: $0, source: source, differing: differing) }
+                ForEach(children) { DifferenceTreeRow(item: $0, source: source, differing: differing, base: base) }
             } label: {
-                TreeRow(node: item.node, source: source, counts: differing[item.id])
+                TreeRow(node: item.node, source: source, counts: differing[item.id], base: base)
             }
         } else {
-            TreeRow(node: item.node, source: source, counts: differing[item.id])
+            TreeRow(node: item.node, source: source, counts: differing[item.id], base: base)
         }
     }
 }
@@ -174,11 +183,16 @@ private struct TreeRow: View {
     let node: BookmarkNode
     let source: BrowserSource
     let counts: CrossBrowserDiff.Counts?
+    let base: BrowserSource
     var body: some View {
+        let mark = counts?.mark(base: base)
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
+                if let mark, let symbol = mark.symbol {
+                    Image(systemName: symbol).font(.caption.weight(.bold)).foregroundStyle(mark.tint)
+                }
                 Label(node.title.isEmpty ? source.label : title, systemImage: node.url == nil ? "folder" : "bookmark")
-                if let counts {
+                if let counts, let mark {
                     Group {
                         switch (counts.safari, counts.chrome) {
                         case (_, 0): Text("Safari only")
@@ -186,17 +200,40 @@ private struct TreeRow: View {
                         default: Text("Safari \(counts.safari) / Chrome \(counts.chrome)")
                         }
                     }
-                    .font(.caption.weight(.medium)).foregroundStyle(.orange)
+                    .font(.caption.weight(.medium))
                     .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(.orange.opacity(0.12), in: Capsule())
+                    .background(mark.tint.opacity(0.35), in: Capsule())
                 }
             }
             if let url = node.url { Text(url).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
-        }.padding(.vertical, 3)
+        }
+        .padding(.vertical, 3)
+        // Negative padding lets the tint reach past the content without shifting differing rows against their uncolored ancestors.
+        .background {
+            if let mark { RoundedRectangle(cornerRadius: 5).fill(mark.tint.opacity(0.12)).padding(.horizontal, -6) }
+        }
     }
 
     private var title: String {
         source == .safari && node.protectedRoot ? node.title.safariDisplayPath() : node.title
+    }
+}
+
+private extension DiffMark {
+    var tint: Color {
+        switch self {
+        case .removed: .red
+        case .added: .green
+        case .changed: .yellow
+        }
+    }
+
+    var symbol: String? {
+        switch self {
+        case .removed: "minus"
+        case .added: "plus"
+        case .changed: nil
+        }
     }
 }
 
