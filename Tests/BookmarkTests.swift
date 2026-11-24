@@ -715,6 +715,111 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    private func modelReadingSafari(_ data: Data, permissions: Int) throws -> (model: PreviewModel, input: URL) {
+        let input = directory.appendingPathComponent(UUID().uuidString + ".plist")
+        try data.write(to: input)
+        try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: input.path)
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return (PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false), input)
+    }
+
+    @MainActor
+    func testPermissionDenialRequestsTheAccessGuide() async throws {
+        let model = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000).model
+        XCTAssertFalse(model.showsAccessGuide)
+        XCTAssertFalse(model.canShowAccessGuide)
+        await model.refreshSafari()
+        XCTAssertTrue(model.showsAccessGuide)
+        XCTAssertTrue(model.canShowAccessGuide)
+    }
+
+    @MainActor
+    func testAccessGuideIsNotReopenedAutomaticallyAfterBeingClosed() async throws {
+        let model = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000).model
+        await model.refreshSafari()
+        XCTAssertTrue(model.showsAccessGuide)
+        model.showsAccessGuide = false
+        await model.refreshSafari()
+        XCTAssertTrue(model.safari.needsFullDiskAccess)
+        XCTAssertFalse(model.showsAccessGuide)
+    }
+
+    @MainActor
+    func testAccessGuideCanBeReopenedManually() async throws {
+        let model = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000).model
+        await model.refreshSafari()
+        model.showsAccessGuide = false
+        await model.refreshSafari()
+        model.requestAccessGuide()
+        XCTAssertTrue(model.showsAccessGuide)
+    }
+
+    @MainActor
+    func testSampleModeNeverRequestsTheAccessGuide() async throws {
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: directory, defaults: defaults, sample: true)
+        await model.refreshSafari()
+        model.safari.fail(AcquisitionError.permissionDenied)
+        XCTAssertFalse(model.canShowAccessGuide)
+        model.requestAccessGuide()
+        XCTAssertFalse(model.showsAccessGuide)
+    }
+
+    func testSafariReadabilityProbeFollowsFilePermissions() throws {
+        let input = directory.appendingPathComponent("probe.plist")
+        try fixture("safari-sample", "plist").write(to: input)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
+        XCTAssertFalse(SafariReader.isReadable(input))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: input.path)
+        XCTAssertTrue(SafariReader.isReadable(input))
+    }
+
+    @MainActor
+    func testAccessCheckLeavesNoTraceWhileDenied() async throws {
+        let model = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000).model
+        await model.refreshSafari()
+        let log = try XCTUnwrap(model.syncEvents)
+        let eventCount = try log.entries().count
+        let error = model.safari.error
+        await model.checkAccess()
+        XCTAssertEqual(try log.entries().count, eventCount)
+        XCTAssertEqual(model.safari.phase, .failed)
+        XCTAssertEqual(model.safari.error, error)
+        XCTAssertTrue(model.safari.needsFullDiskAccess)
+        XCTAssertFalse(model.accessGranted)
+    }
+
+    @MainActor
+    func testAccessCheckRefreshesSafariOnceReadable() async throws {
+        let (model, input) = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000)
+        await model.refreshSafari()
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: input.path)
+        await model.checkAccess()
+        XCTAssertTrue(model.safari.canPreview)
+        XCTAssertFalse(model.safari.needsFullDiskAccess)
+        XCTAssertTrue(model.accessGranted)
+    }
+
+    @MainActor
+    func testAccessCheckDoesNotRepeatTheReadAfterAccessIsConfirmed() async throws {
+        let model = try modelReadingSafari(Data("not a property list".utf8), permissions: 0o600).model
+        let log = try XCTUnwrap(model.syncEvents)
+        let initialCount = try log.entries().count
+        await model.checkAccess()
+        XCTAssertTrue(model.accessGranted)
+        XCTAssertEqual(model.safari.phase, .failed)
+        let countAfterRead = try log.entries().count
+        XCTAssertGreaterThan(countAfterRead, initialCount)
+        await model.checkAccess()
+        XCTAssertEqual(try log.entries().count, countAfterRead)
+        XCTAssertTrue(model.accessGranted)
+    }
+
+    @MainActor
     func testPausePersistsAndResumeAndWakeRequireNewChromeObservation() async throws {
         let input = directory.appendingPathComponent("safari.plist")
         try fixture("safari-sample", "plist").write(to: input)

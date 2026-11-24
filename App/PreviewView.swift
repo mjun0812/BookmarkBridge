@@ -28,7 +28,7 @@ struct PreviewView: View {
             TabView {
                 bookmarkTrees.tabItem { Label("Bookmark Trees", systemImage: "folder") }
                 HSplitView {
-                    ChangesPane(source: .safari, state: model.safari)
+                    ChangesPane(source: .safari, state: model.safari, openAccessGuide: safariAccessGuide)
                     ChangesPane(source: .chrome, state: model.chrome)
                 }.tabItem { Label("Changes Since Last Read", systemImage: "clock.arrow.circlepath") }
                 SyncPane(model: model).tabItem { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }
@@ -39,6 +39,10 @@ struct PreviewView: View {
                 Label("Refresh Safari", systemImage: "arrow.clockwise")
             }
         }
+    }
+
+    private var safariAccessGuide: (@MainActor () -> Void)? {
+        model.canShowAccessGuide ? model.requestAccessGuide : nil
     }
 
     @ViewBuilder private var bookmarkTrees: some View {
@@ -60,13 +64,13 @@ struct PreviewView: View {
                     ContentUnavailableView("No differences", systemImage: "checkmark.circle")
                 } else {
                     HSplitView {
-                        BrowserPane(source: .safari, state: model.safari, diff: diff, base: base)
+                        BrowserPane(source: .safari, state: model.safari, diff: diff, base: base, openAccessGuide: safariAccessGuide)
                         BrowserPane(source: .chrome, state: model.chrome, diff: diff, base: base)
                     }
                 }
             } else {
                 HSplitView {
-                    BrowserPane(source: .safari, state: model.safari, diff: nil, base: base)
+                    BrowserPane(source: .safari, state: model.safari, diff: nil, base: base, openAccessGuide: safariAccessGuide)
                     BrowserPane(source: .chrome, state: model.chrome, diff: nil, base: base)
                 }
             }
@@ -77,7 +81,7 @@ struct PreviewView: View {
 private struct SourceHeader: View {
     let source: BrowserSource
     let state: SourceViewState
-    @Environment(\.openURL) private var openURL
+    let openAccessGuide: (@MainActor () -> Void)?
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(source.label).font(.title2.weight(.semibold))
@@ -90,10 +94,8 @@ private struct SourceHeader: View {
                 }
             }.font(.callout)
             if let error = state.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
-            if state.phase == .failed && state.needsFullDiskAccess {
-                Button("Open Full Disk Access Settings") {
-                    openURL(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")!)
-                }
+            if let openAccessGuide {
+                Button("Allow Access to Safari Bookmarks", action: openAccessGuide)
             }
         }
     }
@@ -129,9 +131,10 @@ private struct BrowserPane: View {
     /// When set, only the differing items of this browser and their ancestors are shown.
     let diff: CrossBrowserDiff?
     let base: BrowserSource
+    var openAccessGuide: (@MainActor () -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading) {
-            SourceHeader(source: source, state: state)
+            SourceHeader(source: source, state: state, openAccessGuide: openAccessGuide)
             if let snapshot = state.observation?.current {
                 if !state.canPreview { Text("Showing last saved data").foregroundStyle(.orange) }
                 if let diff {
@@ -240,9 +243,10 @@ private extension DiffMark {
 private struct ChangesPane: View {
     let source: BrowserSource
     let state: SourceViewState
+    var openAccessGuide: (@MainActor () -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading) {
-            SourceHeader(source: source, state: state)
+            SourceHeader(source: source, state: state, openAccessGuide: openAccessGuide)
             if state.canPreview, let observation = state.observation {
                 let changes = observation.changes
                 if changes.isEmpty {
