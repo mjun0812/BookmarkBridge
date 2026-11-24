@@ -128,7 +128,7 @@ private struct AccessGuideView: View {
             }
             Divider()
             if model.accessGranted {
-                Label("Access confirmed. You can close this window.", systemImage: "checkmark.circle.fill")
+                Label("Access confirmed.", systemImage: "checkmark.circle.fill")
                     .foregroundStyle(.green)
             } else {
                 HStack(spacing: 8) {
@@ -152,6 +152,9 @@ private struct AccessGuideView: View {
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
                 await model.checkAccess()
             }
+            // Leave the confirmation visible long enough to be read before the window closes itself.
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            model.showsAccessGuide = false
         }
     }
 }
