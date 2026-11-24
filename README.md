@@ -2,7 +2,7 @@
 
 [Japanese](README_ja.md)
 
-BookmarkBridge is a macOS menu bar app that compares Safari and Chrome bookmarks and syncs the contents of a folder you choose in each browser. It supports adding, updating, and deleting folders and bookmarks. It can also move items and change their order. Use the sync preview to review the first sync, conflicts, deletions, and large changes.
+BookmarkBridge is a macOS menu bar app that compares Safari and Chrome bookmarks and syncs the contents of one folder you choose in each browser. It can add, update, move, reorder and delete folders and bookmarks. Use the sync preview to review the first sync, conflicts, deletions and large changes.
 
 Comparison, backups, and sync run locally on your Mac. If a sync is interrupted, the app reads both browsers again and checks what happened against the operation history before continuing.
 
@@ -61,8 +61,12 @@ The bundled data appears in **Bookmark Trees** and **Browser Differences**. Repe
      "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
    ```
 
-5. Use the same profile key in the app and the extension. Both default to `chrome-default`. To change it, go to **Sync** → **Managed Folders** → **Chrome Connection Details** in the app. Enter the key and click **Select**. Enter the same key under **Connection Settings** in the extension. Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores.
-6. In the app, choose **Open Comparison**, go to **Bookmark Trees**, and click **Refresh Safari**. In the Chrome profile from step 3, open the extension and click **Read and Send to App**. The extension shows the number of items received and the app shows **Last read succeeded** for both browsers.
+5. Use the same profile key in the app and extension. The default is `chrome-default` in both.
+   To change the key, open **Sync** → **Managed Folders** → **Chrome Connection Details** in the app. Enter a key and click **Select**.
+   Enter the same key under **Connection Settings** in the extension. Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores.
+6. In the app, choose **Open Comparison**, go to **Bookmark Trees**, and click **Refresh Safari**.
+   In the Chrome profile from step 3, open the extension and click **Read and Send to App**.
+   The connection is ready when the extension shows the number of items received and the app shows **Last read succeeded** for both browsers.
 
 If you cannot connect, check each browser’s read status in **Bookmark Trees**. If Chrome fails to update, verify that the app is open and the extension is loaded in the correct profile. Make sure the profile keys match and the Native Host is registered with the correct absolute path.
 
@@ -72,7 +76,7 @@ Quit the app before replacing the installed app and Native Host with a new build
 
 If you moved the Native Host, locate `com.mjun0812.bookmarkbridge.json` in the registration directory and move it aside. The registration script stops if a registration file already exists. Repeat step 4 with the new absolute path.
 
-Once everything is in place, launch the app in regular mode and repeat step 6 to check the connection.
+After the update or move, launch the app in regular mode and repeat step 6 to check the connection.
 
 ## Reading Safari
 
@@ -82,7 +86,7 @@ If access is missing, the app displays an error with instructions. Safari uses a
 
 ## Connecting Chrome
 
-BookmarkBridge works with one Chrome profile at a time. Load `ChromeExtension/` unpacked in Developer mode without the Chrome Web Store. The extension reads the bookmark tree with `getTree()` and sends it through the Native Host and a UNIX socket restricted to the current user.
+BookmarkBridge works with one Chrome profile at a time. Load `ChromeExtension/` unpacked in Developer mode without the Chrome Web Store. When you click a button in the extension to read bookmarks, it calls `getTree()`. The data reaches the app through the Native Host and a UNIX socket restricted to the current user.
 
 The extension also reads the full tree at startup, when bookmarks change, and on an alarm about every two minutes. Reads and writes run serially, and overlapping change events are combined. **Read and Send to App** reads the bookmarks. **Check and Apply Sync** reads them and checks for sync changes. The extension uses the bookmarks API to apply changes from approved plans or plans that qualify for automatic sync.
 
@@ -94,9 +98,9 @@ If Chrome policy restricts Developer mode or Native Messaging, check with your a
 
 ## Bookmark trees and comparison
 
-Each browser has a read status. **Last read succeeded** reports the time of the last successful read. Check the browser itself for its current running state and cloud sync progress. **Saved, awaiting refresh** shows a reference snapshot from before the app restarted. Comparisons become available after a successful read, and saved trees remain available during a refresh or after an error.
+The app shows the read status for each browser. **Last read succeeded** reports the time of the last successful read. Check the browser for its current running state and cloud sync progress. **Saved, awaiting refresh** shows the tree saved before the app restarted. Comparisons become available after a successful read. During a refresh or after an error, only the saved tree is available.
 
-If Chrome has sent no successful read for five minutes, the app marks it as awaiting refresh at the next scheduled check. When a scheduled read finds identical data, the app keeps the previous changes and sync preview and updates the observation time.
+If more than five minutes pass without a successful Chrome read, the app marks it as awaiting refresh at the next scheduled check. When a scheduled read finds identical data, the app keeps the previous changes and sync preview and updates the observation time.
 
 | Tab                     | What it shows                                                                                                                    |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -125,15 +129,20 @@ The first sync pairs items when their title, URL, and type match under correspon
 
 The app compares titles, URLs, parent folders, and order against the last state verified in both browsers. When a conflict puts sync on hold, compare the full paths and values in the preview and choose which version to keep for each conflict. If a folder was deleted on one side and its descendants were edited on the other, choose a version for the whole subtree. If an item moved outside a managed folder or combined moves would create a folder cycle, review the hierarchy in the browsers and refresh.
 
-After the first sync, small changes without deletions or conflicts apply automatically on scheduled reads. Approve deletions for each plan. A plan needs approval again when changes affect at least 25 items in a browser, or when they affect at least 2 items and at least 10% of the items previously in scope. This also applies when adding at least 2 items to a managed folder with no items in scope. For each browser, the preview lists the number of operations and compares the affected item count with the original scope. It also shows the percentage and explains why approval is needed. Sync pauses during read errors or while a large drop is awaiting confirmation. Any deletion proposed by sync still requires approval in the preview.
+After the first sync, small changes without deletions or conflicts apply automatically on scheduled reads. Approve deletions for each plan.
+The app asks for approval again when a browser would have at least 25 affected items, or at least 2 affected items that account for 10% or more of the items previously in scope. It also asks when adding at least 2 items to a managed folder with no items in scope.
+For each browser, the preview compares the affected item count with the original item count and shows the percentage affected. It also shows the operation count and the reason for approval.
 
-Before writing, the app saves snapshots of both browsers and operation IDs in SQLite. A Chrome create operation first uses a temporary title. The app reads Chrome again to confirm the new item ID before setting the final title. If the connection is interrupted, the app compares the extension’s recorded attempt with a new bookmark tree. When creation cannot be verified, the app stops retries to prevent duplicates.
+Sync pauses after a failed read or while a large drop awaits confirmation. After confirming the drop, approve any deletions proposed by sync in the preview.
+
+Before writing, the app saves snapshots of both browsers and operation IDs in SQLite. In Chrome, it creates an item with a temporary title and reads Chrome again to confirm the item ID before setting the final title. If the connection drops, the app compares the extension’s recorded attempt with a new bookmark tree before continuing. If it cannot verify that the item was created, it stops retries to prevent duplicates.
 
 If that happens, use **Preview** to find the affected item and temporary title in the Chrome profile you sync. The profile key is under **Managed Folders** → **Chrome Connection Details**. If you find an item with the temporary title, check whether it is the intended item. Set the final title in Chrome or clear out duplicates as appropriate. Record what you found and click **Record Findings and Close Plan for Review**. Operation History keeps the operation ID, recorded attempt, findings, and pre-apply backup. Run **Refresh Safari** and **Read and Send to App**, then review and approve a new preview. A mismatch between the planned and actual URL also puts sync on hold.
 
 ### Excluding items from sync
 
-After approving a folder pairing, open **Sync** → **Managed Folders** → **Exclude from Sync**. Choose a subfolder or enter a URL or domain pattern, then click **Add**. Click **Delete** beside a rule to remove it. Complete or cancel the approved plan before editing rules. Create a new preview after editing. Expand **Excluded Items** to see the path and URL for each browser. Approve and complete the new plan to resume automatic sync.
+After approving a folder pairing, open **Sync** → **Managed Folders** → **Exclude from Sync**. Choose a subfolder or enter a URL or domain pattern. Click **Add** to save it or **Delete** beside a rule to remove it.
+Complete or cancel the approved plan before editing rules. Create a new preview after editing. Expand **Excluded Items** to see the path and URL for each browser. Approve and complete the new plan to resume automatic sync.
 
 Subfolder rules match the relative path from each managed folder. A rule for `Work / Drafts` excludes the `Drafts` folder within `Work` and all its descendants in both browsers. All folders with the same relative path are excluded.
 
@@ -151,7 +160,7 @@ Quit Safari before applying changes to it. The app copies the original plist int
 
 ## Running in the background and pausing
 
-After placing the app in a fixed location, enable **Open at Login** from the menu. It starts out disabled. The menu shows the actual `SMAppService.mainApp` status, including approval requests and registration failures. **Open Login Items Settings** opens the system settings for approval. Sample Mode leaves the registration alone.
+**Open at Login** is disabled by default. To enable it, place the app in a fixed location and select **Open at Login** from the menu. The menu shows the `SMAppService.mainApp` registration status, including approval requests and registration failures. Use **Open Login Items Settings** to check approval. Sample Mode leaves the registration alone.
 
 **Pause Sync** stays in effect across app restarts. While paused, the app sends no new writes. Choose **Resume and Refresh** to request fresh reads. Commands already sent can finish while paused, so check Operation History and the current Chrome state. Chrome must be open with the extension running to refresh Chrome and resume sync.
 
@@ -159,7 +168,7 @@ After waking the Mac, the app pauses comparison and refreshes Safari. Chrome ref
 
 ## Recovering from a backup
 
-Backups store the full trees of both browsers before changes are applied. Normally the app keeps the last 30 versions. If stored snapshots exceed 100 MiB, the oldest completed records are trimmed first. Evidence for active or unresolved operations can keep more than 30 versions in storage. If protected records reach the limit on their own, the app stops approving new plans that require backups. The limit applies to SQLite snapshots. The Safari Writer keeps copies of the original plist separately in `Safari Backups/`.
+Backups store the full trees of both browsers before changes are applied. The app normally keeps the last 30 versions. If stored snapshots exceed 100 MiB, the app deletes the oldest completed records first. It can keep more than 30 versions to retain evidence for active plans or unresolved operations. If protected records reach the limit on their own, the app stops approving new plans that require backups. This limit applies to SQLite snapshots. The Safari Writer keeps copies of the original plist in `Safari Backups/`.
 
 Find the right version in **Sync** → **Operation History**. Each record shows the pre-apply observation time, managed folders, and counts by change type. **Operation Details** shows the Chrome profile key.
 
@@ -230,7 +239,7 @@ node --check ChromeExtension/popup.js
 node Tests/ChromeApplyTests.js
 ```
 
-To check that Sample Mode opens while logged in to macOS, run the following script with Python 3 installed. It stores synthetic data in a temporary directory.
+To check that Sample Mode opens, log in to macOS, make sure Python 3 is installed, and run the following script. The app stores synthetic data in a temporary directory.
 
 ```sh
 scripts/check-app.sh .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
@@ -242,7 +251,7 @@ Report bugs on [GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues
 
 ## Updating documentation
 
-The Japanese README and the `*_ja.md` files under `docs/` are the source of truth.
+Use the Japanese README and the `*_ja.md` files under `docs/` as the source for documentation.
 The maintainer gives update instructions in Japanese and edits the Japanese originals first.
 Update the corresponding English README or document in the same change.
 When changing text in the app or Chrome extension, update both English and Japanese strings.
