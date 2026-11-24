@@ -611,6 +611,16 @@
         }
       }
     },
+    "Cancel": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル"
+          }
+        }
+      }
+    },
     "Cancel Approved Plan": {
       "localizations": {
         "ja": {
@@ -1061,6 +1071,16 @@
         }
       }
     },
+    "Could Not Edit Safari Bookmarks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariのブックマークを編集できませんでした"
+          }
+        }
+      }
+    },
     "Could not approve managed folders": {
       "localizations": {
         "ja": {
@@ -1321,6 +1341,16 @@
         }
       }
     },
+    "Create": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作成"
+          }
+        }
+      }
+    },
     "Create Sync Preview": {
       "localizations": {
         "ja": {
@@ -1401,12 +1431,32 @@
         }
       }
     },
+    "Delete from Safari?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariから削除しますか?"
+          }
+        }
+      }
+    },
     "Deleted (path from last sync)": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "削除済み (パスは前回同期時)"
+          }
+        }
+      }
+    },
+    "Delete…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除…"
           }
         }
       }
@@ -1441,12 +1491,32 @@
         }
       }
     },
+    "Edited %@ manually": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を手動で編集"
+          }
+        }
+      }
+    },
     "Enter a domain (such as *.example.com) or a URL with a scheme (such as https://example.com/private/*).": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "ドメイン (*.example.com など) またはスキームを含むURL (https://example.com/private/* など) を入力してください。"
+          }
+        }
+      }
+    },
+    "Enter a folder name.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダ名を入力してください。"
           }
         }
       }
@@ -1861,12 +1931,62 @@
         }
       }
     },
+    "Move Down": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下へ移動"
+          }
+        }
+      }
+    },
+    "Move Up": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上へ移動"
+          }
+        }
+      }
+    },
     "Move or Reorder": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "移動・並び替え"
+          }
+        }
+      }
+    },
+    "Name": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名前"
+          }
+        }
+      }
+    },
+    "New Folder": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新規フォルダ"
+          }
+        }
+      }
+    },
+    "New Folder…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新規フォルダ…"
           }
         }
       }
@@ -1997,6 +2117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "未取得"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
           }
         }
       }
@@ -3241,6 +3371,16 @@
         }
       }
     },
+    "The folder is added at the end of “%@”.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」の末尾にフォルダを追加します。"
+          }
+        }
+      }
+    },
     "The folder pairing, exclusion rules, or approved plan changed. Create a new preview.": {
       "localizations": {
         "ja": {
@@ -3317,6 +3457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeの再取得結果が計画と一致しません。操作記録を確認してください。"
+          }
+        }
+      }
+    },
+    "The latest Safari read does not match the edit. Check the Safari bookmarks and the backup.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新のSafariの取得結果が編集内容と一致しません。Safariのブックマークとバックアップを確認してください。"
           }
         }
       }
@@ -3587,6 +3737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同じ除外ルールが登録されています。"
+          }
+        }
+      }
+    },
+    "This folder contains items excluded from sync, so it cannot be deleted here.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期から除外している項目を含むフォルダは、ここでは削除できません。"
           }
         }
       }
@@ -3897,6 +4057,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safariへの書き戻しは無効です。Safari側の変更を手動で反映して再取得してください。"
+          }
+        }
+      }
+    },
+    "“%@” and the %lld items in it will be deleted from Safari. Chrome deletes them only after you approve the deletion in a sync preview.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」と中の%2$lld項目をSafariから削除します。Chromeからは、同期プレビューで削除を承認した後に削除されます。"
+          }
+        }
+      }
+    },
+    "“%@” will be deleted from Safari. Chrome deletes it only after you approve the deletion in a sync preview.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」をSafariから削除します。Chromeからは、同期プレビューで削除を承認した後に削除されます。"
           }
         }
       }

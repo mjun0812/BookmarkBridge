@@ -53,16 +53,21 @@ struct PreviewView: View {
                     ContentUnavailableView("No differences", systemImage: "checkmark.circle")
                 } else {
                     HSplitView {
-                        BrowserPane(source: .safari, state: model.safari, diff: diff)
+                        BrowserPane(source: .safari, state: model.safari, diff: diff, editor: model)
                         BrowserPane(source: .chrome, state: model.chrome, diff: diff)
                     }
                 }
             } else {
                 HSplitView {
-                    BrowserPane(source: .safari, state: model.safari, diff: nil)
+                    BrowserPane(source: .safari, state: model.safari, diff: nil, editor: model)
                     BrowserPane(source: .chrome, state: model.chrome, diff: nil)
                 }
             }
+        }
+        .alert("Could Not Edit Safari Bookmarks", isPresented: Binding(get: { model.editError != nil }, set: { if !$0 { model.editError = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(model.editError ?? "")
         }
     }
 }
@@ -121,7 +126,18 @@ private struct BrowserPane: View {
     let state: SourceViewState
     /// When set, only the differing items of this browser and their ancestors are shown.
     let diff: CrossBrowserDiff?
+    /// Set for Safari, whose rows can be edited by hand.
+    var editor: PreviewModel? = nil
+    @State private var deleting: BookmarkNode?
+    @State private var folderParent: BookmarkNode?
+    @State private var folderName = ""
+
     var body: some View {
+        // Reordering needs every sibling in view, and the differences-only tree hides some of them.
+        let menu = editor.map { model in
+            SafariEditMenu(model: model, reorder: diff == nil, delete: { deleting = $0 },
+                           createFolder: { folderName = ""; folderParent = $0 })
+        }
         VStack(alignment: .leading) {
             SourceHeader(source: source, state: state)
             if let snapshot = state.observation?.current {
@@ -132,13 +148,13 @@ private struct BrowserPane: View {
                         ContentUnavailableView("No differing items in \(source.label)", systemImage: "checkmark.circle")
                     } else {
                         List(TreeItem.roots(snapshot, keeping: diff.visibleNodeIDs(in: snapshot))) { item in
-                            DifferenceTreeRow(item: item, source: source, differing: differing)
+                            DifferenceTreeRow(item: item, source: source, differing: differing, menu: menu)
                         }
                     }
                 } else {
                     List {
                         OutlineGroup(TreeItem.roots(snapshot), children: \.children) { item in
-                            TreeRow(node: item.node, source: source, counts: nil)
+                            TreeRow(node: item.node, source: source, counts: nil, menu: menu)
                         }
                     }
                 }
@@ -148,7 +164,42 @@ private struct BrowserPane: View {
                 Spacer()
             }
         }.padding().frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .alert("Delete from Safari?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+               presenting: deleting) { node in
+            Button("Delete", role: .destructive) { Task { await editor?.editSafari(.delete(id: node.externalID)) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { node in
+            Text(deletionMessage(node))
+        }
+        .alert("New Folder", isPresented: Binding(get: { folderParent != nil }, set: { if !$0 { folderParent = nil } }),
+               presenting: folderParent) { parent in
+            TextField("Name", text: $folderName)
+            Button("Create") { Task { await editor?.editSafari(.createFolder(parentID: parent.externalID, title: folderName)) } }
+                .disabled(folderName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        } message: { parent in
+            Text("The folder is added at the end of “\(displayTitle(parent))”.")
+        }
     }
+
+    private func deletionMessage(_ node: BookmarkNode) -> String {
+        let title = displayTitle(node)
+        guard node.url == nil, let snapshot = state.observation?.current else {
+            return String(localized: "“\(title)” will be deleted from Safari. Chrome deletes it only after you approve the deletion in a sync preview.")
+        }
+        let count = ChromePlanner.descendants(node, in: snapshot).count
+        return String(localized: "“\(title)” and the \(count) items in it will be deleted from Safari. Chrome deletes them only after you approve the deletion in a sync preview.")
+    }
+
+    private func displayTitle(_ node: BookmarkNode) -> String { node.title.isEmpty ? source.label : node.title }
+}
+
+/// The context menu of a Safari row. Deletion and new folders go through the pane's confirmation and name prompts.
+private struct SafariEditMenu {
+    let model: PreviewModel
+    let reorder: Bool
+    let delete: (BookmarkNode) -> Void
+    let createFolder: (BookmarkNode) -> Void
 }
 
 // OutlineGroup cannot take expansion state from outside, so the filtered tree is drawn recursively to start fully expanded.
@@ -156,16 +207,17 @@ private struct DifferenceTreeRow: View {
     let item: TreeItem
     let source: BrowserSource
     let differing: [UUID: CrossBrowserDiff.Counts]
+    let menu: SafariEditMenu?
     @State private var expanded = true
     var body: some View {
         if let children = item.children {
             DisclosureGroup(isExpanded: $expanded) {
-                ForEach(children) { DifferenceTreeRow(item: $0, source: source, differing: differing) }
+                ForEach(children) { DifferenceTreeRow(item: $0, source: source, differing: differing, menu: menu) }
             } label: {
-                TreeRow(node: item.node, source: source, counts: differing[item.id])
+                TreeRow(node: item.node, source: source, counts: differing[item.id], menu: menu)
             }
         } else {
-            TreeRow(node: item.node, source: source, counts: differing[item.id])
+            TreeRow(node: item.node, source: source, counts: differing[item.id], menu: menu)
         }
     }
 }
@@ -174,6 +226,7 @@ private struct TreeRow: View {
     let node: BookmarkNode
     let source: BrowserSource
     let counts: CrossBrowserDiff.Counts?
+    let menu: SafariEditMenu?
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
@@ -193,6 +246,19 @@ private struct TreeRow: View {
             }
             if let url = node.url { Text(url).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
         }.padding(.vertical, 3)
+        .contextMenu {
+            if let menu {
+                let options = menu.model.safariEditOptions(for: node)
+                Button("Delete…") { menu.delete(node) }.disabled(!options.delete)
+                if menu.reorder {
+                    Button("Move Up") { Task { await menu.model.editSafari(.moveUp(id: node.externalID)) } }.disabled(!options.moveUp)
+                    Button("Move Down") { Task { await menu.model.editSafari(.moveDown(id: node.externalID)) } }.disabled(!options.moveDown)
+                }
+                if node.url == nil {
+                    Button("New Folder…") { menu.createFolder(node) }.disabled(!options.createFolder)
+                }
+            }
+        }
     }
 
     private var title: String {

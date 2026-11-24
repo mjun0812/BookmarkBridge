@@ -159,11 +159,27 @@ In regular mode, Safari writeback is enabled for the approved managed folder. Sa
 
 Quit Safari before applying changes to it. The app copies the original plist into `Safari Backups/` and replaces the file atomically with updated bookmarks and `Sync.Changes`. Operation History shows results verified by reading both browsers again on the Mac. To verify sync to an iPhone or iPad, check each device.
 
+### Editing Safari bookmarks manually
+
+In **Bookmark Trees**, right-click an item inside the approved managed folder on the Safari side to edit it. An edit changes only the Safari bookmarks file. The next sync plans the change for Chrome.
+
+| Menu item           | Action                                                                                                                                                |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Delete…             | After confirmation, deletes a bookmark, or a folder with its contents. The confirmation for a folder shows how many items it holds                    |
+| Move Up / Move Down | Swaps the item with the previous or next item in the same folder. **Move Up** is unavailable for the first item, and **Move Down** for the last       |
+| New Folder…         | Adds an empty folder with the name you enter at the end of the selected folder. Leading and trailing spaces are removed, and a blank name is rejected |
+
+The managed folder itself offers only **New Folder…**. Items outside the managed folder and items on the Chrome side cannot be edited. While **Show Differences Only** is on, some siblings are hidden, so **Move Up** and **Move Down** are not shown. A folder that contains items excluded from sync cannot be deleted, because the next sync would hold the deletion on the other side. An excluded item itself can be deleted.
+
+To edit, approve the managed folder pairing and read Safari after the app starts. Editing is unavailable in Sample Mode and while sync is applying changes. Editing remains available while sync is paused. If Safari is running when you edit, the app leaves the file unchanged and asks you to quit Safari. The app also leaves the file unchanged and shows the reason if the Safari tree on screen no longer matches the bookmarks file, an approved plan is still pending, or an item creation has not been verified.
+
+The original plist goes to `Safari Backups/`, the same place sync uses for its Safari writes. Each edit adds one manual edit event to **Sync Log**. Edits do not appear in **Operation History**. The next sync plans a deletion as a Chrome deletion, and Chrome changes only after you approve the deletion in the preview.
+
 ## Running in the background and pausing
 
 **Open at Login** is disabled by default. To enable it, place the app in a fixed location and select **Open at Login** from the menu. The menu shows the `SMAppService.mainApp` registration status, including approval requests and registration failures. Use **Open Login Items Settings** to check approval. Sample Mode leaves the registration alone.
 
-**Pause Sync** stays in effect across app restarts. While paused, the app sends no new writes. Choose **Resume and Refresh** to request fresh reads. Commands already sent can finish while paused, so check Operation History and the current Chrome state. Chrome must be open with the extension running to refresh Chrome and resume sync.
+**Pause Sync** stays in effect across app restarts. While paused, sync sends no writes to either browser. Manual edits on the Safari side of **Bookmark Trees** remain available. After pausing, choose **Refresh Safari** to read Safari again before you edit. Choose **Resume and Refresh** to request fresh reads. Commands already sent can finish while paused, so check Operation History and the current Chrome state. Chrome must be open with the extension running to refresh Chrome and resume sync.
 
 After waking the Mac, the app pauses comparison and refreshes Safari. Chrome refreshes on a bookmark change after wake or on the next alarm. If Safari access or the Native Host connection returns, scheduled reads refresh both sides. An active plan continues once a fresh read verifies the previous operation. Conflicts or an unverified write put the plan on hold.
 
@@ -190,7 +206,7 @@ Browsers can assign new IDs during import. Even when a name and URL match, a new
 
 ## Sync Log and Operation History
 
-Open **Sync** → **Sync Log** to see timestamped events from newest to oldest. The log covers Safari and Chrome reads, sync previews and approvals, and the application and verification of changes. Hold and error events show reasons such as the conflict count or a wait for Safari to quit. The log records when a command is prepared for Chrome and when another read confirms its result.
+Open **Sync** → **Sync Log** to see timestamped events from newest to oldest. The log covers Safari and Chrome reads, sync previews and approvals, the application and verification of changes, and manual edits. Hold and error events show reasons such as the conflict count or a wait for Safari to quit. The log records when a command is prepared for Chrome and when another read confirms its result.
 
 **Operation History** shows results and recovery backups for each plan. Compare the plan ID under **Operation Details** with the ID in the Sync Log to trace the events for that plan.
 

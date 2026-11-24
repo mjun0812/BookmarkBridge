@@ -632,13 +632,86 @@ struct ManualEditOptions: Equatable, Sendable {
 extension BrowserSnapshot {
     /// Edits that can be offered for `node` of the Safari snapshot inside the managed folder of `scope`.
     func manualEditOptions(for node: BookmarkNode, scope: ManagedScope) -> ManualEditOptions {
-        fatalError("skeleton: not implemented")
+        guard let root = nodes.first(where: { $0.externalID == scope.safariRoot && $0.url == nil }) else { return ManualEditOptions() }
+        if node.id == root.id { return ManualEditOptions(createFolder: true) }
+        let parents = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0.parentID) })
+        var ancestor = node.parentID
+        while let id = ancestor, id != root.id { ancestor = parents[id] ?? nil }
+        guard ancestor == root.id else { return ManualEditOptions() }
+        let siblings = nodes.count { $0.parentID == node.parentID }
+        return ManualEditOptions(delete: !containsExcludedItems(node, scope: scope), moveUp: node.position > 0,
+                                 moveDown: node.position < siblings - 1, createFolder: node.url == nil)
+    }
+
+    /// Whether `node` is a synced folder that holds items excluded from sync. The planner holds the deletion of the
+    /// counterpart of such a folder, so deleting it on one side leaves the sync on hold.
+    fileprivate func containsExcludedItems(_ node: BookmarkNode, scope: ManagedScope) -> Bool {
+        guard node.url == nil, let rules = scope.ignore?.rules, !rules.isEmpty,
+              let root = nodes.first(where: { $0.externalID == scope.safariRoot }) else { return false }
+        let tree = Dictionary(uniqueKeysWithValues: ChromePlanner.descendants(root, in: self).map {
+            ($0.id, SyncValue(title: $0.title, url: $0.url, parent: $0.parentID!, position: $0.position))
+        })
+        let matched = SyncIgnoreMatcher(rules).matches(in: tree, root: root.id)
+        func lineage(of id: UUID) -> UnfoldFirstSequence<UUID> { sequence(first: id) { tree[$0]?.parent } }
+        // A folder that is excluded itself, or through an ancestor, is not synced, so its deletion holds nothing.
+        guard matched.isDisjoint(with: lineage(of: node.id)) else { return false }
+        return matched.contains { lineage(of: $0).contains(node.id) }
+    }
+
+    fileprivate func manualOperation(for edit: ManualEdit, scope: ManagedScope) throws -> (SafariWriteOperation, SyncLogPhase) {
+        func node(_ id: String) throws -> BookmarkNode {
+            guard let node = nodes.first(where: { $0.externalID == id }) else { throw SafariWriteError.outsideScope }
+            return node
+        }
+        func move(_ id: String, by offset: Int) throws -> (SafariWriteOperation, SyncLogPhase) {
+            let item = try node(id)
+            guard let parent = nodes.first(where: { $0.id == item.parentID }) else { throw SafariWriteError.outsideScope }
+            return (.move(id: id, parentID: parent.externalID, position: item.position + offset), .move)
+        }
+        switch edit {
+        case .delete(let id):
+            guard !containsExcludedItems(try node(id), scope: scope) else {
+                throw ApplyError.stopped(String(localized: "This folder contains items excluded from sync, so it cannot be deleted here."))
+            }
+            return (.delete(id: id), .delete)
+        case .moveUp(let id): return try move(id, by: -1)
+        case .moveDown(let id): return try move(id, by: 1)
+        case .createFolder(let parentID, let title):
+            let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !title.isEmpty else { throw ApplyError.stopped(String(localized: "Enter a folder name.")) }
+            let parent = try node(parentID)
+            return (.create(id: UUID(), parentID: parentID, position: nodes.count { $0.parentID == parent.id },
+                            title: title, url: nil), .create)
+        }
     }
 }
 
 extension SyncCoordinator {
     /// Applies one edit to Safari only. The sync baseline is left untouched so the next sync plans the change for Chrome.
     func editSafari(_ edit: ManualEdit, observed: BrowserSnapshot, scope: ManagedScope) throws -> Observation {
-        fatalError("skeleton: not implemented")
+        guard let safariTarget else { throw ApplyError.stopped(SyncLogReason.writebackDisabled.label, reason: .writebackDisabled) }
+        try store.prepareApplyStorage()
+        guard try store.activeRun() == nil else {
+            throw ApplyError.stopped(String(localized: "Complete or cancel the active plan."), reason: .activePlan)
+        }
+        try store.checkUnresolvedCreates()
+        let writer = SafariWriter(url: safariTarget.url)
+        let snapshot = try writer.read()
+        guard snapshot.tree.warnings.isEmpty, snapshot.tree.nodes == observed.externalNodes else { throw SafariWriteError.staleSnapshot }
+        let (operation, phase) = try observed.manualOperation(for: edit, scope: scope)
+        let plan = try SafariWriter.plan([operation], in: scope.safariRoot, from: snapshot)
+        guard plan.tree.warnings.isEmpty else { throw AcquisitionError.incomplete }
+        try FileManager.default.createDirectory(at: safariTarget.backupDirectory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        _ = try writer.apply(plan, backupIn: safariTarget.backupDirectory, isSafariRunning: safariTarget.isSafariRunning)
+        let written = try writer.read().tree
+        guard written.nodes == plan.tree.nodes, written.warnings.isEmpty else {
+            throw ApplyError.stopped(String(localized: "The latest Safari read does not match the edit. Check the Safari bookmarks and the backup."),
+                                     reason: .resultMismatch(.safari))
+        }
+        // The user confirmed this change, so a large folder deletion is not held for acquisition review.
+        let observation = try store.accept(written, for: observed.key, confirmedChange: true)
+        events.record(.manualEdit(.safari, phase))
+        return observation
     }
 }

@@ -504,11 +504,39 @@ final class PreviewModel: ObservableObject {
     @Published var editError: String?
 
     func safariEditOptions(for node: BookmarkNode) -> ManualEditOptions {
-        fatalError("skeleton: not implemented")
+        guard !busyApplying, let target = try? safariEditTarget() else { return ManualEditOptions() }
+        return target.snapshot.manualEditOptions(for: node, scope: target.scope)
     }
 
     func editSafari(_ edit: ManualEdit) async {
-        fatalError("skeleton: not implemented")
+        guard !busyApplying else {
+            editError = SyncLogReason.applying.label
+            return
+        }
+        busyApplying = true
+        defer { busyApplying = false }
+        // A read that started earlier would save its pre-edit tree after the edit. The yield lets acquireSafari finish with it.
+        while let pending = safariReadTask {
+            _ = try? await pending.value
+            await Task.yield()
+        }
+        do {
+            let target = try safariEditTarget()
+            acceptSafari(try await target.actor.editSafari(edit, observed: target.snapshot, scope: target.scope))
+        } catch {
+            editError = error.localizedDescription
+        }
+    }
+
+    private func safariEditTarget() throws -> (actor: SyncCoordinator, snapshot: BrowserSnapshot, scope: ManagedScope) {
+        guard !sample, safariWritebackEnabled, let actor = applyCoordinator else {
+            throw ApplyError.stopped(SyncLogReason.writebackDisabled.label)
+        }
+        guard let scope, scope.safariKey == safariKey else { throw ApplyError.stopped(SyncLogReason.scopeApproval.label) }
+        guard safari.canPreview, let snapshot = safari.observation?.current else {
+            throw ApplyError.stopped(String(localized: "Refresh Safari bookmarks."))
+        }
+        return (actor, snapshot, scope)
     }
 
     var canReviewSync: Bool { !sample && safari.canPreview && chrome.canPreview && installationID != nil && !busyApplying }

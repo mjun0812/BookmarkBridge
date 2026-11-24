@@ -897,6 +897,281 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: plist), original)
     }
 
+    func testManualSafariDeleteRemovesTheBookmarkAndKeepsABackup() async throws {
+        let actor = try coordinator(writeback: true)
+        let original = try seedSafari()
+        let (observed, scope) = try await approvedScope(actor)
+        let result = try await actor.editSafari(.delete(id: "two"), observed: observed, scope: scope)
+        XCTAssertEqual(try safariChildren(of: "a"), ["one", "three"])
+        XCTAssertFalse(result.current.nodes.contains { $0.externalID == "two" })
+        let saved = try FileManager.default.contentsOfDirectory(at: backups, includingPropertiesForKeys: nil)
+        XCTAssertEqual(saved.count, 1)
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(saved.first).appendingPathComponent("Bookmarks.plist")), original)
+    }
+
+    func testManualSafariDeleteRemovesAFolderWithItsContents() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        let (observed, scope) = try await approvedScope(actor)
+        _ = try await actor.editSafari(.delete(id: "a"), observed: observed, scope: scope)
+        let remaining = Set(try SafariReader.read(plist, requireBookmarks: false).nodes.map(\.externalID))
+        XCTAssertTrue(remaining.isDisjoint(with: ["a", "one", "two", "three"]))
+        XCTAssertTrue(remaining.isSuperset(of: ["managed", "b", "outside"]))
+    }
+
+    func testManualSafariDeleteOfALargeFolderIsNotHeldForReview() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari(b: (0..<30).map { leaf("many-\($0)", "Many \($0)", "many-\($0)") })
+        let (observed, scope) = try await approvedScope(actor)
+        let result = try await actor.editSafari(.delete(id: "b"), observed: observed, scope: scope)
+        XCTAssertFalse(result.current.nodes.contains { $0.externalID == "b" || $0.externalID.hasPrefix("many-") })
+        let saved = try await actor.saved(safari)?.current
+        XCTAssertEqual(saved?.nodes, result.current.nodes)
+    }
+
+    func testManualSafariMoveUpSwapsWithThePreviousSibling() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari(a: defaultChildren() + [leaf("four", "Four", "four")])
+        let (observed, scope) = try await approvedScope(actor)
+        _ = try await actor.editSafari(.moveUp(id: "two"), observed: observed, scope: scope)
+        XCTAssertEqual(try safariChildren(of: "a"), ["two", "one", "three", "four"])
+    }
+
+    func testManualSafariMoveDownSwapsWithTheNextSibling() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        let (observed, scope) = try await approvedScope(actor)
+        _ = try await actor.editSafari(.moveDown(id: "one"), observed: observed, scope: scope)
+        XCTAssertEqual(try safariChildren(of: "a"), ["two", "one", "three"])
+    }
+
+    func testManualSafariNewFolderIsAppendedToTheParent() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari(b: [leaf("kept", "Kept", "kept")])
+        let (observed, scope) = try await approvedScope(actor)
+        let result = try await actor.editSafari(.createFolder(parentID: "b", title: "Reading"), observed: observed, scope: scope)
+        let children = try safariChildNodes(of: "b")
+        XCTAssertEqual(children.count, 2)
+        XCTAssertEqual(children.first?.externalID, "kept")
+        XCTAssertEqual(children.last?.title, "Reading")
+        XCTAssertNil(children.last?.url)
+        XCTAssertTrue(result.current.nodes.contains { $0.externalID == children.last?.externalID })
+    }
+
+    func testManualSafariNewFolderRejectsABlankTitle() async throws {
+        let actor = try coordinator(writeback: true)
+        let original = try seedSafari()
+        let (observed, scope) = try await approvedScope(actor)
+        do {
+            _ = try await actor.editSafari(.createFolder(parentID: "b", title: "  \n "), observed: observed, scope: scope)
+            XCTFail("A blank folder name must not create a folder")
+        } catch is ApplyError {}
+        XCTAssertEqual(try Data(contentsOf: plist), original)
+    }
+
+    func testManualSafariNewFolderTrimsTheTitle() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        let (observed, scope) = try await approvedScope(actor)
+        _ = try await actor.editSafari(.createFolder(parentID: "b", title: "  Reading  "), observed: observed, scope: scope)
+        XCTAssertEqual(try safariChildNodes(of: "b").map(\.title), ["Reading"])
+    }
+
+    func testManualSafariEditOutsideTheManagedFolderIsRejected() async throws {
+        let actor = try coordinator(writeback: true)
+        let original = try seedSafari()
+        let (observed, scope) = try await approvedScope(actor)
+        do {
+            _ = try await actor.editSafari(.delete(id: "outside"), observed: observed, scope: scope)
+            XCTFail("An item outside the managed folder must not be deleted")
+        } catch SafariWriteError.outsideScope {}
+        XCTAssertEqual(try Data(contentsOf: plist), original)
+    }
+
+    func testManualSafariEditIsRejectedWhileSafariIsRunning() async throws {
+        let target = SafariSyncTarget(url: plist, backupDirectory: backups, isSafariRunning: { _ in true })
+        let actor = try SyncCoordinator(url: database, safariTarget: target)
+        let original = try seedSafari()
+        let (observed, scope) = try await approvedScope(actor)
+        do {
+            _ = try await actor.editSafari(.delete(id: "two"), observed: observed, scope: scope)
+            XCTFail("Safari must be closed before an edit")
+        } catch SafariWriteError.safariRunning {}
+        XCTAssertEqual(try Data(contentsOf: plist), original)
+    }
+
+    func testManualSafariEditRejectsAStaleSnapshot() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        let (observed, scope) = try await approvedScope(actor)
+        let changed = try seedSafari(a: [leaf("one", "One", "one"), leaf("three", "Three", "three")])
+        do {
+            _ = try await actor.editSafari(.delete(id: "one"), observed: observed, scope: scope)
+            XCTFail("An edit must use the current Safari tree")
+        } catch SafariWriteError.staleSnapshot {}
+        XCTAssertEqual(try Data(contentsOf: plist), changed)
+    }
+
+    func testManualSafariEditIsRejectedWhileAPlanIsPending() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        let changed = try seedSafari(a: [withTitle(defaultChildren()[0], "Safari changed")] + Array(defaultChildren().dropFirst()))
+        let prepared = try await poll(actor, chrome: chromeTree())
+        XCTAssertNotNil(prepared.0)
+        let observed = try await currentSafari(actor)
+        let state = try await actor.applyState()
+        let scope = try XCTUnwrap(state.scope)
+        do {
+            _ = try await actor.editSafari(.delete(id: "two"), observed: observed, scope: scope)
+            XCTFail("An edit must wait for the pending plan")
+        } catch let error as ApplyError {
+            XCTAssertEqual(error.logReason, .activePlan)
+        }
+        XCTAssertEqual(try Data(contentsOf: plist), changed)
+    }
+
+    func testManualSafariEditWorksWhileSyncIsPaused() async throws {
+        let actor = try SyncCoordinator(url: database, paused: true, safariTarget: SafariSyncTarget(url: plist, backupDirectory: backups))
+        _ = try seedSafari()
+        let (observed, scope) = try await approvedScope(actor)
+        let paused = await actor.paused
+        XCTAssertTrue(paused)
+        _ = try await actor.editSafari(.delete(id: "two"), observed: observed, scope: scope)
+        XCTAssertEqual(try safariChildren(of: "a"), ["one", "three"])
+    }
+
+    func testManualSafariEditIsRecordedInTheSyncLog() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        let (observed, scope) = try await approvedScope(actor)
+        func manualEdits() throws -> [SyncLogEvent] {
+            try actor.events.entries().map(\.event).filter {
+                if case .manualEdit = $0 { return true }
+                return false
+            }
+        }
+        XCTAssertEqual(try manualEdits(), [])
+        _ = try await actor.editSafari(.delete(id: "two"), observed: observed, scope: scope)
+        XCTAssertEqual(try manualEdits(), [.manualEdit(.safari, .delete)])
+    }
+
+    func testManualSafariDeleteIsPlannedAsAChromeDeletion() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        let observed = try await currentSafari(actor)
+        let state = try await actor.applyState()
+        let scope = try XCTUnwrap(state.scope)
+        _ = try await actor.editSafari(.delete(id: "two"), observed: observed, scope: scope)
+        let plan = try await preview(actor, chrome: chromeTree())
+        XCTAssertEqual(plan.sync?.chromeEdits.map(\.kind), [.deleted])
+        XCTAssertTrue(plan.sync?.safariEdits.isEmpty == true)
+        await assertApprovalRejected(actor, plan, large: true, deletes: false)
+        try await actor.approveSync(plan, largeApproved: true, deletesApproved: true)
+    }
+
+    func testManualEditOptionsFollowTheManagedFolderAndPosition() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari(extra: 1)
+        let snapshot = try await currentSafari(actor)
+        let scope = ManagedScope(id: UUID(), safariKey: safari, chromeKey: chrome, safariRoot: "managed", chromeRoot: "managed",
+                                 installationID: installation, safariPath: "Managed", chromePath: "Managed")
+        func options(_ id: String) throws -> ManualEditOptions {
+            snapshot.manualEditOptions(for: try XCTUnwrap(snapshot.nodes.first { $0.externalID == id }), scope: scope)
+        }
+        XCTAssertEqual(try options("b"), ManualEditOptions(delete: true, moveUp: true, moveDown: true, createFolder: true))
+        XCTAssertEqual(try options("two"), ManualEditOptions(delete: true, moveUp: true, moveDown: true))
+        XCTAssertEqual(try options("a"), ManualEditOptions(delete: true, moveDown: true, createFolder: true))
+        XCTAssertEqual(try options("one"), ManualEditOptions(delete: true, moveDown: true))
+        XCTAssertEqual(try options("three"), ManualEditOptions(delete: true, moveUp: true))
+        XCTAssertEqual(try options("managed"), ManualEditOptions(createFolder: true))
+        XCTAssertEqual(try options("outside"), ManualEditOptions())
+        XCTAssertEqual(try options("root"), ManualEditOptions())
+    }
+
+    func testManualSafariDeleteOfAFolderWithExcludedItemsIsRejected() async throws {
+        let actor = try coordinator(writeback: true)
+        let original = try seedSafari(b: [leaf("private", "Private", "private")])
+        let (observed, approved) = try await approvedScope(actor)
+        let scope = try await actor.updateIgnoreRules([try .init(pattern: "https://sync.example/private")], for: approved)
+        func node(_ id: String) throws -> BookmarkNode { try XCTUnwrap(observed.nodes.first { $0.externalID == id }) }
+        XCTAssertFalse(observed.manualEditOptions(for: try node("b"), scope: scope).delete)
+        XCTAssertTrue(observed.manualEditOptions(for: try node("a"), scope: scope).delete)
+        do {
+            _ = try await actor.editSafari(.delete(id: "b"), observed: observed, scope: scope)
+            XCTFail("A folder with excluded items must not be deleted")
+        } catch is ApplyError {}
+        XCTAssertEqual(try Data(contentsOf: plist), original)
+    }
+
+    func testManualSafariDeleteOfAnExcludedItemIsAllowed() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari(b: [leaf("private", "Private", "private")])
+        let (observed, approved) = try await approvedScope(actor)
+        let scope = try await actor.updateIgnoreRules([try .init(pattern: "https://sync.example/private")], for: approved)
+        let item = try XCTUnwrap(observed.nodes.first { $0.externalID == "private" })
+        XCTAssertTrue(observed.manualEditOptions(for: item, scope: scope).delete)
+        _ = try await actor.editSafari(.delete(id: "private"), observed: observed, scope: scope)
+        XCTAssertEqual(try safariChildren(of: "b"), [])
+    }
+
+    @MainActor
+    func testModelOffersNoSafariEditsWithoutAnApprovedScope() async throws {
+        _ = try seedSafari()
+        let model = try makeModel()
+        await model.refreshSafari()
+        _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
+        let nodes = try XCTUnwrap(model.safari.observation?.current.nodes)
+        XCTAssertTrue(nodes.allSatisfy { model.safariEditOptions(for: $0) == ManualEditOptions() })
+        model.safariFolder = "managed"
+        model.chromeFolder = "managed"
+        await model.approveFolders()
+        XCTAssertTrue(model.safariEditOptions(for: try XCTUnwrap(nodes.first { $0.externalID == "two" })).delete)
+    }
+
+    @MainActor
+    func testModelRejectsASafariEditWhileApplying() async throws {
+        let original = try seedSafari()
+        let model = try makeModel()
+        await model.refreshSafari()
+        _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
+        model.safariFolder = "managed"
+        model.chromeFolder = "managed"
+        await model.approveFolders()
+        model.busyApplying = true
+        await model.editSafari(.delete(id: "two"))
+        XCTAssertEqual(try Data(contentsOf: plist), original)
+        XCTAssertNotNil(model.editError)
+
+        model.busyApplying = false
+        model.editError = nil
+        await model.editSafari(.delete(id: "two"))
+        XCTAssertNil(model.editError)
+        XCTAssertEqual(try safariChildren(of: "a"), ["one", "three"])
+        XCTAssertFalse(try XCTUnwrap(model.safari.observation).current.nodes.contains { $0.externalID == "two" })
+    }
+
+    @MainActor
+    private func makeModel() throws -> PreviewModel {
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return PreviewModel(directory: directory, defaults: defaults, safariURL: plist, sample: false)
+    }
+
+    private func approvedScope(_ actor: SyncCoordinator) async throws -> (BrowserSnapshot, ManagedScope) {
+        let (s, c) = try await acquire(actor, chrome: chromeTree())
+        let scope = try await actor.approveScope(safari: s, chrome: c, safariRoot: "managed", chromeRoot: "managed", installationID: installation)
+        return (s, scope)
+    }
+
+    private func safariChildNodes(of id: String) throws -> [ExternalNode] {
+        try SafariReader.read(plist, requireBookmarks: false).nodes.filter { $0.parentID == id }.sorted { $0.position < $1.position }
+    }
+
+    private func safariChildren(of id: String) throws -> [String] { try safariChildNodes(of: id).map(\.externalID) }
+
     private func assertApprovalRejected(_ actor: SyncCoordinator, _ plan: ApplyPlan, large: Bool, deletes: Bool,
                                         file: StaticString = #filePath, line: UInt = #line) async {
         do {
