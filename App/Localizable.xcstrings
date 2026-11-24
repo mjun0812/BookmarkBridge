@@ -611,16 +611,6 @@
         }
       }
     },
-    "Browser Differences": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ブラウザ間の内容差"
-          }
-        }
-      }
-    },
     "Cancel Approved Plan": {
       "localizations": {
         "ja": {
@@ -841,16 +831,6 @@
         }
       }
     },
-    "Chrome  %lld": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chrome  %lld件"
-          }
-        }
-      }
-    },
     "Chrome Connection Details": {
       "localizations": {
         "ja": {
@@ -921,6 +901,16 @@
         }
       }
     },
+    "Chrome only": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeのみ"
+          }
+        }
+      }
+    },
     "Chrome profile key  %@": {
       "localizations": {
         "ja": {
@@ -967,26 +957,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ブックマーク比較と同期"
-          }
-        }
-      }
-    },
-    "Compare item counts by path, title, and URL. Open Bookmark Trees to see the order.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "パス・タイトル・URLごとの件数を比較します。並び順は階層一覧で確認できます。"
-          }
-        }
-      }
-    },
-    "Comparison requires a successful read from both browsers.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存済みデータや取得エラーからブラウザ間の差分を作りません。"
           }
         }
       }
@@ -1951,6 +1921,16 @@
         }
       }
     },
+    "No differing items in %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@側に食い違う項目はありません"
+          }
+        }
+      }
+    },
     "No items are excluded.": {
       "localizations": {
         "ja": {
@@ -2411,16 +2391,6 @@
         }
       }
     },
-    "Refresh both browsers": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "両ブラウザの再取得が必要です"
-          }
-        }
-      }
-    },
     "Reload": {
       "localizations": {
         "ja": {
@@ -2571,12 +2541,12 @@
         }
       }
     },
-    "Safari  %lld": {
+    "Safari %lld / Chrome %lld": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Safari  %lld件"
+            "value": "Safari %lld件 / Chrome %lld件"
           }
         }
       }
@@ -2657,6 +2627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "SafariのiCloud変更記録に必要な情報が不足しているか、形式が不明です。"
+          }
+        }
+      }
+    },
+    "Safari only": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariのみ"
           }
         }
       }
@@ -2847,6 +2827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "正式タイトルへ更新中"
+          }
+        }
+      }
+    },
+    "Show Differences Only": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "差分だけ表示"
           }
         }
       }

@@ -34,7 +34,7 @@ Quit any running instance of BookmarkBridge and launch Sample Mode to explore th
 open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app --args --sample
 ```
 
-The bundled data appears in **Bookmark Trees** and **Browser Differences**. Repeated reads of the same bundled data show no changes in **Changes Since Last Read**. Sample Mode runs without Safari permissions or the Chrome extension. Connect both browsers in regular mode to approve managed folders, preview a sync, resolve conflicts, or see the resulting operation history.
+The bundled data appears in **Bookmark Trees**. Repeated reads of the same bundled data show no changes in **Changes Since Last Read**. Sample Mode runs without Safari permissions or the Chrome extension. Connect both browsers in regular mode to approve managed folders, preview a sync, resolve conflicts, or see the resulting operation history.
 
 ## First connection
 
@@ -102,14 +102,15 @@ The app shows the read status for each browser. **Last read succeeded** reports 
 
 If more than five minutes pass without a successful Chrome read, the app marks it as awaiting refresh at the next scheduled check. When a scheduled read finds identical data, the app keeps the previous changes and sync preview and updates the observation time.
 
-| Tab                     | What it shows                                                                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Bookmark Trees          | The last successful read from each browser, including original order and duplicates.                                             |
-| Changes Since Last Read | Additions, updates, moves, reorders, and deletions between the last two successful reads for the same browser and profile.       |
-| Browser Differences     | Exact comparisons by full path, title, URL, and duplicate count, once both browsers have been read successfully in this session. |
-| Sync                    | The sync preview and approval, managed folder settings, operation history, and sync log.                                         |
+| Tab                     | What it shows                                                                                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Bookmark Trees          | The last successful read from each browser, including original order and duplicates. **Show Differences Only** narrows both trees to the items that differ between the browsers. |
+| Changes Since Last Read | Additions, updates, moves, reorders, and deletions between the last two successful reads for the same browser and profile.                                                       |
+| Sync                    | The sync preview and approval, managed folder settings, operation history, and sync log.                                                                                         |
 
-The first read establishes the starting point and shows no changes. When an item changes and moves, both appear in **Changes Since Last Read**. **Browser Differences** includes differences in root folder names and compares content. Use the sync preview to see which items match and where changes would apply. Use **Bookmark Trees** to compare order.
+The first read establishes the starting point and shows no changes. When an item changes and moves, both appear in **Changes Since Last Read**. Use the sync preview to see which items match and where changes would apply.
+
+**Show Differences Only** is available once both browsers have been read successfully in this session. When it is on, both trees show only the items that differ between the browsers and the folders that contain them. Safari Favorites and the Chrome bookmarks bar, and the Safari Bookmarks Menu and Chrome Other bookmarks, count as the same place, so different root names are not differences. The app counts the items that share a folder path, title, and URL, and an item differs when the counts differ. Each differing item is marked **Safari only** or **Chrome only** when the other browser has none, or shows the count in each browser otherwise. The comparison does not infer item identity or sync direction. Order is not a difference; turn the switch off to compare order in **Bookmark Trees**.
 
 Comparison updates pause when all previously present URLs disappear or when the app detects malformed data, unknown items, or missing protected roots. Even after a successful read, the app asks for confirmation if at least 25 items disappeared or if the count exceeds `max(2, previous item count / 10)`, using integer division. It keeps the last successful observation while waiting for confirmation.
 
