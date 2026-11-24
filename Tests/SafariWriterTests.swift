@@ -20,7 +20,7 @@ final class SafariWriterTests: XCTestCase {
             let original = try seed(syncedFixture(), format: format)
             let folder = UUID()
             let duplicate = UUID()
-            let duplicateURL = "https://bookmarkbridge.example/guide?lang=ja"
+            let duplicateURL = "https://bookmarkbridge.example/guide?lang=en"
             let snapshot = try writer.read()
             let plan = try SafariWriter.plan([
                 .update(id: "5", title: "変更 <&>", url: "https://writer.example/item?a=1&b=2#part"),
