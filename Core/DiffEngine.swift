@@ -66,3 +66,25 @@ enum CrossBrowserComparison {
             .map { CrossBrowserDifference(id: $0, safariCount: left[$0, default: 0], chromeCount: right[$0, default: 0]) }
     }
 }
+
+struct CrossBrowserDiff: Equatable {
+    struct Counts: Equatable {
+        let safari: Int
+        let chrome: Int
+    }
+    /// Differing nodes of each snapshot, keyed by node ID, with the number of nodes sharing the same key in both browsers.
+    let safari: [UUID: Counts]
+    let chrome: [UUID: Counts]
+
+    /// IDs of the differing nodes in `snapshot` and all of their ancestors.
+    func visibleNodeIDs(in snapshot: BrowserSnapshot) -> Set<UUID> {
+        fatalError("skeleton: not implemented")
+    }
+}
+
+extension CrossBrowserComparison {
+    // Bookmarks bar and menu/other roots are compared as the same place; their browser-specific names never count as differences.
+    static func diff(safari: BrowserSnapshot, chrome: BrowserSnapshot) -> CrossBrowserDiff {
+        fatalError("skeleton: not implemented")
+    }
+}
