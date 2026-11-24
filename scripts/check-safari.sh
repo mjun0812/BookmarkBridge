@@ -19,11 +19,11 @@ cmp "$tmp/tree.json" "$tmp/tree-binary.json"
 
 jq -e '
   .children as $roots
-  | ($roots | map(.title)) == ["BookmarksBar", "BookmarksMenu", "ルート直下"]
+  | ($roots | map(.title)) == ["BookmarksBar", "BookmarksMenu", "Root Bookmark"]
     and $roots[1].children == []
     and ($roots[0].children[0].children
       | (map(.id) == ["5", "6", "8"])
-        and .[0].url == "https://bookmarkbridge.example/guide?lang=ja"
+        and .[0].url == "https://bookmarkbridge.example/guide?lang=en"
         and .[1].children[0].url == .[0].url
         and .[1].children[0].id != .[0].id
         and .[2].url == "https://bookmarkbridge.example/guide#part")

@@ -1,28 +1,20 @@
 # BookmarkBridge
 
-日本語 · [English](README.en.md)
+[Japanese](README_ja.md)
 
-BookmarkBridgeは、SafariとChromeのブックマークを比較し、選んだ管理フォルダ内で同期するmacOSのメニューバーアプリ。
-フォルダとブックマークの追加、更新、移動、並び替え、削除に対応する。
-初回同期、競合、削除、大量変更の内容は、同期プレビューで確認できる。
+BookmarkBridge is a macOS menu bar app that compares Safari and Chrome bookmarks and syncs the contents of a folder you choose in each browser. It supports adding, updating, and deleting folders and bookmarks. It can also move items and change their order. Use the sync preview to review the first sync, conflicts, deletions, and large changes.
 
-比較、バックアップ、同期はMac内で処理する。
-処理の途中で停止した場合は、再取得した状態を操作記録と比べてから続行する。
+Comparison, backups, and sync run locally on your Mac. If a sync is interrupted, the app reads both browsers again and checks what happened against the operation history before continuing.
 
-## 表示言語
+## Display language
 
-MacアプリはmacOSのアプリ言語設定に、Chrome拡張はChromeの表示言語設定に従う。日本語と英語に対応し、ほかの言語では英語を表示する。
-言語を変更したら、アプリまたはChromeを再起動する。ブックマークのタイトルとフォルダ名は取得した表記で表示する。
+The Mac app follows the app language in macOS. The Chrome extension follows the Chrome display language. Both support Japanese and English, with English as the fallback. After changing the language, restart the app or Chrome. Bookmark titles and folder names retain their original wording.
 
-## ビルドと起動
+## Build and run
 
-ソースからアプリとChrome用のNative Hostをビルドする。
-Xcodeプロジェクトの実行対象はmacOS 14以降で、手動検証はApple SiliconのmacOS 27.2.1とXcode 27.2で行った。
-初回ビルドではSwift Package ManagerがGRDB 6.29.3を取得するため、インターネット接続が必要になる。
-Chromeに接続する場合はGoogle ChromeとPython 3も用意する。
+Build the app and its Chrome Native Host from source. The Xcode project targets macOS 14 or later. Manual testing used macOS 27.2.1 and Xcode 27.2 on Apple Silicon. The first build requires an internet connection so Swift Package Manager can fetch GRDB 6.29.3. To connect Chrome, you also need Google Chrome and Python 3.
 
-ビルド前にリポジトリを置く場所を決める。Chromeはそのリポジトリの `ChromeExtension/` から拡張を読み込む。
-アプリとNative Hostはビルド後に固定の場所へコピーする。以下の手順では `~/Applications/BookmarkBridge/` を使う。
+Choose a permanent location for the repository before building. Chrome loads the extension from its `ChromeExtension/` folder. After building, copy the app and the Native Host to a fixed location. The examples use `~/Applications/BookmarkBridge/`.
 
 ```sh
 git clone https://github.com/mjun0812/BookmarkBridge.git
@@ -32,26 +24,21 @@ xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile build
 ```
 
-Xcodeで `BookmarkBridge.xcodeproj` を開き、共有スキーム `BookmarkBridge` を実行してもよい。以降のコマンドは上の `xcodebuild` の出力先を使う。
-アプリはApp Sandboxを使わず、ローカル開発用のアドホック署名でビルドする。
+You can also open `BookmarkBridge.xcodeproj` in Xcode and run the shared `BookmarkBridge` scheme. The remaining commands use the build output directory above. The app uses ad hoc signing for local development and runs without App Sandbox.
 
-## サンプルモード
+## Sample Mode
 
-画面を試すには、起動中のBookmarkBridgeを終了してからサンプルモードで起動する。
-メニューバーの本のアイコンから「比較と差分を開く」を選ぶ。
-サンプルモードは同梱データを使い、観測を `sample` プロファイルに保存する。
-同梱データは [Safariの合成plist](Tests/Fixtures/safari-sample.plist) と [試験用Chromeプロファイルの取得結果](P0/fixtures/chrome-get-tree.json)。
+Quit any running instance of BookmarkBridge and launch Sample Mode to explore the comparison window. Choose **Open Comparison** from the book icon in the menu bar. Sample Mode stores observations for the `sample` profile and uses the bundled [synthetic Safari plist](Tests/Fixtures/safari-sample.plist) and [Chrome test tree](P0/fixtures/chrome-get-tree.json).
 
 ```sh
 open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app --args --sample
 ```
 
-「階層一覧」と「ブラウザ間の内容差」で同梱データを確認できる。固定データを使うため、「前回観測からの変化」は変化なしになる。
-Safariの許可やChrome拡張の導入は不要。管理フォルダの承認、同期プレビュー、競合の解決、承認後の操作記録の確認には通常モードでの接続が必要になる。
+The bundled data appears in **Bookmark Trees** and **Browser Differences**. Repeated reads of the same bundled data show no changes in **Changes Since Last Read**. Sample Mode runs without Safari permissions or the Chrome extension. Connect both browsers in regular mode to approve managed folders, preview a sync, resolve conflicts, or see the resulting operation history.
 
-## 初回の接続
+## First connection
 
-1. 起動中のBookmarkBridgeを終了する。リポジトリのルートで次のコマンドを実行し、アプリとNative Hostを配置する。
+1. Quit any running instance of BookmarkBridge. Run the following from the repository root to install the app and Native Host.
 
    ```sh
    products="$PWD/.build/DerivedData/Build/Products/Debug"
@@ -61,12 +48,12 @@ Safariの許可やChrome拡張の導入は不要。管理フォルダの承認�
    install -m 755 "$products/BookmarkBridgeNativeHost" "$install_dir/BookmarkBridgeNativeHost"
    ```
 
-2. 配置した `BookmarkBridge.app` を引数なしで起動する。メニューの「比較と差分を開く」から「階層一覧」を開き、Safariの取得状態を確認する。
+2. Launch the installed `BookmarkBridge.app` without arguments. Choose **Open Comparison** from the menu and open **Bookmark Trees** to check the Safari read status.
 
-   Safariの権限エラーが出たら「フルディスクアクセスの設定を開く」を押す。手動で開く場合は、システム設定の「プライバシーとセキュリティ」から「フルディスクアクセス」を選ぶ。配置した `BookmarkBridge.app` を追加して許可し、アプリを再起動する。
+   If Safari reports a permission error, click **Open Full Disk Access Settings**. You can also open **Privacy & Security** and then **Full Disk Access** in System Settings. Add and grant access to the installed `BookmarkBridge.app` and restart it.
 
-3. 同期に使うChromeプロファイルで `chrome://extensions` を開く。デベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」でリポジトリの `ChromeExtension/` を選ぶ。
-4. リポジトリのルートで、配置したNative Hostの絶対パスを登録する。以下は通常版Chromeのユーザー単位の登録先。試験用ブラウザでは、そのブラウザ専用の `NativeMessagingHosts` ディレクトリを指定する。
+3. Open `chrome://extensions` in the Chrome profile you want to sync. Enable **Developer mode**, choose **Load unpacked**, and select the repository’s `ChromeExtension/` folder.
+4. From the repository root, register the Native Host using its absolute path. This example uses the standard per-user registration directory for Chrome. For a test browser, use its own `NativeMessagingHosts` directory.
 
    ```sh
    scripts/register-native-host.sh \
@@ -74,241 +61,157 @@ Safariの許可やChrome拡張の導入は不要。管理フォルダの承認�
      "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
    ```
 
-5. アプリと拡張のプロファイルキーをそろえる。初期値は両方とも `chrome-default`。変更する場合は、アプリの「同期」タブで「管理フォルダ」の「Chromeの接続設定と詳細」を開く。キーを入力して「選択」を押す。拡張の「接続設定」を開き、プロファイルキーに同じ値を入力する。英数字・ハイフン・アンダースコアの1〜64文字を使う。
-6. アプリの「比較と差分を開く」から「階層一覧」を開き、「Safariを再取得」を押す。Chromeでは手順3のプロファイルで拡張を開き、「ブックマークを取得してアプリに送信」を押す。拡張に受信件数が表示され、アプリで両側が「最終取得成功」になれば接続できている。
+5. Use the same profile key in the app and the extension. Both default to `chrome-default`. To change it, go to **Sync** → **Managed Folders** → **Chrome Connection Details** in the app. Enter the key and click **Select**. Enter the same key under **Connection Settings** in the extension. Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores.
+6. In the app, choose **Open Comparison**, go to **Bookmark Trees**, and click **Refresh Safari**. In the Chrome profile from step 3, open the extension and click **Read and Send to App**. The extension shows the number of items received and the app shows **Last read succeeded** for both browsers.
 
-接続できない場合は、「階層一覧」の取得状態を確認する。Chrome側が更新されないときは、アプリの起動、拡張を読み込んだプロファイルと両側のキー、登録先、Native Hostの絶対パスを確認する。
+If you cannot connect, check each browser’s read status in **Bookmark Trees**. If Chrome fails to update, verify that the app is open and the extension is loaded in the correct profile. Make sure the profile keys match and the Native Host is registered with the correct absolute path.
 
-### 更新・移設後の再接続
+### Reconnect after an update or move
 
-更新時はアプリを終了し、固定の場所にあるアプリとNative Hostを新しいビルドで置き換える。同じ絶対パスにNative Hostを置く場合、登録はそのまま使える。
-拡張を更新した場合は対象プロファイルの `chrome://extensions` で再読み込みする。`ChromeExtension/` の場所を移した場合は、新しいディレクトリを読み込む。
-アプリの更新や移設後にSafariの権限エラーが出たら、現在のアプリの許可を確認して再起動する。
+Quit the app before replacing the installed app and Native Host with a new build. The Native Host registration still works if its absolute path stays the same. Reload the extension on `chrome://extensions` in the relevant profile after updating it. If you moved `ChromeExtension/`, load it from the new location. If Safari reports a permission error after an update or move, check Full Disk Access for the current app and restart it.
 
-Native Hostを移設した場合は、登録先の `com.mjun0812.bookmarkbridge.json` を確認し、別の場所へ退避する。登録スクリプトは既存ファイルがあると停止する。
-手順4のコマンドを新しいNative Hostの絶対パスで実行する。
+If you moved the Native Host, locate `com.mjun0812.bookmarkbridge.json` in the registration directory and move it aside. The registration script stops if a registration file already exists. Repeat step 4 with the new absolute path.
 
-更新や移設が終わったら、アプリを通常モードで起動し、手順6で再接続を確認する。
+Once everything is in place, launch the app in regular mode and repeat step 6 to check the connection.
 
-## Safariの取得
+## Reading Safari
 
-通常起動では `~/Library/Safari/Bookmarks.plist` を約2分ごととMacのスリープ復帰時に読み取る。
-メニューまたは比較画面の「Safariを再取得」でも更新できる。
-読み取り前後にファイルのサイズ・更新時刻・ファイル番号を比較する。
+In regular mode with sync unpaused, the app reads `~/Library/Safari/Bookmarks.plist` about every two minutes and when the Mac wakes. **Refresh Safari** in the menu or comparison window also reads the file, including while sync is paused. The app compares file size, modification time, and file number before and after the read.
 
-権限が不足すると、Safari側にエラーと設定手順を表示する。
-Safariのplistは非公開形式なので、未知の項目を含む取得は差分の更新に使わない。
+If access is missing, the app displays an error with instructions. Safari uses a private plist format. When the app encounters unknown items, it pauses comparison updates until it can read the input successfully.
 
-## Chromeの接続
+## Connecting Chrome
 
-Chromeは1プロファイルずつ扱う。
-Chrome Web Storeへの登録は不要。リポジトリの `ChromeExtension/` をデベロッパーモードで読み込む。
-拡張のボタンから `getTree()` を実行し、Native Hostと同一ユーザー専用のUNIXソケットを通してアプリへ送る。
-拡張の起動時、ブックマークの変更時、約2分ごとのアラームでも全件を取得する。
-拡張の処理は直列に実行し、重なった変更イベントをまとめる。
-「ブックマークを取得してアプリに送信」は取得だけを実行する。「同期を確認して反映」は取得に続いて同期を確認する。
-アプリが計画を承認済みか、自動反映の条件を満たしていれば、拡張はブックマークAPIで変更を適用する。
+BookmarkBridge works with one Chrome profile at a time. Load `ChromeExtension/` unpacked in Developer mode without the Chrome Web Store. The extension reads the bookmark tree with `getTree()` and sends it through the Native Host and a UNIX socket restricted to the current user.
 
-拡張IDは `hgimejephbekmgjfehlmgafofnamihog`、ホスト名は `com.mjun0812.bookmarkbridge`。
-ホストの登録スクリプトは、このIDの `allowed_origins` だけを指定し、既存の登録ファイルがある場合は上書きを停止する。
-P0の拡張も同じIDなので、同じプロファイルへ同時に読み込まない。
-プロファイルを切り替えるときは別のキーを指定し、以前のプロファイルの拡張からの送信を止める。
-キーは利用者が付ける識別名であり、Chromeによるプロファイル認証ではない。
+The extension also reads the full tree at startup, when bookmarks change, and on an alarm about every two minutes. Reads and writes run serially, and overlapping change events are combined. **Read and Send to App** reads the bookmarks. **Check and Apply Sync** reads them and checks for sync changes. The extension uses the bookmarks API to apply changes from approved plans or plans that qualify for automatic sync.
 
-Chromeの管理ポリシーで開発用拡張やNative Messagingが制限されている環境では、管理者に設定を確認する。
+The extension ID is `hgimejephbekmgjfehlmgafofnamihog`. The Native Host name is `com.mjun0812.bookmarkbridge`. The registration script restricts `allowed_origins` to that extension ID and stops if a registration already exists. The P0 test extension shares the ID. Load the product extension and the P0 extension in separate profiles.
 
-## 一覧とプレビュー
+To switch Chrome profiles, choose a different profile key and stop sending bookmarks from the old profile. A profile key is a label you choose. The app verifies the extension installation separately when you approve managed folders.
 
-取得状態はブラウザごとに表示する。
-「最終取得成功」はその時刻の取得成功を表す。ブラウザの現在の起動状態や、クラウド同期の完了を保証する表示ではない。
-「保存済み・未再取得」は再起動時の参考データであり、取得が成功するまで差分は表示しない。
-取得エラーや再取得中も、保存済みの階層一覧だけを参考表示する。
-Chromeから5分以上正常な取得が届かない場合は、アプリの定期確認で未再取得に戻す。
-同じ内容の定期取得では、直前に検出した変化と反映プレビューを維持し、最終観測時刻だけを更新する。
+If Chrome policy restricts Developer mode or Native Messaging, check with your administrator.
 
-| タブ               | 比較対象                                                                                           |
-| ------------------ | -------------------------------------------------------------------------------------------------- |
-| 階層一覧           | 各ブラウザの最終正常取得。配列の順序と重複を保持                                                   |
-| 前回観測からの変化 | 同じブラウザ・プロファイルの直前の正常取得と今回の正常取得。追加・更新・移動・並び替え・削除を表示 |
-| ブラウザ間の内容差 | 両側を今回の起動中に正常取得した場合の、全階層パス・タイトル・URLと重複数の厳密比較                |
-| 同期               | プレビューと承認、管理フォルダの設定、操作記録、同期ログ                                           |
+## Bookmark trees and comparison
 
-初回取得は比較の起点を保存し、変化なしと表示する。
-編集と移動が同時に起きた項目は両方を表示する。
-ブラウザ間の比較ではルート名の違いも差として表示し、項目の同一性や反映方向は推定しない。
-順序の違いは階層一覧で確認する。
+Each browser has a read status. **Last read succeeded** reports the time of the last successful read. Check the browser itself for its current running state and cloud sync progress. **Saved, awaiting refresh** shows a reference snapshot from before the app restarted. Comparisons become available after a successful read, and saved trees remain available during a refresh or after an error.
 
-URLがあったブラウザからURLが全消失した場合や、不正な形式、未知の項目、保護ルートの欠落を検出した場合は差分の更新を停止する。
-ツリーを正常に読み取れても、25件以上、または `max(2, 前回の項目数 / 10)` 件を超える消失を検出すると取得を確認待ちにする。
-除算は整数の切り捨てを使う。
-確認待ちの間は直前の正常観測を保持する。「同期」タブの「プレビュー」でブラウザ全体と管理フォルダ内の消失件数を確認し、意図した削除なら「意図した削除として確認し、取得前バックアップを保存」を押す。
-アプリは直前の観測を `Acquisition Backups/` にHTMLで保存する。保存後は新しい観測で同期プレビューを作成できる。保存先は `~/Library/Application Support/BookmarkBridge/` の下にあり、HTMLはブラウザの標準インポートで手動復旧に使える。
+If Chrome has sent no successful read for five minutes, the app marks it as awaiting refresh at the next scheduled check. When a scheduled read finds identical data, the app keeps the previous changes and sync preview and updates the observation time.
 
-## 管理フォルダの同期
+| Tab                     | What it shows                                                                                                                    |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Bookmark Trees          | The last successful read from each browser, including original order and duplicates.                                             |
+| Changes Since Last Read | Additions, updates, moves, reorders, and deletions between the last two successful reads for the same browser and profile.       |
+| Browser Differences     | Exact comparisons by full path, title, URL, and duplicate count, once both browsers have been read successfully in this session. |
+| Sync                    | The sync preview and approval, managed folder settings, operation history, and sync log.                                         |
 
-1. 新規Chromeプロファイルを使う場合は、ブックマークバーなどの下に通常のフォルダを作る。このフォルダがあれば、Chrome全体にURLがなくても初回取得できる。Safariを再取得し、Chrome拡張の「ブックマークを取得してアプリに送信」でChromeも再取得する。
-2. 「同期」タブの「管理フォルダ」で両側のフォルダを選び、「この対応付けを承認」を押す。
-3. 「プレビューへ」を押して「同期プレビューを作成」を選び、管理フォルダのフルパス、反映先ごとの変更、保留理由を確認する。フォルダを選び直した場合は、手順2で新しい対応付けを承認する。
-4. 反映範囲を確認し、「この計画を承認してバックアップを保存」を押す。承認済みの計画は次回のChrome取得から進む。「同期を確認して反映」を押すと取得を待たずに確認できる。
-5. アプリの操作記録で両ブラウザの結果を確認する。
+The first read establishes the starting point and shows no changes. When an item changes and moves, both appear in **Changes Since Last Read**. **Browser Differences** includes differences in root folder names and compares content. Use the sync preview to see which items match and where changes would apply. Use **Bookmark Trees** to compare order.
 
-拡張を以前の版から更新した場合は、`chrome://extensions` で再読み込みする。
-管理フォルダには通常のフォルダを選ぶ。固定ルートや組織管理の項目は同期の対象外。
-アプリはChromeのプロファイルキーと拡張のインストールIDを管理フォルダの承認に結び付ける。
-拡張の保存データを消した場合はインストールIDが変わるため、管理フォルダを再承認する。
+Comparison updates pause when all previously present URLs disappear or when the app detects malformed data, unknown items, or missing protected roots. Even after a successful read, the app asks for confirmation if at least 25 items disappeared or if the count exceeds `max(2, previous item count / 10)`, using integer division. It keeps the last successful observation while waiting for confirmation.
 
-初回同期では、対応する親フォルダ内でタイトル・URL・種類が一致し、双方で一意に識別できる項目を対応付ける。
-一方だけにある項目は追加候補になる。同名項目や同じURLで対応が曖昧な場合は、ブラウザで整理してから再取得する。
-初回確定後は、アプリが保存した両ブラウザのIDで項目を追跡する。
+Open **Sync** → **Preview** to check how many items disappeared from the browser and from the managed folder. If the deletion was intentional, click **Confirm Deletion and Save Backup Before Read**. This saves the previous observation as HTML under `Acquisition Backups/` in `~/Library/Application Support/BookmarkBridge/`. You can then preview sync against the new observation. Use the browser’s standard import to recover from the HTML backup.
 
-前回両側で確定した状態を基準に、タイトル、URL、親フォルダ、並び順を比較する。
-競合があれば同期を保留する。プレビューで両ブラウザのフルパスと値を確認し、競合ごとに採用する側を選ぶ。
-片側でフォルダを削除し、もう片側でその子孫を編集した場合は、サブツリー単位で採用する側を選ぶ。
-管理フォルダ外への移動や、移動を組み合わせて循環が生じる場合は、ブラウザで階層を確認してから再取得する。
+## Syncing managed folders
 
-初回確定後は、削除と競合を含まない少数の変更を定期取得時に反映する。
-削除は計画ごとに承認する。各反映先で影響が25項目以上の場合、または影響が2項目以上で反映前の同期対象の10%以上に及ぶ場合は、大量変更として再承認を求める。
-同期対象が0件の管理フォルダでは、2項目以上を追加する場合に再承認を求める。
-プレビューには、反映先ごとの操作件数、影響項目数、反映前の同期対象の件数、割合、再承認の理由を表示する。
-取得が失敗した場合や、急減が確認待ちの間は同期を止める。急減の確認後も、同期で行う削除はプレビューで承認する。
+1. If you are starting with a new Chrome profile, create a regular folder under the bookmarks bar or another root. The app can complete the first Chrome read when such a folder exists, even if Chrome has no bookmark URLs. Choose **Refresh Safari** in the app and **Read and Send to App** in the Chrome extension.
+2. In **Sync** → **Managed Folders**, select one folder from each browser, then click **Approve Folder Pairing**.
+3. Click **Open Preview**, then **Create Sync Preview**. Check the full folder paths, the proposed changes for each browser, and any reasons the plan is on hold. If you change the folder selection, approve the new pairing before creating a preview.
+4. Click **Approve Plan and Save Backup** after checking the scope. The approved plan will start on the next Chrome read. Click **Check and Apply Sync** in the extension to check immediately.
+5. Open **Operation History** in the app to verify the results for both browsers.
 
-書き込み前に、両ブラウザのスナップショットと操作IDをSQLiteに保存する。
-Chromeへの作成は一時タイトルで発行し、再取得で作成IDを確定してから正式タイトルに更新する。
-通信が中断した場合は、拡張に保存された試行記録を再取得したツリーと比べてから再開する。
-作成の結果が確認できない場合は、重複を防ぐため再送を止める。
-同期に使うChromeプロファイルを開き、「プレビュー」に表示された対象項目と一時タイトルを確認する。プロファイルキーは「管理フォルダ」の「Chromeの接続設定と詳細」で確認できる。
-一時タイトルの項目が残っていたら、対象と同じ項目かを確かめる。Chromeで正式タイトルに直すか、不要な項目を整理する。
-見つかった項目や整理した内容を入力し、「確認結果を記録して計画を保留終了」を押す。
-計画の操作ID、試行記録、確認結果、反映前バックアップは操作記録に残る。
-「Safariを再取得」とChrome拡張の「ブックマークを取得してアプリに送信」で両側を読み直し、変更を確認して新しいプレビューを承認する。
-ブラウザのURL表記が計画と一致しない場合も保留する。
+After upgrading the extension, reload it at `chrome://extensions`. Choose regular managed folders. Protected roots and organization-managed items are outside sync scope. The app associates the folder pairing with the Chrome profile key and the extension installation ID. If you clear the extension’s storage, approve the pairing again to record the new installation ID.
 
-### 同期から除外する項目
+The first sync pairs items when their title, URL, and type match under corresponding parent folders and the match is unique on both sides. Items present on only one side are candidates for addition. If duplicate names or URLs make a match ambiguous, organize those items in the browsers and refresh. Once the first sync is verified, the app tracks matched items by their IDs in both browsers.
 
-「同期」タブの「管理フォルダ」で対応付けを承認すると、その組み合わせに除外ルールを設定できる。
-「同期から除外」でサブフォルダを選ぶか、URLまたはドメインのパターンを入力し、「追加」を押す。
-ルールを外すには、一覧の「削除」を押す。
-承認済みの計画がある間はルールを変更できない。計画を完了するか中止してから変更する。
-変更後は「同期プレビューを作成」を押す。「除外された項目」を開くと、ブラウザごとのパスとブックマークのURLを確認できる。
-新しい計画を承認して同期が完了すると、自動反映を再開する。
+The app compares titles, URLs, parent folders, and order against the last state verified in both browsers. When a conflict puts sync on hold, compare the full paths and values in the preview and choose which version to keep for each conflict. If a folder was deleted on one side and its descendants were edited on the other, choose a version for the whole subtree. If an item moved outside a managed folder or combined moves would create a folder cycle, review the hierarchy in the browsers and refresh.
 
-サブフォルダのルールは、管理フォルダからの相対パスが一致するフォルダと、その配下の全項目に適用する。
-たとえば `仕事 / 下書き` は、両ブラウザの管理フォルダ直下にある `仕事` の中の `下書き` を除外する。
-同じ相対パスに複数のフォルダがあれば、すべて除外する。
+After the first sync, small changes without deletions or conflicts apply automatically on scheduled reads. Approve deletions for each plan. A plan needs approval again when changes affect at least 25 items in a browser, or when they affect at least 2 items and at least 10% of the items previously in scope. This also applies when adding at least 2 items to a managed folder with no items in scope. For each browser, the preview lists the number of operations and compares the affected item count with the original scope. It also shows the percentage and explains why approval is needed. Sync pauses during read errors or while a large drop is awaiting confirmation. Any deletion proposed by sync still requires approval in the preview.
 
-URLのルールは、`https://example.com/private/*` のようにスキームから始める。
-保存されたURL全体を、大文字と小文字を区別してパターンと比較する。`*` は0文字以上に一致する。
-ドメインのルールでは、URLのホスト名を小文字にそろえて比較する。
-`example.com` はそのドメインだけに一致し、`*.example.com` は `news.example.com` などのサブドメインに一致する。
+Before writing, the app saves snapshots of both browsers and operation IDs in SQLite. A Chrome create operation first uses a temporary title. The app reads Chrome again to confirm the new item ID before setting the final title. If the connection is interrupted, the app compares the extension’s recorded attempt with a new bookmark tree. When creation cannot be verified, the app stops retries to prevent duplicates.
 
-対応付け済みの項目が片側でルールに一致すると、両側の対応する項目を除外する。
-除外中は両ブラウザで各項目を保持し、追加、更新、移動、並び替え、削除を同期しない。
-除外項目を含むフォルダの削除、移動、名前の変更が計画に含まれる場合は反映を保留する。
+If that happens, use **Preview** to find the affected item and temporary title in the Chrome profile you sync. The profile key is under **Managed Folders** → **Chrome Connection Details**. If you find an item with the temporary title, check whether it is the intended item. Set the final title in Chrome or clear out duplicates as appropriate. Record what you found and click **Record Findings and Close Plan for Review**. Operation History keeps the operation ID, recorded attempt, findings, and pre-apply backup. Run **Refresh Safari** and **Read and Send to App**, then review and approve a new preview. A mismatch between the planned and actual URL also puts sync on hold.
 
-ルールを外したり、両ブラウザで項目がルールに一致しなくなったりすると、対象に戻った項目は両ブラウザの現在の状態から比較する。
-除外前の状態に基づく削除は伝播しない。片側だけに残っていれば、もう片側への追加候補になる。
-両側で異なる値が残っていれば、プレビューで競合を確認する。
-最後の同期からルールを外すまでの間に、除外された項目がブラウザから消えることがある。
-その履歴を判定できないため、ルールを外した直後は片側だけに残るすべての項目を追加候補とする。
+### Excluding items from sync
 
-### Safariへの書き戻し
+After approving a folder pairing, open **Sync** → **Managed Folders** → **Exclude from Sync**. Choose a subfolder or enter a URL or domain pattern, then click **Add**. Click **Delete** beside a rule to remove it. Complete or cancel the approved plan before editing rules. Create a new preview after editing. Expand **Excluded Items** to see the path and URL for each browser. Approve and complete the new plan to resume automatic sync.
 
-通常起動では、承認した管理フォルダへのSafari書き戻しが有効になる。サンプルモードでは同梱データだけを読み取る。 [P3の検証結果とGo判定](docs/p3-safari-plist-verification.md#p3の実データ検証とgo判定)
+Subfolder rules match the relative path from each managed folder. A rule for `Work / Drafts` excludes the `Drafts` folder within `Work` and all its descendants in both browsers. All folders with the same relative path are excluded.
 
-書き戻しにはSafariの終了が必要。アプリは書き込み前のplistを「Safari Backups」ディレクトリへコピーし、ブックマークと `Sync.Changes` を同じ置換で保存する。
-アプリの操作記録は、両ブラウザを再取得して確認したMac上の結果を示す。iPhoneとiPadへの反映は、それぞれの端末で確認する。
+A URL rule begins with a scheme, as in `https://example.com/private/*`. It matches the complete stored URL and is case-sensitive. The wildcard `*` matches zero or more characters. Domain rules match the URL’s lowercased host name. `example.com` matches only that domain, and `*.example.com` matches subdomains such as `news.example.com`.
 
-## 常駐と一時停止
+If a paired item matches a rule in one browser, both copies are excluded. Each browser keeps its own copy, and changes to excluded items stay local. A plan is put on hold if it would delete, move, or rename a folder containing excluded items.
 
-ログイン時起動は初期状態で登録せず、メニューの「ログイン時に起動」で有効にする。
-アプリを固定の場所へ配置してから設定する。
-表示は `SMAppService.mainApp` の実際の登録状態に従い、OSの承認が必要な場合や登録に失敗した場合もメニューに表示する。
-「ログイン項目のシステム設定」から承認状態を確認できる。
-サンプルモードでは登録を変更しない。
+When you remove a rule or an item no longer matches in either browser, the app compares the current state of items returning to sync. A copy present in only one browser is a candidate for addition. If both copies have different values, check the conflict in the preview. After removing a rule, every non-excluded item present on only one side is a candidate for addition. This preserves items whose other copy disappeared while excluded.
 
-「同期を一時停止」はアプリの再起動後も保持する。
-停止中は新しい書き込みを送らず、「再開して再取得」で両ブラウザの再取得を待つ。
-送信済みのコマンドは停止後に実行される場合があるため、操作記録とChromeの状態を確認する。
-Chromeの再取得と再開には、拡張が動作するChromeの起動が必要になる。
+### Writing to Safari
 
-スリープ復帰時は比較を無効にして、Safariを読み直す。
-Chromeは復帰後の変更イベントまたは次のアラームで全件を読み直す。
-Safariの権限不足やNative Hostの未接続から回復した場合も、定期取得で両側を読み直す。
-開始済みの計画は、再取得で直前の操作結果を確認できた場合に続行する。競合と書き込み結果の未確認が残る間は保留する。
+In regular mode, Safari writeback is enabled for the approved managed folder. Sample Mode reads only bundled data. See the [P3 verification results](docs/p3-safari-plist-verification.md#p3-verification-with-real-data-and-go-decision).
 
-## バックアップからの手動復旧
+Quit Safari before applying changes to it. The app copies the original plist into `Safari Backups/` and replaces the file atomically with updated bookmarks and `Sync.Changes`. Operation History shows results verified by reading both browsers again on the Mac. To verify sync to an iPhone or iPad, check each device.
 
-バックアップは反映前の両ブラウザの全件スナップショットであり、通常は直近30世代を保持する。
-保存されたスナップショットの合計が100 MiBを超える場合は、確定済みの古い記録から減らす。
-実行中の計画と成否が未確定の操作の証拠は削除しないため、30世代を超えて残る場合がある。
-保護した記録だけで容量上限に達した場合は、新しいバックアップと反映の承認を停止する。
-この上限はSQLiteのスナップショットに適用する。Safari Writerが置換前に保存する原本のコピーは「Safari Backups」にある。
+## Running in the background and pausing
 
-復旧する世代は「同期」タブの「操作記録」で特定する。反映前の取得日時、両ブラウザの管理フォルダ、変更の種類別の件数を確認できる。Chromeプロファイルキーは「操作の詳細」に表示される。
+After placing the app in a fixed location, enable **Open at Login** from the menu. It starts out disabled. The menu shows the actual `SMAppService.mainApp` status, including approval requests and registration failures. **Open Login Items Settings** opens the system settings for approval. Sample Mode leaves the registration alone.
 
-1. メニューで「同期を一時停止」を押す。インポート前に送信済みの操作の結果を確認し、実行中の計画を終了させる。作成結果が不明な場合は、確認結果を記録して計画を保留終了する。
-2. 復旧する世代の「管理フォルダのHTMLを書き出す」を押し、保存先を選ぶ。全階層や項目ID、計画の詳細が必要な場合は「全階層と操作記録を書き出す」で `journal.json`、`safari.json`、`chrome.json` も保存できる。
-3. 復旧するブラウザの標準インポートで `safari-managed.html` または `chrome-managed.html` を取り込む。インポートした項目は別途追加されるので、残す項目と重複をブラウザの画面で整理する。
+**Pause Sync** stays in effect across app restarts. While paused, the app sends no new writes. Choose **Resume and Refresh** to request fresh reads. Commands already sent can finish while paused, so check Operation History and the current Chrome state. Chrome must be open with the extension running to refresh Chrome and resume sync.
 
-Safariの `Bookmarks.plist` をバックアップで直接置き換えない。
+After waking the Mac, the app pauses comparison and refreshes Safari. Chrome refreshes on a bookmark change after wake or on the next alarm. If Safari access or the Native Host connection returns, scheduled reads refresh both sides. An active plan continues once a fresh read verifies the previous operation. Conflicts or an unverified write put the plan on hold.
 
-### 復旧後に同期を再開する
+## Recovering from a backup
 
-ブラウザはインポート時に項目へ新しいIDを割り当てることがある。同じ名前とURLでも、以前のIDを失った項目は同期プレビューに削除と追加として現れる場合がある。
+Backups store the full trees of both browsers before changes are applied. Normally the app keeps the last 30 versions. If stored snapshots exceed 100 MiB, the oldest completed records are trimmed first. Evidence for active or unresolved operations can keep more than 30 versions in storage. If protected records reach the limit on their own, the app stops approving new plans that require backups. The limit applies to SQLite snapshots. The Safari Writer keeps copies of the original plist separately in `Safari Backups/`.
 
-1. 一時停止のまま、アプリの「Safariを再取得」とChrome拡張の「ブックマークを取得してアプリに送信」を実行する。取得が確認待ちになった場合は、消失件数を確認し、意図した整理であれば「意図した削除として確認し、取得前バックアップを保存」を押す。
-2. 「同期プレビューを作成」を押し、「同期基準とのIDの差」と両ブラウザへの変更を確認する。復旧した項目に新しいIDが付き、意図しない反映が出る場合は、一時停止を続ける。
-3. 新しいIDで対応付け直す場合は、両ブラウザに復旧後の内容をそろえた新しい管理フォルダを用意する。再取得してその組み合わせを承認し、一時停止中のプレビューで初回の対応付けと反映内容を確認する。
-4. 反映内容に問題がなければ「再開して再取得」を押す。再開すると通常の自動反映が有効になる。新しい管理フォルダを承認した場合や計画を保留終了した場合は、新しいプレビューを作成して承認する。
+Find the right version in **Sync** → **Operation History**. Each record shows the pre-apply observation time, managed folders, and counts by change type. **Operation Details** shows the Chrome profile key.
 
-## 同期ログと操作記録
+1. Choose **Pause Sync** from the menu. Before importing a backup, check the results of commands already sent and complete or cancel any running plan. If item creation cannot be verified, record your findings and close the plan for review.
+2. Click **Export Managed Folders as HTML** for the version you want to recover. For the full trees, item IDs, and plan details, use **Export Full Trees and Operation History**. It saves `journal.json`, `safari.json`, and `chrome.json`.
+3. Use the browser’s standard import to load `safari-managed.html` or `chrome-managed.html`. Imports add entries, so select the items to keep and resolve duplicates in the browser.
 
-アプリの「同期」タブで「同期ログ」を開くと、SafariとChromeの取得、プレビューの作成、承認、反映、結果の確認を、新しい順に日時付きで確認できる。
-保留やエラーには、競合の件数やSafariの終了待ちなどの理由を表示する。Chromeへの反映指示と、再取得で結果を確認した時点は別々に記録する。
+Use the HTML import for recovery. Leave Safari’s live `Bookmarks.plist` in place.
 
-計画ごとの反映結果や復旧用バックアップは、同じタブの「操作記録」で確認する。
-「操作の詳細」にある計画IDを使って、対応するイベントを同期ログで確認できる。
+### Resuming sync after recovery
 
-同期ログに保存するのは、日時、イベントの種類、対象ブラウザ、件数、アプリが分類した理由、該当する場合の計画ID。
-ブックマークのタイトル、URL、ドメイン、フォルダパス、プロファイルキー、項目ID、エラー原文、手入力の確認内容は保存しない。
-同期ログはこのMacのSQLiteに最新5,000件を保持する。アプリを再起動しても確認でき、件数が上限を超えると古い記録から削除する。
-操作記録とバックアップには復旧に必要なタイトルやURLが含まれる。
+Browsers can assign new IDs during import. Even when a name and URL match, a new ID may appear in the sync preview as a deletion and an addition.
 
-開発時にApple Loggerの診断ログを確認するには、次のコマンドを使う。
+1. Keep sync paused. Run **Refresh Safari** in the app and **Read and Send to App** in the extension. If an acquisition needs confirmation, check the number of missing items. If the removal was intended, click **Confirm Deletion and Save Backup Before Read**.
+2. Click **Create Sync Preview** and review **ID Differences from the Baseline** and the proposed changes to both browsers. Keep sync paused if changed IDs would cause unwanted changes.
+3. To pair items using their new IDs, create a new managed folder in each browser with matching recovered content. Refresh both browsers, approve the new pairing, and review the initial matches and changes while sync is paused.
+4. If the changes look right, choose **Resume and Refresh** to re-enable automatic sync. If you approved new managed folders or closed a plan for review, create and approve a fresh preview.
+
+## Sync Log and Operation History
+
+Open **Sync** → **Sync Log** to see timestamped events from newest to oldest. The log covers Safari and Chrome reads, sync previews and approvals, and the application and verification of changes. Hold and error events show reasons such as the conflict count or a wait for Safari to quit. The log records when a command is prepared for Chrome and when another read confirms its result.
+
+**Operation History** shows results and recovery backups for each plan. Compare the plan ID under **Operation Details** with the ID in the Sync Log to trace the events for that plan.
+
+The Sync Log stores the time and type of each event. Depending on the event, it also records the browser and counts, a categorized reason, or a plan ID. It excludes bookmark titles, URLs, domains, and folder paths. It also excludes profile keys, item IDs, raw errors, and manual findings. The latest 5,000 events are kept in SQLite on this Mac and survive app restarts. Operation History and backups contain the titles and URLs needed for recovery.
+
+To inspect Apple Logger diagnostics during development, run the following command.
 
 ```sh
 log stream --info --predicate 'subsystem == "com.mjun0812.BookmarkBridge"'
 ```
 
-## データの保存先
+## Data storage
 
-観測とID対応は `~/Library/Application Support/BookmarkBridge/observations.sqlite` にGRDBとSQLiteのWALモードで保存する。
-保存先ディレクトリはユーザー専用とし、アプリだけがDBへ書き込む。
-ブラウザ・プロファイル・外部IDからUUIDを割り当て、直前と最新の観測を保存する。
-管理フォルダの対応付けと除外ルール、反映済み項目の対応と両側で確定した同期基準、承認済み計画、操作ID付きのジャーナル、反映直前の両側のスナップショット、同期ログも同じDBに保存する。
-SQLiteのデータと書き出したバックアップにはブックマークのタイトルやURLが含まれる。
-Chrome拡張は取得したデータをNative Host経由で同じMac上のアプリに渡し、プロファイルキー・インストールID・反映の試行記録と結果をChrome内に保存する。
-ブラウザでiCloudやGoogleアカウントとの同期を設定している場合、別端末への反映は各ブラウザが行う。
+Observations and ID mappings live in `~/Library/Application Support/BookmarkBridge/observations.sqlite`, using GRDB and SQLite WAL mode. The directory is private to the user and the app writes to the database. The app assigns UUIDs by browser, profile, and external ID and keeps the previous and most recent observations. The database stores folder pairings, exclusion rules, synced item mappings, and baselines. It also stores approved plans with operation IDs, pre-apply snapshots, and the sync log. The database and exported backups contain bookmark titles and URLs.
 
-## アンインストール
+The Chrome extension sends the tree to the app on the same Mac through the Native Host. Chrome stores the profile key, installation ID, write attempts, and results. If the browsers are configured to sync through iCloud or a Google account, they handle updates to other devices.
 
-1. メニューで「ログイン時に起動」をオフにしてBookmarkBridgeを終了する。
-2. Chromeの `chrome://extensions` からBookmarkBridge拡張を削除する。
-3. 登録先の `com.mjun0812.bookmarkbridge.json` を削除する。通常版Chromeの登録先は `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`。
-4. ビルドしたアプリとNative Hostを削除する。フルディスクアクセスを許可した場合は、システム設定からBookmarkBridgeの許可を取り消す。
+## Uninstall
 
-観測・操作記録・反映前のバックアップも消す場合は、必要なバックアップを書き出したうえで、アプリの終了後に `~/Library/Application Support/BookmarkBridge/` を削除する。
-アプリで反映したブックマークはブラウザの画面で管理する。
+1. Disable **Open at Login** from the menu and quit BookmarkBridge.
+2. Remove the BookmarkBridge extension on `chrome://extensions`.
+3. Delete `com.mjun0812.bookmarkbridge.json` from the registration directory. Standard Chrome uses `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`.
+4. Remove the built app and Native Host. If you granted Full Disk Access, revoke it in System Settings.
 
-## 開発と検証
+To remove observations, Operation History, and backups, export any backups you need and delete `~/Library/Application Support/BookmarkBridge/` after quitting the app. Use the browser’s bookmark manager to edit any bookmarks the app applied.
 
-試験用に保存先を分ける場合は、アプリとNative Hostの両方で `BOOKMARKBRIDGE_HOME` に同じ絶対パスを指定する。
-UNIXソケットの制限があるため、保存先と `/bridge.sock` を合わせて103バイト以内のパスを使う。
-通常のChrome登録では環境変数を渡せないため、試験用のホスト起動ラッパーが必要になる。
+## Development and testing
 
-GitHub Actionsは共有スキームのテスト、アプリとNative Hostの署名検証、ライセンスの同梱確認、Safariパーサーの検証、Chrome拡張のテストを実行する。ローカルで同じ手順を実行するには、Xcode、`jq`、Node.jsが必要になる。
-共有スキームのテストでは、階層・重複、差分、失敗後の観測保持、プロファイル分離、WAL、Safariの権限拒否を確認する。合成ツリーと一時plistを使い、同期中断からの再開、競合と削除の承認、両方向への反映も確認する。
-Native Hostの実行ファイルを子プロセスとして起動し、長さ付きメッセージからUNIXソケットとアプリの受信処理までを通す統合テストも含む。
+To isolate test data, set `BOOKMARKBRIDGE_HOME` to the same absolute path for the app and the Native Host. Keep the full path with `/bridge.sock` at or below 103 bytes for the UNIX socket. Standard Chrome registration cannot pass environment variables, so use a Native Host launcher wrapper for tests.
+
+GitHub Actions runs the shared scheme tests, verifies the signatures and bundled licenses, and runs the Safari parser and Chrome extension tests. Local checks require Xcode, `jq`, and Node.js. The shared scheme covers tree structure, duplicates, and diffs. It also checks that the app retains observations after failure and handles profile isolation, WAL, and Safari permission errors. Other tests use synthetic trees and temporary plists to verify recovery after interruption, conflict and deletion approval, and two-way sync. An integration test launches the Native Host as a subprocess and sends a length-prefixed message through the UNIX socket to the app.
 
 ```sh
 xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
@@ -319,9 +222,7 @@ codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridg
 scripts/check-safari.sh
 ```
 
-Chrome反映のテストは、実際の計画作成・SQLite保存・再起動後の比較を呼び出す。
-拡張の書き込み処理は、API境界を置き換えたテストで対象範囲と保護条件を確認する。
-実際のChromeとの接続とUIの操作は、テスト用フォルダで手動確認する。
+The sync tests run the actual planner and SQLite store and check comparisons after restart. The extension tests substitute the Chrome API boundary to check write scope and protected items. Use test folders for manual Chrome connection and UI checks.
 
 ```sh
 node --check ChromeExtension/service-worker.js
@@ -329,19 +230,23 @@ node --check ChromeExtension/popup.js
 node Tests/ChromeApplyTests.js
 ```
 
-Macにログインした状態でサンプルモードの起動を確認するには、Python 3で次のスクリプトを実行する。アプリは一時ディレクトリに合成データを保存する。
+To check that Sample Mode opens while logged in to macOS, run the following script with Python 3 installed. It stores synthetic data in a temporary directory.
 
 ```sh
 scripts/check-app.sh .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
 ```
 
-Safariの読み取りとChrome Native Messagingの初期検証については、[P0の検証記録](docs/p0.md)を参照。
-開発用のSafari Writerと専用環境での試験手順は、[plist書き戻しの検証手順](docs/p3-safari-plist-verification.md)を参照。
-不具合は [GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues) に、macOS・Safari・Chromeのバージョン、再現手順、期待した動作と実際の動作を記載する。
-ブックマークのタイトル・URLが入ったデータベース、バックアップ、スクリーンショットを添付するときは、共有できる合成データで再現する。
+See the [P0 verification notes](docs/p0.md) for the initial Safari read and Chrome Native Messaging checks and the [plist writeback instructions](docs/p3-safari-plist-verification.md) for running the Safari Writer in an isolated environment.
 
-## ライセンス
+Report bugs on [GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues). Include the macOS, Safari, and Chrome versions. Give the steps to reproduce and describe what you expected and what actually happened. Use shareable synthetic data when attaching a database, backup, or screenshot that contains bookmark titles or URLs.
 
-BookmarkBridgeは [MIT License](LICENSE) で配布する。
-依存ライブラリのライセンスは [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) を参照。
-アプリの `Contents/Resources/` には両方を同梱する。
+## Updating documentation
+
+The Japanese README and the `*_ja.md` files under `docs/` are the source of truth.
+The maintainer gives update instructions in Japanese and edits the Japanese originals first.
+Update the corresponding English README or document in the same change.
+When changing text in the app or Chrome extension, update both English and Japanese strings.
+
+## License
+
+BookmarkBridge is distributed under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) for licenses of dependencies. Both files are included in the app’s `Contents/Resources/`.

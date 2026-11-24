@@ -33,7 +33,7 @@
 					<key>WebBookmarkUUID</key>
 					<string>4</string>
 					<key>Title</key>
-					<string>P0 サンプル</string>
+					<string>P0 Sample</string>
 					<key>Children</key>
 					<array>
 						<dict>
@@ -44,10 +44,10 @@
 							<key>URIDictionary</key>
 							<dict>
 								<key>title</key>
-								<string>資料 A</string>
+								<string>Guide A</string>
 							</dict>
 							<key>URLString</key>
-							<string>https://bookmarkbridge.example/guide?lang=ja</string>
+							<string>https://bookmarkbridge.example/guide?lang=en</string>
 						</dict>
 						<dict>
 							<key>WebBookmarkType</key>
@@ -55,7 +55,7 @@
 							<key>WebBookmarkUUID</key>
 							<string>6</string>
 							<key>Title</key>
-							<string>子フォルダ</string>
+							<string>Subfolder</string>
 							<key>Children</key>
 							<array>
 								<dict>
@@ -66,10 +66,10 @@
 									<key>URIDictionary</key>
 									<dict>
 										<key>title</key>
-										<string>資料 A の複製</string>
+										<string>Copy of Guide A</string>
 									</dict>
 									<key>URLString</key>
-									<string>https://bookmarkbridge.example/guide?lang=ja</string>
+									<string>https://bookmarkbridge.example/guide?lang=en</string>
 								</dict>
 							</array>
 						</dict>
@@ -81,7 +81,7 @@
 							<key>URIDictionary</key>
 							<dict>
 								<key>title</key>
-								<string>資料 B</string>
+								<string>Guide B</string>
 							</dict>
 							<key>URLString</key>
 							<string>https://bookmarkbridge.example/guide#part</string>
@@ -130,7 +130,7 @@
 			<key>URIDictionary</key>
 			<dict>
 				<key>title</key>
-				<string>ルート直下</string>
+				<string>Root Bookmark</string>
 			</dict>
 			<key>URLString</key>
 			<string>https://bookmarkbridge.example/top-level</string>

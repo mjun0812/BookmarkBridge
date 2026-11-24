@@ -11,8 +11,8 @@
                 "index": 0,
                 "parentId": "5",
                 "syncing": false,
-                "title": "資料 A",
-                "url": "https://bookmarkbridge.example/guide?lang=ja"
+                "title": "Guide A",
+                "url": "https://bookmarkbridge.example/guide?lang=en"
               },
               {
                 "children": [
@@ -22,8 +22,8 @@
                     "index": 0,
                     "parentId": "7",
                     "syncing": false,
-                    "title": "資料 A の複製",
-                    "url": "https://bookmarkbridge.example/guide?lang=ja"
+                    "title": "Copy of Guide A",
+                    "url": "https://bookmarkbridge.example/guide?lang=en"
                   }
                 ],
                 "dateAdded": 1795052346805,
@@ -32,7 +32,7 @@
                 "index": 1,
                 "parentId": "5",
                 "syncing": false,
-                "title": "子フォルダ"
+                "title": "Subfolder"
               },
               {
                 "dateAdded": 1795052346805,
@@ -40,7 +40,7 @@
                 "index": 2,
                 "parentId": "5",
                 "syncing": false,
-                "title": "資料 B",
+                "title": "Guide B",
                 "url": "https://bookmarkbridge.example/guide#part"
               }
             ],
@@ -50,7 +50,7 @@
             "index": 0,
             "parentId": "1",
             "syncing": false,
-            "title": "P0 サンプル"
+            "title": "P0 Sample"
           }
         ],
         "dateAdded": 1795052345825,
@@ -60,7 +60,7 @@
         "index": 0,
         "parentId": "0",
         "syncing": false,
-        "title": "ブックマーク バー"
+        "title": "Bookmarks Bar"
       },
       {
         "children": [],
@@ -70,7 +70,7 @@
         "index": 1,
         "parentId": "0",
         "syncing": false,
-        "title": "その他のブックマーク"
+        "title": "Other Bookmarks"
       }
     ],
     "dateAdded": 1795052345825,

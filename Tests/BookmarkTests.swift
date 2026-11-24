@@ -22,7 +22,7 @@ final class BookmarkTests: XCTestCase {
         let chrome = try tree().nodes
         XCTAssertEqual(chrome.map(\.externalID), ["0", "1", "5", "6", "7", "8", "9", "2"])
         XCTAssertEqual(chrome.first { $0.externalID == "8" }?.parentID, "7")
-        XCTAssertEqual(chrome.filter { $0.url == "https://bookmarkbridge.example/guide?lang=ja" }.count, 2)
+        XCTAssertEqual(chrome.filter { $0.url == "https://bookmarkbridge.example/guide?lang=en" }.count, 2)
         let xml = try fixture("safari-bookmarks", "plist")
         let safari = try SafariReader.parse(xml)
         let plist = try PropertyListSerialization.propertyList(from: xml, format: nil)
@@ -149,7 +149,7 @@ final class BookmarkTests: XCTestCase {
         let second = try store().accept(tree(), for: SourceKey(source: .safari, profile: "other")).current
         XCTAssertTrue(CrossBrowserComparison.differences(safari: second, chrome: first).isEmpty)
         var nodes = try tree().nodes
-        nodes.append(ExternalNode(externalID: "copy", title: "資料 A", url: "https://bookmarkbridge.example/guide?lang=ja", parentID: "5", position: 3, protectedRoot: false))
+        nodes.append(ExternalNode(externalID: "copy", title: "Guide A", url: "https://bookmarkbridge.example/guide?lang=en", parentID: "5", position: 3, protectedRoot: false))
         let extra = try store().accept(ParsedTree(nodes: nodes, warnings: []), for: key).current
         let diff = CrossBrowserComparison.differences(safari: second, chrome: extra)
         XCTAssertEqual(diff.count, 1)
@@ -477,8 +477,8 @@ final class BookmarkTests: XCTestCase {
         await model.previewSync()
         XCTAssertNotNil(model.applyPlan)
 
-        let folder = SyncIgnoreRule.folder(["子フォルダ"])
-        XCTAssertTrue(model.ignoreFolderPaths.contains(["子フォルダ"]))
+        let folder = SyncIgnoreRule.folder(["Subfolder"])
+        XCTAssertTrue(model.ignoreFolderPaths.contains(["Subfolder"]))
         XCTAssertTrue(model.canEditIgnoreRules)
         let folderAdded = await model.editIgnoreRule(folder, adding: true)
         XCTAssertTrue(folderAdded)

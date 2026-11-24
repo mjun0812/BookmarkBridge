@@ -57,14 +57,14 @@ browser eval --stdin >&2 <<'JS'
 (async () => {
   const [root] = await chrome.bookmarks.getTree();
   const bar = root.children.find((node) => node.folderType === "bookmarks-bar");
-  const folder = await chrome.bookmarks.create({ parentId: bar.id, title: "P0 サンプル" });
-  const url = "https://bookmarkbridge.example/guide?lang=ja";
-  await chrome.bookmarks.create({ parentId: folder.id, title: "資料 A", url });
-  const child = await chrome.bookmarks.create({ parentId: folder.id, title: "子フォルダ" });
-  await chrome.bookmarks.create({ parentId: child.id, title: "資料 A の複製", url });
+  const folder = await chrome.bookmarks.create({ parentId: bar.id, title: "P0 Sample" });
+  const url = "https://bookmarkbridge.example/guide?lang=en";
+  await chrome.bookmarks.create({ parentId: folder.id, title: "Guide A", url });
+  const child = await chrome.bookmarks.create({ parentId: folder.id, title: "Subfolder" });
+  await chrome.bookmarks.create({ parentId: child.id, title: "Copy of Guide A", url });
   await chrome.bookmarks.create({
     parentId: folder.id,
-    title: "資料 B",
+    title: "Guide B",
     url: "https://bookmarkbridge.example/guide#part",
   });
   return "Sample bookmarks created";
@@ -85,9 +85,9 @@ for pass in 1 2 3; do
       and .snapshot.bookmarkCount == 3
       and ([.nodes[] | recurse(.children[]?) | select(has("url")) | .syncing] == [false, false, false])
       and (.nodes[0].children | map(select(.folderType == "bookmarks-bar")) | .[0].children[0]
-        | .title == "P0 サンプル"
-          and ([.children[].title] == ["資料 A", "子フォルダ", "資料 B"])
-          and .children[0].url == "https://bookmarkbridge.example/guide?lang=ja"
+        | .title == "P0 Sample"
+          and ([.children[].title] == ["Guide A", "Subfolder", "Guide B"])
+          and .children[0].url == "https://bookmarkbridge.example/guide?lang=en"
           and .children[1].children[0].url == .children[0].url
           and .children[1].children[0].id != .children[0].id
           and .children[2].url == "https://bookmarkbridge.example/guide#part")
