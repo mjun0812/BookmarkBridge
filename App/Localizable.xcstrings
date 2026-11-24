@@ -551,6 +551,16 @@
         }
       }
     },
+    "Base Browser": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "基準のブラウザ"
+          }
+        }
+      }
+    },
     "Baseline ID missing from latest read": {
       "localizations": {
         "ja": {
