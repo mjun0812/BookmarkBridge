@@ -132,6 +132,22 @@ enum ApplyError: Error, LocalizedError {
     }
 }
 
+// Lives beside ApplyError rather than in Models.swift, which the standalone Safari writer tool compiles without the sync layer.
+extension SyncRoot {
+    /// The one root folder of each kind in `snapshot`. Sync cannot pick between duplicates or write into a root the browser locks.
+    static func nodes(in snapshot: BrowserSnapshot) throws -> [SyncRoot: BookmarkNode] {
+        let kinds = snapshot.syncRoots ?? [:]
+        let roots = Dictionary(grouping: snapshot.nodes.filter { kinds[$0.externalID] != nil }, by: { kinds[$0.externalID]! })
+        guard allCases.allSatisfy({ roots[$0]?.count == 1 }), roots.values.joined().allSatisfy({ $0.unmodifiable != true }) else {
+            let message = snapshot.key.source == .safari
+                ? String(localized: "Sync needs exactly one Favorites folder and one Bookmarks Menu folder in Safari.")
+                : String(localized: "Sync needs exactly one bookmarks bar and one Other bookmarks folder in Chrome that can be changed.")
+            throw ApplyError.stopped(message, reason: .folderUnavailable)
+        }
+        return roots.mapValues { $0[0] }
+    }
+}
+
 extension SnapshotStore {
     func prepareApplyStorage() throws {
         try database.write { db in

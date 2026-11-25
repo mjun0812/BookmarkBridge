@@ -39,6 +39,13 @@ if "$tmp/SafariReader" summary /dev/null > "$tmp/invalid.out" 2> "$tmp/invalid.e
 fi
 test ! -s "$tmp/invalid.out"
 
+# The standalone Safari writer tool is built by hand from this file list (docs/p3-safari-plist-verification.md),
+# so nothing else notices when one of the files starts to depend on the sync layer.
+xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
+  Core/AcquisitionError.swift Core/Models.swift Core/Message.swift \
+  Core/DiffEngine.swift Core/Parsers.swift Core/SafariWriter.swift \
+  P3/SafariWriterCLI.swift -o "$tmp/SafariWriter"
+
 if [[ $# -eq 0 ]]; then
   exit 0
 fi
