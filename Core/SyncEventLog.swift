@@ -8,7 +8,7 @@ enum SyncLogReason: Codable, Equatable, Sendable {
     case resultMismatch(BrowserSource?)
     case safariChanged, chromeChanged, uncertainCreate, writebackDisabled, folderUnavailable, outsideFolder
     case deleteApproval, largeApproval, firstApproval, rulesChanged, reviewClosed, extensionVersion
-    case missingInstallation, applying, backupLimit, resultPending, bookmarkMismatch, waitingForChrome, startInExtension
+    case missingInstallation, applying, backupLimit, resultPending, bookmarkMismatch, waitingForChrome
     case superseded, missingFile, fileAccess, diskFull, database, service, other
 
     init(_ error: Error) {
@@ -65,7 +65,6 @@ enum SyncLogReason: Codable, Equatable, Sendable {
         case .resultPending: return String(localized: "Waiting to verify the write result.")
         case .bookmarkMismatch: return String(localized: "Review the item matches in the preview.")
         case .waitingForChrome: return String(localized: "Scheduled Chrome reads stopped. Check that Chrome is open and the extension is connected.")
-        case .startInExtension: return String(localized: "Use the sync check button in the Chrome extension to start.")
         case .superseded: return String(localized: "The result was discarded because the data or settings changed.")
         case .missingFile: return String(localized: "A required file could not be found.")
         case .fileAccess: return String(localized: "A file could not be read or written.")
@@ -106,7 +105,6 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
     case chromeCommand(SyncLogPhase?)
     case chromeVerified(SyncLogPhase?)
     case completed
-    case legacyCompleted(held: Int)
     case held(SyncLogReason), applyFailed(SyncLogReason)
     case paused, resumed, cancelled, reviewClosed
     case error(Activity, SyncLogReason)
@@ -148,7 +146,6 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
         case .chromeCommand(let phase): return (String(localized: "Prepared a change for Chrome"), phase?.label)
         case .chromeVerified(let phase): return (String(localized: "Verified changes in Chrome"), phase?.label)
         case .completed: return (String(localized: "Verified local sync results in both browsers"), nil)
-        case .legacyCompleted(let held): return (String(localized: "Verified plan results in Chrome"), String(localized: "On hold: \(held)"))
         case .held(let reason): return (String(localized: "Sync on hold"), reason.label)
         case .applyFailed(let reason): return (String(localized: "Sync on hold after an apply error"), reason.label)
         case .paused: return (String(localized: "Paused sync"), nil)

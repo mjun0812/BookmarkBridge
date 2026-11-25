@@ -100,7 +100,6 @@ extension SyncCoordinator {
         try store.prepareApplyStorage()
         guard try store.activeRun() == nil else { throw ApplyError.stopped(String(localized: "Complete or cancel the active plan."), reason: .activePlan) }
         let scope = try syncScope(safari: safari, chrome: chrome, installationID: installationID)
-        try store.checkUnresolvedCreates()
         return try SyncPlanner.plan(scope: scope, safari: safari, chrome: chrome,
                                     baseline: store.syncBaseline(for: scope), links: store.applyLinks(scope), choices: choices)
     }
@@ -180,17 +179,11 @@ extension SyncCoordinator {
     }
 
     func pollManagedScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID, receipt: ApplyReceipt?,
-                          start: Bool, executionProtocol: Int?, attempt: ApplyAttempt?) throws -> (ChromeCommand?, SyncPollStatus) {
+                          executionProtocol: Int?, attempt: ApplyAttempt?) throws -> (ChromeCommand?, SyncPollStatus) {
         try store.prepareApplyStorage()
         guard !paused else { return (nil, .paused) }
-        let result: (ChromeCommand?, SyncPollStatus)
-        if let run = try store.activeRun(), run.sync == nil {
-            result = try pollApply(safari: safari, chrome: chrome, installationID: installationID, receipt: receipt,
-                                   start: start, executionProtocol: executionProtocol, attempt: attempt)
-        } else {
-            result = try pollSync(safari: safari, chrome: chrome, installationID: installationID,
+        let result = try pollSync(safari: safari, chrome: chrome, installationID: installationID,
                                   receipt: receipt, attempt: attempt, executionProtocol: executionProtocol)
-        }
         let status = result.1
         if let event = status.logEvent {
             recordPollHold(event, planID: status.planID)

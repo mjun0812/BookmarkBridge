@@ -61,16 +61,6 @@
         }
       }
     },
-    "A change was detected in Chrome. %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: Chrome側の変更を検出しました。"
-          }
-        }
-      }
-    },
     "A deletion in %@ was put on hold because the item is returning to sync. %@": {
       "localizations": {
         "ja": {
@@ -261,26 +251,6 @@
         }
       }
     },
-    "An approved plan is still pending. Continue from the Chrome extension or cancel it.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "承認済みの反映が残っています。拡張から反映を続けるか中止してください。"
-          }
-        }
-      }
-    },
-    "An item creation is unresolved. Check Operation History and look for the temporary title in Chrome.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未確定の作成記録があります。操作記録とChromeの一時タイトルを確認してください。"
-          }
-        }
-      }
-    },
     "An item creation is unresolved. Check Operation History and the temporary title.": {
       "localizations": {
         "ja": {
@@ -297,36 +267,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "未対応のSafari項目を除外しました。"
-          }
-        }
-      }
-    },
-    "Another Chrome item changed while an item was being created.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "作成中にChromeの別項目が変化しました。"
-          }
-        }
-      }
-    },
-    "Another Chrome item changed while applying the plan.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "反映中にChromeの別項目が変化しました。"
-          }
-        }
-      }
-    },
-    "Applying": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "反映中"
           }
         }
       }
@@ -447,16 +387,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "管理フォルダの対応付けを承認してください。"
-          }
-        }
-      }
-    },
-    "Approve the pairing between the managed folders and the extension installation.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダと拡張インストールの対応付けを承認してください。"
           }
         }
       }
@@ -687,16 +617,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "承認済みの反映を中止"
-          }
-        }
-      }
-    },
-    "Cancelled": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "中止"
           }
         }
       }
@@ -937,16 +857,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeプロファイルキー"
-          }
-        }
-      }
-    },
-    "Chrome changed after approval. Changes are on hold.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeが承認後に変化しました。反映を保留しました。"
           }
         }
       }
@@ -1381,36 +1291,6 @@
         }
       }
     },
-    "Could not verify that the newly created URL matches the approved value.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "作成後のURLを承認値として確認できません。"
-          }
-        }
-      }
-    },
-    "Could not verify the destination parent folder.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "反映先の親フォルダを確認できません。"
-          }
-        }
-      }
-    },
-    "Could not verify the interrupted URL update.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "中断したURL更新の成否を確認できません。"
-          }
-        }
-      }
-    },
     "Create Sync Preview": {
       "localizations": {
         "ja": {
@@ -1427,16 +1307,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "プレビューを作成して、反映先と変更内容を確認してください。"
-          }
-        }
-      }
-    },
-    "Create a two-way sync preview for managed folders with exclusion rules.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "除外ルールのある管理フォルダは双方向同期のプレビューを作成してください。"
           }
         }
       }
@@ -1781,26 +1651,6 @@
         }
       }
     },
-    "Item creation could not be verified. The operation was placed on hold to avoid creating a duplicate.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "作成の成否を確認できません。重複を避けるため再送せず保留しました。"
-          }
-        }
-      }
-    },
-    "Item creation could not be verified. The operation was placed on hold without retrying.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "作成の成否を確認できません。再送せず操作記録を保留しました。"
-          }
-        }
-      }
-    },
     "Item creation in Chrome could not be verified. The operation was not retried to avoid a duplicate.": {
       "localizations": {
         "ja": {
@@ -1981,16 +1831,6 @@
         }
       }
     },
-    "No approved changes are pending.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "承認済みの反映はありません。"
-          }
-        }
-      }
-    },
     "No changes": {
       "localizations": {
         "ja": {
@@ -2107,16 +1947,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "保留"
-          }
-        }
-      }
-    },
-    "On hold: %lld": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保留 %lld件"
           }
         }
       }
@@ -2561,16 +2391,6 @@
         }
       }
     },
-    "Retrying": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "再試行中"
-          }
-        }
-      }
-    },
     "Review and approve the large changes for this plan": {
       "localizations": {
         "ja": {
@@ -2697,16 +2517,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safariが計画作成後に変化しました。操作記録を確認してください。"
-          }
-        }
-      }
-    },
-    "Safari data changed after approval. Refresh bookmarks and create a new preview.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariの入力が承認後に変化しました。再取得してプレビューを作り直してください。"
           }
         }
       }
@@ -2881,16 +2691,6 @@
         }
       }
     },
-    "Sent to Chrome": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeに送信済み"
-          }
-        }
-      }
-    },
     "Set Final Title": {
       "localizations": {
         "ja": {
@@ -2927,16 +2727,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期を使うには"
-          }
-        }
-      }
-    },
-    "Setting final title": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正式タイトルへ更新中"
           }
         }
       }
@@ -3171,16 +2961,6 @@
         }
       }
     },
-    "Temporary item created": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "一時項目を作成済み"
-          }
-        }
-      }
-    },
     "Temporary title  %@": {
       "localizations": {
         "ja": {
@@ -3241,32 +3021,12 @@
         }
       }
     },
-    "The Chrome profile or extension installation does not match the approved pairing.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "承認したChromeプロファイルまたは拡張インストールが一致しません。"
-          }
-        }
-      }
-    },
     "The Safari operation has an invalid target, item type, or insertion position.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "Safariの操作対象、項目の種類、または挿入位置が不正です。"
-          }
-        }
-      }
-    },
-    "The URL changed after creation.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "作成後のURLが変化しました。"
           }
         }
       }
@@ -3331,26 +3091,6 @@
         }
       }
     },
-    "The create result has an unexpected operation type, ID, or URL.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "作成結果の操作種別・ID・URLが一致しません。"
-          }
-        }
-      }
-    },
-    "The final title update does not match the plan.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正式タイトルへの更新結果が一致しません。"
-          }
-        }
-      }
-    },
     "The first read sets the starting point. Each later read is compared with the one before it.": {
       "localizations": {
         "ja": {
@@ -3397,16 +3137,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "対応付けが曖昧です。両ブラウザで確認してください。%@"
-          }
-        }
-      }
-    },
-    "The item type changed. %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: 項目の種類が変わりました。"
           }
         }
       }
@@ -3531,72 +3261,12 @@
         }
       }
     },
-    "The match with an existing item is ambiguous. The existing item was kept. %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: 既存項目との対応が曖昧です。既存項目を保持しました。"
-          }
-        }
-      }
-    },
-    "The matched item was removed, moved, or protected. %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: 対応先の削除、移動、または保護を検出しました。"
-          }
-        }
-      }
-    },
-    "The newly created item is protected.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "作成した項目が保護されています。"
-          }
-        }
-      }
-    },
     "The operation failed. Check Comparison or Operation History.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "処理に失敗しました。比較画面や操作記録で状態を確認してください。"
-          }
-        }
-      }
-    },
-    "The parent folder is missing or protected.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "親フォルダが不在または保護されています。"
-          }
-        }
-      }
-    },
-    "The parent folder is on hold. %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@: 親フォルダが保留です。"
-          }
-        }
-      }
-    },
-    "The plan is approved. Use the sync check button in the Chrome extension to start.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "承認済みです。Chrome拡張の「同期を確認して反映」で開始してください。"
           }
         }
       }
@@ -3647,36 +3317,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "選んだ変更を組み合わせると、存在しない親フォルダか循環する移動が発生します。両ブラウザで階層を確認してください。"
-          }
-        }
-      }
-    },
-    "The update could not be verified. The operation is on hold.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新の結果を確認できません。操作を保留しました。"
-          }
-        }
-      }
-    },
-    "The update result has an unexpected operation type, ID, or URL.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "更新結果の操作種別・ID・URLが一致しません。"
-          }
-        }
-      }
-    },
-    "The verified result in Chrome differs from the plan.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeの検証結果が一致しません。"
           }
         }
       }
@@ -3801,16 +3441,6 @@
         }
       }
     },
-    "Update and reload the Chrome extension. The extension must support recording attempts.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chrome拡張を更新して再読み込みしてください。試行記録に対応した拡張が必要です。"
-          }
-        }
-      }
-    },
     "Update or reload the Chrome extension.": {
       "localizations": {
         "ja": {
@@ -3861,16 +3491,6 @@
         }
       }
     },
-    "Use the sync check button in the Chrome extension to start.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chrome拡張の「同期を確認して反映」で開始してください。"
-          }
-        }
-      }
-    },
     "Using %@": {
       "localizations": {
         "ja": {
@@ -3917,26 +3537,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "両ブラウザでローカルの同期結果を確認"
-          }
-        }
-      }
-    },
-    "Verified plan results in Chrome": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeで計画の結果を確認"
-          }
-        }
-      }
-    },
-    "Verified the approved changes by reading Chrome again. Operations on hold: %lld.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeを再取得し、承認した反映を確認しました。保留 %lld件。"
           }
         }
       }

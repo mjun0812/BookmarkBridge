@@ -432,7 +432,7 @@ enum SyncPlanner {
                               } }, safariEdits: safariEdits, chromeEdits: chromeEdits,
                               preview: SyncPreview(conflicts: sortedConflicts, safariImpact: safariImpact, chromeImpact: chromeImpact,
                                                    excluded: excludedItems))
-        return ApplyPlan(id: UUID(), scope: scope, safari: safari, chrome: chrome, links: links, operations: [],
+        return ApplyPlan(id: UUID(), scope: scope, safari: safari, chrome: chrome, links: links,
                          held: held, requiresLargeApproval: safariImpact.requiresApproval || chromeImpact.requiresApproval, sync: batch)
     }
 

@@ -19,7 +19,6 @@ struct MessageEnvelope: Codable {
     let payload: Payload?
     var installationID: UUID? = nil
     var receipt: ApplyReceipt? = nil
-    var startApply: Bool? = nil
     var executionProtocol: Int? = nil
     var attempt: ApplyAttempt? = nil
 
@@ -48,7 +47,7 @@ struct MessageResponse: Codable {
 
 enum SyncPhase: String, Codable, Sendable {
     case waitingForApproval, waitingForSafari, waitingForChrome, paused, safariUnavailable, acquisitionReview
-    case applying, synced, upToDate, review, reloadExtension, startInExtension
+    case applying, synced, upToDate, review, reloadExtension
 }
 
 enum BridgePaths {
