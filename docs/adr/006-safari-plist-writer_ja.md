@@ -12,7 +12,7 @@ BookMacsterとSynkmarkはSafariのブックマークファイルを直接扱う�
 
 ## 書き込みの条件
 
-Writerはユーザーが選ぶフォルダを境界とし、項目の追加、更新、移動、並び替え、削除をUUIDで指定する。元のplistの形式と、編集対象外の項目、既存の同期情報、未知のキーを保持する。切り離された読み取り結果から操作を検証し、書き込み時はファイルコーディネーションとSafariのロックを使う。ロックの先約がある場合や適用前に元ファイルが変わった場合は停止する。実ファイルの置換はSafariを終了した状態で行い、置換直前のバイト列を専用のバックアップに保存する。 [Safari Bookmarks Syncのロック処理](https://github.com/lengmuning/bookmarks/blob/145a1ef81b7103e02b2fe9aef06001e57242a01d/macos-app/BookmarksSyncCore/BookmarksFile.swift#L134)
+Writerは `BookmarksBar` と `BookmarksMenu` の配下を境界とし、項目の追加、更新、移動、並び替え、削除をUUIDで指定する。ルート自体、最上位の直下のほかの項目、リーディングリストは編集しない。2つのルートをまたぐ移動は許す。元のplistの形式と、編集対象外の項目、既存の同期情報、未知のキーを保持する。切り離された読み取り結果から操作を検証し、書き込み時はファイルコーディネーションとSafariのロックを使う。ロックの先約がある場合や適用前に元ファイルが変わった場合は停止する。実ファイルの置換はSafariを終了した状態で行い、置換直前のバイト列を専用のバックアップに保存する。 [Safari Bookmarks Syncのロック処理](https://github.com/lengmuning/bookmarks/blob/145a1ef81b7103e02b2fe9aef06001e57242a01d/macos-app/BookmarksSyncCore/BookmarksFile.swift#L134)
 
 `Sync.Changes` に記録した操作は、Safari側が処理するまで保留になる。アプリはMac上での適用結果を記録する。iCloudでの伝播は別端末で確認する。ファイル形式はSafariの非公開仕様であり、macOSやSafariの更新後はコピーと専用環境で再検証する。 [専用環境での試験手順](../p3-safari-plist-verification_ja.md)
 
