@@ -1237,6 +1237,69 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(create.parentID, "2")
     }
 
+    func testRemovingARootPairRuleBringsThatRootBackIntoSync() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari(b: [leaf("bar-only", "Bar only", "bar-only")], menu: [leaf("menu-only", "Menu only", "menu-only")])
+        var chromeB: [ExternalNode] = []
+        var chromeMenu: [ExternalNode] = []
+        func applyChromeCommands(into folder: String, roots: [String]) async throws -> SyncPollStatus? {
+            for _ in 0..<6 {
+                let (command, status) = try await poll(actor, chrome: chromeTree(b: chromeB, menu: chromeMenu))
+                guard let command else { return status }
+                XCTAssertEqual(command.rootIDs, roots)
+                XCTAssertEqual(command.parentID, folder == "b" ? "b" : "2")
+                var children = folder == "b" ? chromeB : chromeMenu
+                switch command.phase {
+                case "create":
+                    children.insert(withURL(try XCTUnwrap(command.url), id: "created-\(folder)", title: command.title), at: try XCTUnwrap(command.index))
+                case "finalize":
+                    children = children.map { $0.externalID == command.nodeID ? withTitle($0, command.title) : $0 }
+                default:
+                    XCTFail("Unexpected Chrome command \(command.phase)")
+                    return nil
+                }
+                if folder == "b" { chromeB = children } else { chromeMenu = children }
+            }
+            return nil
+        }
+
+        let (s, c) = try await acquire(actor, chrome: chromeTree())
+        let scope = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        _ = try await actor.updateIgnoreRules([.folder(.bar, [])], for: scope)
+        let first = try await preview(actor, chrome: chromeTree())
+        XCTAssertEqual(first.sync?.chromeEdits.compactMap(\.after?.title), ["Menu only"])
+        XCTAssertTrue(first.sync?.safariEdits.isEmpty == true)
+        try await actor.approveSync(first, largeApproved: true, deletesApproved: false)
+        let firstCommand = try await poll(actor, chrome: chromeTree())
+        XCTAssertEqual(firstCommand.0?.rootIDs, ["2"])
+        XCTAssertEqual(firstCommand.0?.phase, "create")
+        chromeMenu = [withURL(try XCTUnwrap(firstCommand.0?.url), id: "created-menu", title: try XCTUnwrap(firstCommand.0?.title))]
+        let firstSync = try await applyChromeCommands(into: "menu", roots: ["2"])
+        XCTAssertEqual(firstSync?.phase, .synced)
+        XCTAssertEqual(chromeMenu.map(\.title), ["Menu only"])
+
+        let synced = try await actor.applyState()
+        _ = try await actor.updateIgnoreRules([], for: XCTUnwrap(synced.scope))
+        let plan = try await preview(actor, chrome: chromeTree(b: chromeB, menu: chromeMenu))
+        let batch = try XCTUnwrap(plan.sync)
+        XCTAssertTrue(plan.held.isEmpty)
+        XCTAssertEqual(batch.preview?.conflicts.count, 0)
+        XCTAssertTrue((batch.safariEdits + batch.chromeEdits).allSatisfy { !SyncRoot.itemIDs.contains($0.item) })
+        XCTAssertEqual(Set(batch.items.map(\.id)).count, batch.items.count)
+        XCTAssertNotEqual(batch.items.first { $0.id == SyncRoot.bar.id }?.excluded, true)
+        XCTAssertEqual(batch.rootIDs(in: .safari), ["bar", "menu"])
+        XCTAssertEqual(batch.rootIDs(in: .chrome), ["1", "2"])
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+        XCTAssertEqual(batch.chromeEdits.compactMap(\.after?.title), ["Bar only"])
+
+        try await actor.approveSync(plan, largeApproved: true, deletesApproved: false)
+        let rejoined = try await applyChromeCommands(into: "b", roots: ["1", "2"])
+        XCTAssertEqual(rejoined?.phase, .synced)
+        XCTAssertEqual(chromeB.map(\.title), ["Bar only"])
+        let state = try await actor.applyState()
+        XCTAssertEqual(state.history.first?.status, "complete")
+    }
+
     func testEmptyChromeProfileWithOnlyRootsIsAcceptedOnFirstRead() async throws {
         let actor = try coordinator()
         let roots = try ChromeReader.parse(Data("""

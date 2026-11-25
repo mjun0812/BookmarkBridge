@@ -32,6 +32,9 @@ enum SyncRoot: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// The IDs of both fixed root items.
+    static let itemIDs = Set(allCases.map(\.id))
+
     var label: String {
         switch self {
         case .bar: String(localized: "Favorites / Bookmarks Bar")

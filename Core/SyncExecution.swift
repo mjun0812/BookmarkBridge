@@ -106,7 +106,6 @@ extension SyncCoordinator {
 
     func recoveryIDChanges(in plan: ApplyPlan) throws -> [RecoveryIDChange]? {
         guard let baseline = try store.syncBaseline(for: plan.scope) else { return nil }
-        let fixed = Set(SyncRoot.allCases.map(\.id))
         return try [plan.safari, plan.chrome].flatMap { snapshot in
             let browser = snapshot.key.source
             let roots = try SyncRoot.nodes(in: snapshot)
@@ -115,7 +114,7 @@ extension SyncCoordinator {
                 .filter { !excluded.contains($0.externalID) }
             let observed = Set(current.map(\.externalID))
             let prior = baseline.filter {
-                !fixed.contains($0.id) && $0.excluded != true && $0.externalID(in: browser).map(excluded.contains) != true
+                !SyncRoot.itemIDs.contains($0.id) && $0.excluded != true && $0.externalID(in: browser).map(excluded.contains) != true
             }
             let known = Set(prior.compactMap { $0.externalID(in: browser) })
             let missing = prior.compactMap { item -> RecoveryIDChange? in
@@ -482,9 +481,8 @@ extension SyncBatch {
     func links(in run: ApplyPlan) -> [ApplyLink] {
         let safari = Dictionary(uniqueKeysWithValues: run.safari.nodes.map { ($0.externalID, $0) })
         let chrome = Dictionary(uniqueKeysWithValues: run.chrome.nodes.map { ($0.externalID, $0) })
-        let fixed = Set(SyncRoot.allCases.map(\.id))
         return items.compactMap { item in
-            guard !fixed.contains(item.id), let safariID = item.safariID, let chromeID = item.chromeID,
+            guard !SyncRoot.itemIDs.contains(item.id), let safariID = item.safariID, let chromeID = item.chromeID,
                   let source = safari[safariID], let target = chrome[chromeID] else { return nil }
             return ApplyLink(sourceID: safariID, targetID: chromeID, source: source, target: target)
         }
@@ -515,8 +513,7 @@ extension SyncBatch {
             siblings.sorted { $0.position < $1.position }.enumerated().map { ($0.element.externalID, $0.offset) }
         }
         let activePositions = Dictionary(uniqueKeysWithValues: positions)
-        let fixed = Set(SyncRoot.allCases.map(\.id))
-        let expected = desired.filter { !fixed.contains($0.id) }
+        let expected = desired.filter { !SyncRoot.itemIDs.contains($0.id) }
         guard actual.count == expected.count, expected.allSatisfy({ item in
             guard let id = ids[item.id], let node = actual[id] else { return false }
             let value = item.value
