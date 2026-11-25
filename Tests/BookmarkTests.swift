@@ -238,14 +238,19 @@ final class BookmarkTests: XCTestCase {
             ExternalNode(externalID: "safari-root", title: "", url: nil, parentID: nil, position: 0, protectedRoot: true),
             ExternalNode(externalID: "safari-bar", title: "BookmarksBar", url: nil, parentID: "safari-root", position: 0, protectedRoot: true),
             ExternalNode(externalID: "safari-menu", title: "BookmarksMenu", url: nil, parentID: "safari-root", position: 1, protectedRoot: true),
-        ] + items, warnings: []), for: SourceKey(source: .safari, profile: "comparison")).current
+        ] + items, warnings: [], syncRoots: ["safari-bar": .bar, "safari-menu": .menu]),
+        for: SourceKey(source: .safari, profile: "comparison")).current
     }
-    private func chromeSnapshot(_ items: [ExternalNode]) throws -> BrowserSnapshot {
-        try store().accept(ParsedTree(nodes: [
-            ExternalNode(externalID: "0", title: "", url: nil, parentID: nil, position: 0, protectedRoot: true),
-            ExternalNode(externalID: "1", title: "Bookmarks bar", url: nil, parentID: "0", position: 0, protectedRoot: true),
-            ExternalNode(externalID: "2", title: "Other bookmarks", url: nil, parentID: "0", position: 1, protectedRoot: true),
-        ] + items, warnings: []), for: SourceKey(source: .chrome, profile: "comparison")).current
+    /// Builds a Chrome tree whose top-level folders are `roots`, in order, each recorded with its kind.
+    private func chromeSnapshot(_ items: [ExternalNode], roots: KeyValuePairs<String, SyncRoot> = ["1": .bar, "2": .menu]) throws -> BrowserSnapshot {
+        let folders = roots.enumerated().map { position, root in
+            ExternalNode(externalID: root.key, title: root.value == .bar ? "Bookmarks bar" : "Other bookmarks", url: nil,
+                         parentID: "0", position: position, protectedRoot: true)
+        }
+        return try store().accept(ParsedTree(
+            nodes: [ExternalNode(externalID: "0", title: "", url: nil, parentID: nil, position: 0, protectedRoot: true)] + folders + items,
+            warnings: [], syncRoots: Dictionary(uniqueKeysWithValues: roots.map { ($0.key, $0.value) })),
+        for: SourceKey(source: .chrome, profile: "comparison")).current
     }
     private func nodeID(_ externalID: String, in snapshot: BrowserSnapshot) throws -> UUID {
         try XCTUnwrap(snapshot.nodes.first { $0.externalID == externalID }).id
@@ -410,6 +415,137 @@ final class BookmarkTests: XCTestCase {
         let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
         XCTAssertEqual(diff.visibleNodeIDs(in: chrome), [])
         XCTAssertFalse(diff.visibleNodeIDs(in: safari).isEmpty)
+    }
+
+    func testComparisonMapsRootsByKindNotByChromeID() throws {
+        let safari = try safariSnapshot([
+            folder("s-work", "Work", in: "safari-bar"),
+            link("s-docs", "Docs", "https://docs.test", in: "s-work"),
+        ])
+        let chrome = try chromeSnapshot([
+            folder("c-work", "Work", in: "account-bar"),
+            link("c-docs", "Docs", "https://docs.test", in: "c-work"),
+        ], roots: ["account-bar": .bar, "account-other": .menu])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.safari, [:])
+        XCTAssertEqual(diff.chrome, [:])
+    }
+
+    func testComparisonTreatsTwoChromeFoldersOfOneKindAsTheSameRoot() throws {
+        let safari = try safariSnapshot([
+            link("s-local", "Local", "https://local.test", in: "safari-bar"),
+            folder("s-work", "Work", in: "safari-bar", at: 1),
+            link("s-docs", "Docs", "https://docs.test", in: "s-work"),
+        ])
+        let chrome = try chromeSnapshot([
+            link("c-local", "Local", "https://local.test", in: "1"),
+            folder("c-work", "Work", in: "account-bar"),
+            link("c-docs", "Docs", "https://docs.test", in: "c-work"),
+        ], roots: ["1": .bar, "account-bar": .bar, "2": .menu])
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.safari, [:])
+        XCTAssertEqual(diff.chrome, [:])
+    }
+
+    func testBundledSampleStillDiffersOnlyByTheSafariRootBookmark() throws {
+        let safari = try store().accept(SafariReader.parse(fixture("safari-sample", "plist")),
+                                        for: SourceKey(source: .safari, profile: "sample")).current
+        let chrome = try store().accept(tree(), for: SourceKey(source: .chrome, profile: "sample")).current
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.safari, [try nodeID("12", in: safari): CrossBrowserDiff.Counts(safari: 1, chrome: 0)])
+        XCTAssertEqual(diff.chrome, [:])
+    }
+
+    func testSafariParserRecordsFavoritesAndBookmarksMenuAsSyncRoots() throws {
+        func list(_ id: String, _ title: String, _ children: [[String: Any]] = []) -> [String: Any] {
+            ["WebBookmarkType": "WebBookmarkTypeList", "WebBookmarkUUID": id, "Title": title, "Children": children]
+        }
+        func leaf(_ id: String, _ title: String) -> [String: Any] {
+            ["WebBookmarkType": "WebBookmarkTypeLeaf", "WebBookmarkUUID": id, "URLString": "https://\(id).test/",
+             "URIDictionary": ["title": title]]
+        }
+        var document = list("root", "", [
+            list("favorites", "BookmarksBar", [list("nested-menu", "BookmarksMenu", [leaf("inner", "Inner")])]),
+            list("menu", "BookmarksMenu", [list("nested-bar", "BookmarksBar")]),
+            list("other", "Other"),
+            leaf("top-level", "Top level"),
+        ])
+        document["WebBookmarkFileVersion"] = 1
+        let tree = try SafariReader.parse(PropertyListSerialization.data(fromPropertyList: document, format: .xml, options: 0))
+        XCTAssertEqual(tree.syncRoots, ["favorites": .bar, "menu": .menu])
+    }
+
+    func testChromeParserRecordsRootsByFolderTypeNotByID() throws {
+        let data = Data("""
+            [{"id":"0","title":"","children":[
+              {"id":"1","title":"Bookmarks bar","parentId":"0","children":[]},
+              {"id":"20","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","children":[
+                {"id":"21","title":"Docs","parentId":"20","url":"https://docs.test/"}
+              ]},
+              {"id":"30","title":"Other bookmarks","parentId":"0","folderType":"other","children":[]},
+              {"id":"3","title":"Mobile bookmarks","parentId":"0","folderType":"mobile","children":[]}
+            ]}]
+            """.utf8)
+        XCTAssertEqual(try ChromeReader.parse(data).syncRoots, ["20": .bar, "30": .menu])
+    }
+
+    func testSyncRootsSurviveStoringAnObservation() throws {
+        _ = try store().accept(tree(), for: key)
+        XCTAssertEqual(try store().observation(for: key)?.current.syncRoots, ["1": .bar, "2": .menu])
+    }
+
+    func testObservationSavedWithoutSyncRootsStillDecodes() throws {
+        let saved = try store().accept(tree(), for: key)
+        try removeSyncRootsFromSavedObservation(for: key)
+        let reopened = try XCTUnwrap(store().observation(for: key))
+        XCTAssertNil(reopened.current.syncRoots)
+        XCTAssertEqual(reopened.current.nodes, saved.current.nodes)
+    }
+
+    func testUnchangedTreeIsStillAcceptedAfterSyncRootsAreRecorded() async throws {
+        let roots = try ChromeReader.parse(Data("""
+            [{"id":"0","title":"","children":[
+              {"id":"1","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","children":[]},
+              {"id":"2","title":"Other bookmarks","parentId":"0","folderType":"other","children":[]}
+            ]}]
+            """.utf8), requireBookmarks: false)
+        let coordinator = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"))
+        do {
+            _ = try await coordinator.ingestForSync(roots, for: key)
+            XCTFail("A tree without bookmarks and without a matching saved observation must be rejected as empty")
+        } catch AcquisitionError.empty {}
+        _ = try store().accept(ParsedTree(nodes: roots.nodes, warnings: []), for: key)
+        try removeSyncRootsFromSavedObservation(for: key)
+
+        let accepted = try await coordinator.ingestForSync(roots, for: key)
+        XCTAssertEqual(accepted.current.syncRoots, ["1": .bar, "2": .menu])
+    }
+
+    func testSyncRootsDoNotAffectNodeEquality() throws {
+        var document = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json")) as? [[String: Any]])
+        var roots = try XCTUnwrap(document[0]["children"] as? [[String: Any]])
+        roots[0]["folderType"] = "other"
+        roots[1]["folderType"] = "bookmarks-bar"
+        document[0]["children"] = roots
+        let original = try tree()
+        let swapped = try ChromeReader.parse(JSONSerialization.data(withJSONObject: document))
+        XCTAssertNotEqual(swapped.syncRoots, original.syncRoots)
+        XCTAssertEqual(swapped.nodes, original.nodes)
+        let store = try store()
+        let stored = try store.accept(original, for: key)
+        XCTAssertEqual(try store.accept(swapped, for: key).current.nodes, stored.current.nodes)
+    }
+
+    /// Rewrites the saved observation into the form stored before sync root kinds were recorded.
+    private func removeSyncRootsFromSavedObservation(for key: SourceKey) throws {
+        try store().database.write { db in
+            let payload = try XCTUnwrap(Data.fetchOne(db, sql: "SELECT payload FROM observations WHERE source = ? AND profile = ?",
+                                                      arguments: [key.source.rawValue, key.profile]))
+            var observation = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: [String: Any]])
+            for side in ["previous", "current"] { observation[side]?["syncRoots"] = nil }
+            try db.execute(sql: "UPDATE observations SET payload = ? WHERE source = ? AND profile = ?",
+                           arguments: [JSONSerialization.data(withJSONObject: observation), key.source.rawValue, key.profile])
+        }
     }
 
     @MainActor

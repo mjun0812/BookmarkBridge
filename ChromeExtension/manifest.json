@@ -3,7 +3,8 @@
   "name": "__MSG_extensionName__",
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
-  "version": "0.5.0",
+  "version": "0.5.1",
+  "minimum_chrome_version": "134",
   "permissions": [
     "bookmarks",
     "nativeMessaging",

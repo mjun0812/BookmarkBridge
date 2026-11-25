@@ -49,7 +49,7 @@ enum SafariReader {
               root["WebBookmarkType"] as? String == "WebBookmarkTypeList" else {
             throw AcquisitionError.malformed
         }
-        var nodes: [ExternalNode] = [], warnings: [String] = []
+        var nodes: [ExternalNode] = [], warnings: [String] = [], syncRoots: [String: SyncRoot] = [:]
         func visit(_ raw: [String: Any], parent: String?, position: Int, depth: Int) throws {
             guard depth < 256 else { throw AcquisitionError.malformed }
             let type = raw["WebBookmarkType"] as? String
@@ -67,15 +67,17 @@ enum SafariReader {
             let url = raw["URLString"] as? String
             guard isFolder || url != nil else { throw AcquisitionError.malformed }
             guard raw["Children"] == nil || (isFolder && raw["Children"] is [[String: Any]]) else { throw AcquisitionError.malformed }
+            let syncRoot = depth == 1 ? ["BookmarksBar": SyncRoot.bar, "BookmarksMenu": .menu][title] : nil
+            if isFolder, let syncRoot { syncRoots[id] = syncRoot }
             nodes.append(ExternalNode(externalID: id, title: title, url: isFolder ? nil : url,
                                       parentID: parent, position: position,
-                                      protectedRoot: depth == 0 || (depth == 1 && ["BookmarksBar", "BookmarksMenu"].contains(title))))
+                                      protectedRoot: depth == 0 || syncRoot != nil))
             for (index, child) in (raw["Children"] as? [[String: Any]] ?? []).enumerated() {
                 try visit(child, parent: id, position: index, depth: depth + 1)
             }
         }
         try visit(root, parent: nil, position: 0, depth: 0)
-        return try validateTree(ParsedTree(nodes: nodes, warnings: warnings), requireBookmarks: requireBookmarks)
+        return try validateTree(ParsedTree(nodes: nodes, warnings: warnings, syncRoots: syncRoots), requireBookmarks: requireBookmarks)
     }
 }
 
@@ -84,11 +86,15 @@ enum ChromeReader {
         let roots = try JSONDecoder().decode([ChromeBookmark].self, from: data)
         guard roots.count == 1, roots[0].id == "0", roots[0].url == nil, roots[0].parentId == nil,
               roots[0].children != nil else { throw AcquisitionError.malformed }
-        var nodes: [ExternalNode] = []
+        var nodes: [ExternalNode] = [], syncRoots: [String: SyncRoot] = [:]
         func visit(_ raw: ChromeBookmark, parent: String?, position: Int, depth: Int) throws {
             guard depth < 256, !raw.id.isEmpty,
                   (raw.url == nil && raw.children != nil) || (raw.url != nil && raw.children == nil),
                   raw.parentId == parent, raw.index == nil || raw.index == position else { throw AcquisitionError.malformed }
+            // Chrome may keep an account copy and a local copy of the same root under different IDs, so only folderType identifies the kind.
+            if depth == 1, let syncRoot = ["bookmarks-bar": SyncRoot.bar, "other": .menu][raw.folderType ?? ""] {
+                syncRoots[raw.id] = syncRoot
+            }
             nodes.append(ExternalNode(externalID: raw.id, title: raw.title, url: raw.url, parentID: parent,
                                       position: position, protectedRoot: depth == 0 || raw.folderType != nil || (depth == 1 && raw.url == nil),
                                       unmodifiable: raw.unmodifiable != nil || (parent.flatMap { id in nodes.first { $0.externalID == id }?.unmodifiable } ?? false)))
@@ -97,7 +103,7 @@ enum ChromeReader {
             }
         }
         try visit(roots[0], parent: nil, position: 0, depth: 0)
-        return try validateTree(ParsedTree(nodes: nodes, warnings: []), requireBookmarks: requireBookmarks)
+        return try validateTree(ParsedTree(nodes: nodes, warnings: [], syncRoots: syncRoots), requireBookmarks: requireBookmarks)
     }
 }
 
