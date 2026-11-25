@@ -90,12 +90,16 @@ final class SnapshotStore {
         return try database.write { db in
             let saved = try load(key, in: db)
             let previous = saved?.current
+            // The top-level item only holds the other items, and Safari gives it a new ID when it rewrites the file,
+            // so it is the same item whatever its ID.
+            let incomingRoot = tree.nodes.first { $0.parentID == nil }
+            let previousRoot = incomingRoot == nil ? nil : previous?.nodes.first { $0.parentID == nil }
             if let drop, drop.previous != previous {
                 throw ApplyError.stopped(String(localized: "The bookmark snapshot changed during confirmation. Refresh bookmarks and check again."), reason: .superseded)
             }
             if let previous {
                 let incomingIDs = Set(tree.nodes.map(\.externalID))
-                let removed = previous.nodes.filter { !incomingIDs.contains($0.externalID) }
+                let removed = previous.nodes.filter { !incomingIDs.contains($0.externalID) && $0.id != previousRoot?.id }
                 let removedRoots = removed.filter(\.protectedRoot)
                 // Chrome itself adds and removes the folders directly under its root, for example when account bookmarks
                 // are turned on or off, so their removal is a change for the person to confirm rather than a broken read.
@@ -120,7 +124,8 @@ final class SnapshotStore {
                 let stored = try String.fetchOne(db,
                     sql: "SELECT canonicalID FROM mappings WHERE source = ? AND profile = ? AND externalID = ?",
                     arguments: [key.source.rawValue, key.profile, node.externalID])
-                let id = stored.flatMap(UUID.init(uuidString:)) ?? UUID()
+                let id = (node.externalID == incomingRoot?.externalID ? previousRoot?.id : nil)
+                    ?? stored.flatMap(UUID.init(uuidString:)) ?? UUID()
                 ids[node.externalID] = id
                 try db.execute(sql: "INSERT OR IGNORE INTO mappings VALUES (?, ?, ?, ?)",
                                arguments: [key.source.rawValue, key.profile, node.externalID, id.uuidString])

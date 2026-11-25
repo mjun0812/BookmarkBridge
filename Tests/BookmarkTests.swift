@@ -188,34 +188,71 @@ final class BookmarkTests: XCTestCase {
         }
     }
 
-    func testRemovedSafariRootAndChromeTreeRootStayIncomplete() throws {
+    func testSafariRootWithANewIDIsAcceptedAsTheSameRoot() throws {
         let store = try store()
         let safariKey = SourceKey(source: .safari, profile: "default")
-        let safari = ParsedTree(nodes: [
-            ExternalNode(externalID: "safari-root", title: "", url: nil, parentID: nil, position: 0, protectedRoot: true),
-            ExternalNode(externalID: "safari-bar", title: "BookmarksBar", url: nil, parentID: "safari-root", position: 0, protectedRoot: true),
-            ExternalNode(externalID: "safari-menu", title: "BookmarksMenu", url: nil, parentID: "safari-root", position: 1, protectedRoot: true),
-            link("s-news", "News", "https://news.test", in: "safari-bar"),
-        ], warnings: [], syncRoots: ["safari-bar": .bar, "safari-menu": .menu])
-        let trustedSafari = try store.accept(safari, for: safariKey)
+        let safari = safariTree([link("s-news", "News", "https://news.test", in: "safari-bar")])
+        let trusted = try store.accept(safari, for: safariKey)
+
+        let reassigned = renamingRoot(of: safari, to: "safari-root-2")
+        for _ in 1...2 {
+            let accepted = try store.accept(reassigned, for: safariKey)
+            XCTAssertEqual(accepted.current.externalNodes, reassigned.nodes)
+            XCTAssertEqual(accepted.current.nodes.map(\.id), trusted.current.nodes.map(\.id))
+            XCTAssertEqual(accepted.current.nodes.map(\.parentID), trusted.current.nodes.map(\.parentID))
+            XCTAssertTrue(accepted.changes.isEmpty)
+        }
+        XCTAssertEqual(try store.observation(for: safariKey)?.current.nodes.first { $0.parentID == nil }?.externalID, "safari-root-2")
+    }
+
+    func testChromeTreeRootWithANewIDIsAcceptedAsTheSameRoot() throws {
+        let store = try store()
+        let chrome = chromeTree([link("c-news", "News", "https://news.test", in: "1")])
+        let trusted = try store.accept(chrome, for: key)
+
+        let reassigned = renamingRoot(of: chrome, to: "new-root")
+        for _ in 1...2 {
+            let accepted = try store.accept(reassigned, for: key)
+            XCTAssertEqual(accepted.current.externalNodes, reassigned.nodes)
+            XCTAssertEqual(accepted.current.nodes.map(\.id), trusted.current.nodes.map(\.id))
+            XCTAssertEqual(accepted.current.nodes.map(\.parentID), trusted.current.nodes.map(\.parentID))
+            XCTAssertTrue(accepted.changes.isEmpty)
+        }
+    }
+
+    func testRemovedSafariRootFolderStaysIncomplete() throws {
+        let store = try store()
+        let safariKey = SourceKey(source: .safari, profile: "default")
+        let safari = safariTree([link("s-news", "News", "https://news.test", in: "safari-bar")])
+        let trusted = try store.accept(safari, for: safariKey)
         let withoutMenu = ParsedTree(nodes: safari.nodes.filter { $0.externalID != "safari-menu" }, warnings: [],
                                      syncRoots: ["safari-bar": .bar])
-        XCTAssertThrowsError(try store.accept(withoutMenu, for: safariKey)) { error in
-            guard case AcquisitionError.incomplete = error else { return XCTFail("Unexpected error: \(error)") }
+        for tree in [withoutMenu, renamingRoot(of: withoutMenu, to: "safari-root-2")] {
+            XCTAssertThrowsError(try store.accept(tree, for: safariKey)) { error in
+                guard case AcquisitionError.incomplete = error else { return XCTFail("Unexpected error: \(error)") }
+            }
+            XCTAssertEqual(try store.observation(for: safariKey)?.current, trusted.current)
         }
-        XCTAssertEqual(try store.observation(for: safariKey)?.current, trustedSafari.current)
+    }
 
-        let chrome = chromeTree([link("c-news", "News", "https://news.test", in: "1")])
-        let trustedChrome = try store.accept(chrome, for: key)
-        let replacedRoot = ParsedTree(nodes: chrome.nodes.map { node in
-            ExternalNode(externalID: node.externalID == "0" ? "new-root" : node.externalID, title: node.title, url: node.url,
-                         parentID: node.parentID == "0" ? "new-root" : node.parentID, position: node.position,
-                         protectedRoot: node.protectedRoot)
-        }, warnings: [], syncRoots: chrome.syncRoots)
-        XCTAssertThrowsError(try store.accept(replacedRoot, for: key)) { error in
-            guard case AcquisitionError.incomplete = error else { return XCTFail("Unexpected error: \(error)") }
-        }
-        XCTAssertEqual(try store.observation(for: key)?.current, trustedChrome.current)
+    func testRootWithANewIDStillAsksToConfirmALargeDrop() throws {
+        let store = try store()
+        let links = (0..<30).map { link("link-\($0)", "Link \($0)", "https://link\($0).test", in: "1", at: $0) }
+        let trusted = try store.accept(chromeTree(links), for: key)
+        let reduced = renamingRoot(of: chromeTree(Array(links.prefix(4))), to: "new-root")
+        let drop: AcquisitionDrop
+        do {
+            _ = try store.accept(reduced, for: key)
+            return XCTFail("A large drop must wait for confirmation even when the root has a new ID")
+        } catch let candidate as AcquisitionDrop { drop = candidate }
+        XCTAssertEqual(drop.removedIDs, Set(links.dropFirst(4).map(\.externalID)))
+        XCTAssertEqual(try store.observation(for: key)?.current, trusted.current)
+
+        let confirmed = try store.confirmDrop(drop)
+        XCTAssertEqual(confirmed.current.externalNodes, reduced.nodes)
+        XCTAssertEqual(try nodeID("new-root", in: confirmed.current), try nodeID("0", in: trusted.current))
+        XCTAssertEqual(confirmed.changes.filter { $0.kind == .deleted }.count, 26)
+        XCTAssertEqual(confirmed.changes.count, 26)
     }
 
     func testSafariAdapterReadsWithoutChangingInputAndReportsPermissionDenial() throws {
@@ -320,13 +357,24 @@ final class BookmarkTests: XCTestCase {
     private func link(_ id: String, _ title: String, _ url: String, in parent: String, at position: Int = 0) -> ExternalNode {
         ExternalNode(externalID: id, title: title, url: url, parentID: parent, position: position, protectedRoot: false)
     }
-    private func safariSnapshot(_ items: [ExternalNode]) throws -> BrowserSnapshot {
-        try store().accept(ParsedTree(nodes: [
+    private func safariTree(_ items: [ExternalNode]) -> ParsedTree {
+        ParsedTree(nodes: [
             ExternalNode(externalID: "safari-root", title: "", url: nil, parentID: nil, position: 0, protectedRoot: true),
             ExternalNode(externalID: "safari-bar", title: "BookmarksBar", url: nil, parentID: "safari-root", position: 0, protectedRoot: true),
             ExternalNode(externalID: "safari-menu", title: "BookmarksMenu", url: nil, parentID: "safari-root", position: 1, protectedRoot: true),
-        ] + items, warnings: [], syncRoots: ["safari-bar": .bar, "safari-menu": .menu]),
-        for: SourceKey(source: .safari, profile: "comparison")).current
+        ] + items, warnings: [], syncRoots: ["safari-bar": .bar, "safari-menu": .menu])
+    }
+    private func safariSnapshot(_ items: [ExternalNode]) throws -> BrowserSnapshot {
+        try store().accept(safariTree(items), for: SourceKey(source: .safari, profile: "comparison")).current
+    }
+    /// The same tree with only the ID of its top-level item changed, as Safari does when it rewrites the bookmarks file.
+    private func renamingRoot(of tree: ParsedTree, to id: String) -> ParsedTree {
+        let root = tree.nodes.first { $0.parentID == nil }!.externalID
+        return ParsedTree(nodes: tree.nodes.map { node in
+            ExternalNode(externalID: node.externalID == root ? id : node.externalID, title: node.title, url: node.url,
+                         parentID: node.parentID == root ? id : node.parentID, position: node.position,
+                         protectedRoot: node.protectedRoot)
+        }, warnings: tree.warnings, syncRoots: tree.syncRoots)
     }
     /// Builds a Chrome tree whose top-level folders are `roots`, in order, each recorded with its kind.
     private func chromeSnapshot(_ items: [ExternalNode], roots: KeyValuePairs<String, SyncRoot> = ["1": .bar, "2": .menu]) throws -> BrowserSnapshot {
