@@ -11,20 +11,17 @@ struct AcquisitionDrop: LocalizedError {
         String(localized: "Items missing from \(previous.key.source.label) since the last read: \(removedIDs.count). If the deletions were intentional, confirm them in the BookmarkBridge Sync tab.")
     }
 
-    func managedRemovalCount(scope: ManagedScope?, installationID: UUID?) -> Int? {
+    /// Missing items among both root pairs and everything under them, or nil when sync is not enabled for this browser.
+    func syncedRemovalCount(scope: SyncScope?, installationID: UUID?) -> Int? {
         guard let scope else { return nil }
         let key = previous.key
-        let rootID: String
         switch key.source {
-        case .safari:
-            guard key == scope.safariKey else { return nil }
-            rootID = scope.safariRoot
-        case .chrome:
-            guard key == scope.chromeKey, installationID == scope.installationID else { return nil }
-            rootID = scope.chromeRoot
+        case .safari: guard key == scope.safariKey else { return nil }
+        case .chrome: guard key == scope.chromeKey, installationID == scope.installationID else { return nil }
         }
-        guard let root = previous.nodes.first(where: { $0.externalID == rootID }) else { return 0 }
-        return (ChromePlanner.descendants(root, in: previous) + [root]).count { removedIDs.contains($0.externalID) }
+        let kinds = previous.syncRoots ?? [:]
+        let roots = previous.nodes.filter { kinds[$0.externalID] != nil }
+        return (roots + roots.flatMap { ChromePlanner.descendants($0, in: previous) }).count { removedIDs.contains($0.externalID) }
     }
 }
 

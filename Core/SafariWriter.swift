@@ -14,7 +14,7 @@ enum SafariWriteError: String, LocalizedError, Codable, Sendable {
 
     var errorDescription: String? {
         switch self {
-        case .outsideScope: return String(localized: "Check the managed Safari folder and its contents.")
+        case .outsideScope: return String(localized: "A change reached outside Favorites and the Bookmarks Menu in Safari. Check those folders and their contents.")
         case .invalidOperation: return String(localized: "The Safari operation has an invalid target, item type, or insertion position.")
         case .unsupportedSync: return String(localized: "Safari iCloud change tracking data is missing or uses an unknown format.")
         case .staleSnapshot: return String(localized: "Safari data changed after the preview. Refresh Safari bookmarks.")

@@ -40,8 +40,8 @@ enum SyncLogReason: Codable, Equatable, Sendable {
         case .acquisition(let error): return error.localizedDescription
         case .safariWrite(let error): return error.localizedDescription
         case .activePlan: return String(localized: "An approved plan is still pending.")
-        case .scopeApproval: return String(localized: "Approve the managed folder pairing.")
-        case .scopeChanged: return String(localized: "The managed folders, exclusion rules, or plan changed.")
+        case .scopeApproval: return String(localized: "Enable sync in the Sync tab.")
+        case .scopeChanged: return String(localized: "The sync settings, exclusion rules, or plan changed.")
         case .browserRead: return String(localized: "The Chrome extension could not read bookmarks.")
         case .chromeRejected: return String(localized: "The Chrome extension reported an error while applying changes.")
         case .resultMismatch(let browser):
@@ -51,8 +51,8 @@ enum SyncLogReason: Codable, Equatable, Sendable {
         case .chromeChanged: return String(localized: "Chrome changed after the plan was created.")
         case .uncertainCreate: return String(localized: "Could not verify item creation in Chrome. Retrying was disabled to avoid a duplicate.")
         case .writebackDisabled: return String(localized: "Writing to Safari is disabled.")
-        case .folderUnavailable: return String(localized: "The managed folder or an item in it is missing or cannot be synced.")
-        case .outsideFolder: return String(localized: "A synced item moved outside the managed folder.")
+        case .folderUnavailable: return String(localized: "The bookmarks bar, the other bookmarks folder, or an item in them is missing, duplicated, or cannot be synced.")
+        case .outsideFolder: return String(localized: "A synced item moved outside the synced bookmarks.")
         case .deleteApproval: return String(localized: "Approve the deletions in the preview.")
         case .largeApproval: return String(localized: "Approve the large changes in the preview.")
         case .firstApproval: return String(localized: "Approve the first sync preview.")
@@ -95,7 +95,9 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
     case acquired(BrowserSource, count: Int)
     case acquisitionReview(BrowserSource, removed: Int)
     case acquisitionConfirmed(BrowserSource)
+    /// Recorded before sync covered whole profiles. Kept so older log entries still decode and display.
     case foldersApproved
+    case syncEnabled
     case preview(safari: Int, chrome: Int)
     case conflict(unresolved: Int, held: Int)
     case approved
@@ -111,7 +113,8 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
 
     enum Activity: String, Codable, Sendable {
         case safariAcquisition, chromeAcquisition
-        case startup, preview, folderApproval, approval, sync, acquisitionConfirmation, cancel, closeReview, history
+        // `folderApproval` was recorded before sync covered whole profiles. Kept so older log entries still decode and display.
+        case startup, preview, folderApproval, syncEnablement, approval, sync, acquisitionConfirmation, cancel, closeReview, history
 
         var label: String {
             switch self {
@@ -120,6 +123,7 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
             case .startup: return String(localized: "Could not start the service")
             case .preview: return String(localized: "Could not create a preview")
             case .folderApproval: return String(localized: "Could not approve managed folders")
+            case .syncEnablement: return String(localized: "Could not enable sync")
             case .approval: return String(localized: "Could not approve the sync plan")
             case .sync: return String(localized: "Sync error")
             case .acquisitionConfirmation: return String(localized: "Could not confirm the acquisition")
@@ -137,6 +141,7 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
         case .acquisitionReview(let browser, let removed): return (String(localized: "Paused acquisition from \(browser.label)"), String(localized: "Items missing since the last read: \(removed)."))
         case .acquisitionConfirmed(let browser): return (String(localized: "Confirmed missing items in \(browser.label)"), String(localized: "Saved a backup from before the read."))
         case .foldersApproved: return (String(localized: "Approved managed folder pairing"), nil)
+        case .syncEnabled: return (String(localized: "Enabled sync"), nil)
         case .preview(let safari, let chrome): return (String(localized: "Created sync preview"), editCounts(safari, chrome))
         case .conflict(let unresolved, let held): return (String(localized: "Sync on hold"), String(localized: "Unresolved conflicts: \(unresolved) • Matches on hold: \(held)"))
         case .approved: return (String(localized: "Approved sync plan"), String(localized: "Saved a backup from before applying changes."))

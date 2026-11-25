@@ -61,6 +61,16 @@
         }
       }
     },
+    "A change reached outside Favorites and the Bookmarks Menu in Safari. Check those folders and their contents.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariへの変更が、お気に入りとブックマークメニューの外に及びました。両フォルダとその中身を確認してください。"
+          }
+        }
+      }
+    },
     "A deletion in %@ was put on hold because the item is returning to sync. %@": {
       "localizations": {
         "ja": {
@@ -111,22 +121,32 @@
         }
       }
     },
-    "A synced item in %@ moved outside the managed folder.": {
+    "A synced item in %@ moved outside the synced bookmarks.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@で同期項目が管理フォルダの外へ移動しました。"
+            "value": "%@で同期済みの項目が、同期の対象の外へ移動しました。"
           }
         }
       }
     },
-    "A synced item moved outside the managed folder.": {
+    "A synced item moved outside the synced bookmarks.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期項目が管理フォルダの外へ移動しました。"
+            "value": "同期済みの項目が、同期の対象の外へ移動しました。"
+          }
+        }
+      }
+    },
+    "A synced root folder is missing or cannot be changed.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期するルートフォルダが見つからないか、変更できません。"
           }
         }
       }
@@ -151,12 +171,12 @@
         }
       }
     },
-    "Add Subfolder Exclusion": {
+    "Add Folder Exclusion": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サブフォルダの除外ルールを追加"
+            "value": "フォルダの除外ルールを追加"
           }
         }
       }
@@ -291,16 +311,6 @@
         }
       }
     },
-    "Approve Folder Pairing": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "この対応付けを承認"
-          }
-        }
-      }
-    },
     "Approve Open at Login in System Settings.": {
       "localizations": {
         "ja": {
@@ -381,16 +391,6 @@
         }
       }
     },
-    "Approve the managed folder pairing.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダの対応付けを承認してください。"
-          }
-        }
-      }
-    },
     "Approve the sync preview after closing the plan for review.": {
       "localizations": {
         "ja": {
@@ -401,32 +401,12 @@
         }
       }
     },
-    "Approved Managed Folders": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "承認済みの管理フォルダ"
-          }
-        }
-      }
-    },
     "Approved Sync Plan": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "承認済みの同期計画"
-          }
-        }
-      }
-    },
-    "Approved extension ID  %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "承認済みの拡張ID  %@"
           }
         }
       }
@@ -611,6 +591,16 @@
         }
       }
     },
+    "Bookmarks Menu / Other Bookmarks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブックマークメニュー / その他のブックマーク"
+          }
+        }
+      }
+    },
     "Cancel Approved Plan": {
       "localizations": {
         "ja": {
@@ -751,32 +741,12 @@
         }
       }
     },
-    "Check the managed Safari folder and its contents.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariの管理対象フォルダまたはその配下を確認してください。"
-          }
-        }
-      }
-    },
     "Checking access…": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "許可を確認しています…"
-          }
-        }
-      }
-    },
-    "Choose a folder in each browser and approve the pairing.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "両ブラウザで同期するフォルダを選び、対応付けを承認してください。"
           }
         }
       }
@@ -791,32 +761,12 @@
         }
       }
     },
-    "Choose one folder to sync in each browser.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "SafariとChromeで同期するフォルダを1つずつ選んでください。"
-          }
-        }
-      }
-    },
     "Choose where to save the full bookmark trees and operation history.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "全階層と操作記録の保存先を選択してください。"
-          }
-        }
-      }
-    },
-    "Choose where to save the managed folders as HTML.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダのHTMLの保存先を選択してください。"
           }
         }
       }
@@ -837,16 +787,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeの接続設定と詳細"
-          }
-        }
-      }
-    },
-    "Chrome Managed Folder": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeの管理フォルダ"
           }
         }
       }
@@ -1031,12 +971,12 @@
         }
       }
     },
-    "Connect both browsers in regular mode and select managed folders.": {
+    "Connect both browsers in regular mode and enable sync.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "通常モードで両ブラウザを接続し、管理フォルダを設定してください。"
+            "value": "通常モードで両ブラウザを接続し、同期を有効にしてください。"
           }
         }
       }
@@ -1137,6 +1077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "プレビューの作成エラー"
+          }
+        }
+      }
+    },
+    "Could not enable sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期の有効化エラー"
           }
         }
       }
@@ -1401,6 +1351,56 @@
         }
       }
     },
+    "Enable Sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期を有効にする"
+          }
+        }
+      }
+    },
+    "Enable sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期を有効にする"
+          }
+        }
+      }
+    },
+    "Enable sync in Sync Settings to sync all bookmarks in both browsers.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「同期設定」で同期を有効にすると、両ブラウザのブックマーク全体を同期します。"
+          }
+        }
+      }
+    },
+    "Enable sync in the Sync tab.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「同期」タブで同期を有効にしてください。"
+          }
+        }
+      }
+    },
+    "Enabled sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期を有効にしました"
+          }
+        }
+      }
+    },
     "Enter a domain (such as *.example.com) or a URL with a scheme (such as https://example.com/private/*).": {
       "localizations": {
         "ja": {
@@ -1491,22 +1491,22 @@
         }
       }
     },
-    "Export Managed Folders as HTML": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダのHTMLを書き出す"
-          }
-        }
-      }
-    },
     "Favorites": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "お気に入り"
+          }
+        }
+      }
+    },
+    "Favorites / Bookmarks Bar": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お気に入り / ブックマークバー"
           }
         }
       }
@@ -1567,26 +1567,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "フォルダの削除とサブツリーの変更の競合"
-          }
-        }
-      }
-    },
-    "Folders in This Plan": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "この計画の反映範囲"
-          }
-        }
-      }
-    },
-    "Folders to Sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期するフォルダ"
           }
         }
       }
@@ -1761,42 +1741,12 @@
         }
       }
     },
-    "Managed Folders": {
+    "Missing items in the synced bookmarks: %lld.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理フォルダ"
-          }
-        }
-      }
-    },
-    "Managed folder pairing approved.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダの対応付けを承認しました。"
-          }
-        }
-      }
-    },
-    "Managed folders or exclusion rules changed. Check the current settings.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダまたは除外ルールが変わりました。現在の設定を確認してください。"
-          }
-        }
-      }
-    },
-    "Missing items in the managed folder: %lld.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダに影響する消失は%lld件です。"
+            "value": "同期の対象の中で消えた項目は%lld件です。"
           }
         }
       }
@@ -1877,16 +1827,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "除外された項目はありません。"
-          }
-        }
-      }
-    },
-    "No managed folder has been approved for this acquisition.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "この取得に対応する管理フォルダは未承認です。"
           }
         }
       }
@@ -1981,22 +1921,12 @@
         }
       }
     },
-    "Open Managed Folders": {
+    "Open Sync Settings": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "管理フォルダを開く"
-          }
-        }
-      }
-    },
-    "Open Preview": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレビューへ"
+            "value": "同期設定を開く"
           }
         }
       }
@@ -2041,6 +1971,16 @@
         }
       }
     },
+    "Open the Sync tab and enable sync for these browsers and the Chrome extension.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリの「同期」タブで、このブラウザとChrome拡張の組み合わせで同期を有効にしてください。"
+          }
+        }
+      }
+    },
     "Open the Sync tab to approve the first sync preview.": {
       "localizations": {
         "ja": {
@@ -2051,22 +1991,12 @@
         }
       }
     },
-    "Open the Sync tab to approve the managed folder pairing.": {
+    "Open the Sync tab to enable sync.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アプリの「同期」タブで管理フォルダの対応付けを承認してください。"
-          }
-        }
-      }
-    },
-    "Open the Sync tab to approve the pairing between the managed folders and the Chrome extension.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "アプリの「同期」タブで管理フォルダとChrome拡張の対応付けを承認してください。"
+            "value": "アプリの「同期」タブで同期を有効にしてください。"
           }
         }
       }
@@ -2421,12 +2351,12 @@
         }
       }
     },
-    "Review required when adding several items to a managed folder with no items in scope.": {
+    "Review required when adding several items to a browser with no items in scope.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "再承認が必要: 同期対象が0件の管理フォルダへの複数項目の追加"
+            "value": "再承認が必要: 同期対象が0件のブラウザへの複数項目の追加"
           }
         }
       }
@@ -2477,16 +2407,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safari %lld件 / Chrome %lld件"
-          }
-        }
-      }
-    },
-    "Safari Managed Folder": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariの管理フォルダ"
           }
         }
       }
@@ -2711,16 +2631,6 @@
         }
       }
     },
-    "Set up managed folders": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダを設定"
-          }
-        }
-      }
-    },
     "Set up sync": {
       "localizations": {
         "ja": {
@@ -2781,16 +2691,6 @@
         }
       }
     },
-    "Subfolder": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サブフォルダ"
-          }
-        }
-      }
-    },
     "Subtree conflicts overlap. Choose the same browser for overlapping conflicts.": {
       "localizations": {
         "ja": {
@@ -2831,12 +2731,52 @@
         }
       }
     },
+    "Sync Settings": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期設定"
+          }
+        }
+      }
+    },
+    "Sync Status": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期の状態"
+          }
+        }
+      }
+    },
     "Sync View": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "同期の表示"
+          }
+        }
+      }
+    },
+    "Sync covers everything in Favorites and the Bookmarks Menu in Safari, and in the bookmarks bar and Other bookmarks in Chrome. Use exclusion rules to leave out folders, URLs, or domains.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariのお気に入りとブックマークメニュー、Chromeのブックマークバーとその他のブックマークの中身をすべて同期します。同期しないフォルダ、URL、ドメインは除外ルールで外せます。"
+          }
+        }
+      }
+    },
+    "Sync enabled. Add exclusion rules if needed, then create a sync preview.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期を有効にしました。必要なら除外ルールを追加してから、同期プレビューを作成してください。"
           }
         }
       }
@@ -2857,6 +2797,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "反映中、または実データの拡張インストールIDがありません。"
+          }
+        }
+      }
+    },
+    "Sync is enabled for these browsers.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このブラウザの組み合わせで同期が有効です。"
+          }
+        }
+      }
+    },
+    "Sync is not enabled for this acquisition.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この取得に対応する同期は有効になっていません。"
+          }
+        }
+      }
+    },
+    "Sync is not enabled. Nothing is written to either browser until you enable sync and approve the first preview.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期は有効になっていません。同期を有効にして最初のプレビューを承認するまで、どちらのブラウザにも書き込みません。"
           }
         }
       }
@@ -2921,6 +2891,26 @@
         }
       }
     },
+    "Sync needs exactly one Favorites folder and one Bookmarks Menu folder in Safari.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期するには、Safariにお気に入りとブックマークメニューが1つずつ必要です。"
+          }
+        }
+      }
+    },
+    "Sync needs exactly one bookmarks bar and one Other bookmarks folder in Chrome that can be changed.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期するには、Chromeに変更できるブックマークバーとその他のブックマークが1つずつ必要です。"
+          }
+        }
+      }
+    },
     "Sync on hold": {
       "localizations": {
         "ja": {
@@ -2961,22 +2951,22 @@
         }
       }
     },
+    "Sync settings or exclusion rules changed. Check the current settings.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期設定または除外ルールが変わりました。現在の設定を確認してください。"
+          }
+        }
+      }
+    },
     "Temporary title  %@": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "一時タイトル %@"
-          }
-        }
-      }
-    },
-    "The %@ managed folder does not match the planned result.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@の管理フォルダが計画した状態と一致しません。"
           }
         }
       }
@@ -3081,6 +3071,36 @@
         }
       }
     },
+    "The bookmarks bar, the other bookmarks folder, or an item in them is missing, duplicated, or cannot be synced.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブックマークバー、その他のブックマーク、またはその中の項目が、見つからないか、重複しているか、同期の対象にできません。"
+          }
+        }
+      }
+    },
+    "The bookmarks in both browsers match after exclusions.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "除外項目を除き、両ブラウザのブックマークは一致しています。"
+          }
+        }
+      }
+    },
+    "The bookmarks in both browsers match.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "両ブラウザのブックマークは一致しています。"
+          }
+        }
+      }
+    },
     "The change preview will resume after a successful read.": {
       "localizations": {
         "ja": {
@@ -3097,16 +3117,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "初回取得を起点に、直前の取得と比較します。"
-          }
-        }
-      }
-    },
-    "The folder pairing, exclusion rules, or approved plan changed. Create a new preview.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "対応付け、除外ルール、または承認済みの計画が変化しました。プレビューを作り直してください。"
           }
         }
       }
@@ -3191,76 +3201,6 @@
         }
       }
     },
-    "The managed folder contains protected or unsupported items.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダに保護項目または未対応の項目があります。"
-          }
-        }
-      }
-    },
-    "The managed folder is missing or protected.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダが見つからないか、保護されています。"
-          }
-        }
-      }
-    },
-    "The managed folder is missing or protected. Choose a regular folder.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダが見つからないか、保護されています。通常のフォルダを選択してください。"
-          }
-        }
-      }
-    },
-    "The managed folder or an item in it is missing or cannot be synced.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダまたは配下の項目が見つからないか、同期の対象にできません。"
-          }
-        }
-      }
-    },
-    "The managed folders match after exclusions.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "除外項目を除き、管理フォルダの内容は一致しています。"
-          }
-        }
-      }
-    },
-    "The managed folders match.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダの内容は一致しています。"
-          }
-        }
-      }
-    },
-    "The managed folders, exclusion rules, or plan changed.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "管理フォルダ、除外ルール、または計画が変わりました。"
-          }
-        }
-      }
-    },
     "The operation failed. Check Comparison or Operation History.": {
       "localizations": {
         "ja": {
@@ -3317,6 +3257,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "選んだ変更を組み合わせると、存在しない親フォルダか循環する移動が発生します。両ブラウザで階層を確認してください。"
+          }
+        }
+      }
+    },
+    "The sync settings, exclusion rules, or approved plan changed. Create a new preview.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期設定、除外ルール、または承認済みの計画が変わりました。プレビューを作り直してください。"
+          }
+        }
+      }
+    },
+    "The sync settings, exclusion rules, or plan changed.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期設定、除外ルール、または計画が変わりました。"
+          }
+        }
+      }
+    },
+    "The synced bookmarks contain protected or unsupported items.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期の対象に、保護項目または未対応の項目があります。"
+          }
+        }
+      }
+    },
+    "The synced bookmarks in %@ do not match the planned result.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@の同期の対象が、計画した状態と一致しません。"
           }
         }
       }

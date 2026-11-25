@@ -4,15 +4,12 @@ import OSLog
 
 private let applyLog = Logger(subsystem: "com.mjun0812.BookmarkBridge", category: "apply")
 
-struct ManagedScope: Codable, Sendable {
+/// The enabled sync: both root pairs of this Safari data and Chrome profile, reached through one extension installation.
+struct SyncScope: Codable, Sendable {
     let id: UUID
     let safariKey: SourceKey
     let chromeKey: SourceKey
-    let safariRoot: String
-    let chromeRoot: String
     let installationID: UUID
-    var safariPath: String
-    var chromePath: String
     var ignore: SyncIgnoreSettings? = nil
 }
 
@@ -108,7 +105,7 @@ enum ApplyRunNotice: Codable, Equatable, Sendable {
 
 struct ApplyPlan: Codable, Identifiable, Sendable {
     let id: UUID
-    var scope: ManagedScope
+    var scope: SyncScope
     var safari: BrowserSnapshot
     var chrome: BrowserSnapshot
     var links: [ApplyLink]
@@ -139,7 +136,7 @@ extension SnapshotStore {
     func prepareApplyStorage() throws {
         try database.write { db in
             try db.execute(sql: """
-                CREATE TABLE IF NOT EXISTS managed_scope (id INTEGER PRIMARY KEY CHECK(id = 1), payload BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS sync_scope (id INTEGER PRIMARY KEY CHECK(id = 1), payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS apply_links (scope TEXT PRIMARY KEY, payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS sync_baselines (scope TEXT PRIMARY KEY, payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS sync_completions (scope TEXT PRIMARY KEY, completedAt DATETIME NOT NULL);
@@ -150,23 +147,23 @@ extension SnapshotStore {
         }
     }
 
-    func managedScope() throws -> ManagedScope? {
+    func savedScope() throws -> SyncScope? {
         try database.read { db in
-            try Data.fetchOne(db, sql: "SELECT payload FROM managed_scope WHERE id = 1")
-                .map { try JSONDecoder().decode(ManagedScope.self, from: $0) }
+            try Data.fetchOne(db, sql: "SELECT payload FROM sync_scope WHERE id = 1")
+                .map { try JSONDecoder().decode(SyncScope.self, from: $0) }
         }
     }
 
-    func saveScope(_ scope: ManagedScope) throws {
+    func saveScope(_ scope: SyncScope) throws {
         try database.write { db in
             guard try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM apply_runs WHERE status = 'prepared'") == 0 else {
                 throw ApplyError.stopped(String(localized: "An approved plan is still pending. Apply or cancel it first."), reason: .activePlan)
             }
-            try db.execute(sql: "INSERT OR REPLACE INTO managed_scope VALUES (1, ?)", arguments: [try JSONEncoder().encode(scope)])
+            try db.execute(sql: "INSERT OR REPLACE INTO sync_scope VALUES (1, ?)", arguments: [try JSONEncoder().encode(scope)])
         }
     }
 
-    func applyLinks(_ scope: ManagedScope) throws -> [ApplyLink] {
+    func applyLinks(_ scope: SyncScope) throws -> [ApplyLink] {
         try database.read { db in
             guard let data = try Data.fetchOne(db, sql: "SELECT payload FROM apply_links WHERE scope = ?", arguments: [scope.id.uuidString]) else { return [] }
             return try JSONDecoder().decode([ApplyLink].self, from: data)
@@ -203,12 +200,6 @@ extension SnapshotStore {
             var run = run
             if backup {
                 run.backupObservedAt = max(run.safari.observedAt, run.chrome.observedAt)
-                if let root = run.safari.nodes.first(where: { $0.externalID == run.scope.safariRoot }) {
-                    run.scope.safariPath = run.safari.path(for: root)
-                }
-                if let root = run.chrome.nodes.first(where: { $0.externalID == run.scope.chromeRoot }) {
-                    run.scope.chromePath = run.chrome.path(for: root)
-                }
                 try db.execute(sql: "INSERT INTO apply_backups VALUES (?, ?, ?)", arguments: [run.id.uuidString,
                     try JSONEncoder().encode(run.safari), try JSONEncoder().encode(run.chrome)])
                 // Automatic preparation is gated until a new approval saves its backup.
@@ -226,7 +217,7 @@ extension SnapshotStore {
                     var scope = run.scope
                     scope.ignore?.removedRules = []
                     scope.ignore?.needsApproval = false
-                    try db.execute(sql: "UPDATE managed_scope SET payload = ? WHERE id = 1", arguments: [try JSONEncoder().encode(scope)])
+                    try db.execute(sql: "UPDATE sync_scope SET payload = ? WHERE id = 1", arguments: [try JSONEncoder().encode(scope)])
                 }
                 try db.execute(sql: "INSERT OR REPLACE INTO sync_completions VALUES (?, ?)", arguments: [run.scope.id.uuidString, Date()])
             }
@@ -255,7 +246,7 @@ extension SnapshotStore {
         }
     }
 
-    func exportBackup(_ id: UUID, to parent: URL, managedOnly: Bool = false) throws -> URL {
+    func exportBackup(_ id: UUID, to parent: URL) throws -> URL {
         let (safari, chrome, journal) = try database.read { db -> (BrowserSnapshot, BrowserSnapshot, Data) in
             guard let row = try Row.fetchOne(db, sql: "SELECT safari, chrome, payload FROM apply_backups JOIN apply_runs ON runID = id WHERE runID = ?", arguments: [id.uuidString]) else {
                 throw ApplyError.stopped(String(localized: "The backup could not be found."))
@@ -263,21 +254,11 @@ extension SnapshotStore {
             return (try JSONDecoder().decode(BrowserSnapshot.self, from: row["safari"] as Data),
                     try JSONDecoder().decode(BrowserSnapshot.self, from: row["chrome"] as Data), row["payload"] as Data)
         }
-        let files: [String: Data]
-        if managedOnly {
-            let scope = try JSONDecoder().decode(ApplyPlan.self, from: journal).scope
-            let safariRoot = try ChromePlanner.folder(scope.safariRoot, in: safari, writable: false)
-            let chromeRoot = try ChromePlanner.folder(scope.chromeRoot, in: chrome, writable: false)
-            files = ["safari-managed.html": Data(backupHTML(safari, root: safariRoot).utf8),
-                     "chrome-managed.html": Data(backupHTML(chrome, root: chromeRoot).utf8)]
-        } else {
-            files = ["safari.html": Data(backupHTML(safari).utf8), "chrome.html": Data(backupHTML(chrome).utf8),
+        let files = ["safari.html": Data(backupHTML(safari).utf8), "chrome.html": Data(backupHTML(chrome).utf8),
                      "safari.json": try JSONEncoder().encode(safari), "chrome.json": try JSONEncoder().encode(chrome), "journal.json": journal]
-        }
         let exportID = UUID().uuidString
         let temporary = parent.appendingPathComponent(".BookmarkBridge-export-" + exportID)
-        let prefix = managedOnly ? "BookmarkBridge-managed-backup-" : "BookmarkBridge-backup-"
-        let directory = parent.appendingPathComponent(prefix + id.uuidString + "-" + exportID)
+        let directory = parent.appendingPathComponent("BookmarkBridge-backup-" + id.uuidString + "-" + exportID)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: temporary) }
         for (name, data) in files {
@@ -289,7 +270,7 @@ extension SnapshotStore {
         return directory
     }
 
-    func backupHTML(_ snapshot: BrowserSnapshot, root: BookmarkNode? = nil) -> String {
+    func backupHTML(_ snapshot: BrowserSnapshot) -> String {
         func escape(_ text: String) -> String {
             text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;")
                 .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
@@ -300,7 +281,7 @@ extension SnapshotStore {
             let contents = (children[node.id] ?? []).sorted { $0.position < $1.position }.map(render).joined()
             return "<DT><H3>\(escape(node.title))</H3>\n<DL><p>\n\(contents)</DL><p>\n"
         }
-        let contents = root.map(render) ?? (children[nil] ?? []).sorted { $0.position < $1.position }.map(render).joined()
+        let contents = (children[nil] ?? []).sorted { $0.position < $1.position }.map(render).joined()
         return "<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<META HTTP-EQUIV=\"Content-Type\" CONTENT=\"text/html; charset=UTF-8\">\n<TITLE>BookmarkBridge backup</TITLE>\n<H1>BookmarkBridge backup</H1>\n<DL><p>\n\(contents)</DL><p>\n"
     }
 }
@@ -318,47 +299,40 @@ enum ChromePlanner {
             remaining.removeAll { ids.contains($0.id) }
         }
     }
-
-    static func folder(_ id: String, in snapshot: BrowserSnapshot, writable: Bool) throws -> BookmarkNode {
-        guard let node = snapshot.nodes.first(where: { $0.externalID == id }), node.url == nil,
-              !writable || (!node.protectedRoot && node.unmodifiable != true) else {
-            throw ApplyError.stopped(String(localized: "The managed folder is missing or protected. Choose a regular folder."), reason: .folderUnavailable)
-        }
-        return node
-    }
-
 }
 
 extension SyncCoordinator {
-    func applyState() throws -> (scope: ManagedScope?, history: [ApplyPlan], lastSyncedAt: Date?) {
+    func applyState() throws -> (scope: SyncScope?, history: [ApplyPlan], lastSyncedAt: Date?) {
         try store.prepareApplyStorage()
-        let scope = try store.managedScope()
+        let scope = try store.savedScope()
         let lastSyncedAt = try scope.flatMap { try store.lastSyncedAt(for: $0) }
         return (scope, try store.applyHistory(), lastSyncedAt)
     }
 
-    func approveScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, safariRoot: String, chromeRoot: String, installationID: UUID) throws -> ManagedScope {
+    /// Saves both root pairs of these browsers as the sync scope. The same connection keeps its scope, baseline, and exclusion rules;
+    /// a different one starts again from a first sync.
+    func enableSync(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> SyncScope {
         try store.prepareApplyStorage()
-        let source = try ChromePlanner.folder(safariRoot, in: safari, writable: false)
-        let target = try ChromePlanner.folder(chromeRoot, in: chrome, writable: true)
-        let previous = try store.managedScope()
-        let sameScope = previous?.safariKey == safari.key && previous?.chromeKey == chrome.key
-            && previous?.safariRoot == safariRoot && previous?.chromeRoot == chromeRoot && previous?.installationID == installationID
-        let scope = ManagedScope(id: sameScope ? previous!.id : UUID(), safariKey: safari.key, chromeKey: chrome.key, safariRoot: safariRoot,
-                                 chromeRoot: chromeRoot, installationID: installationID,
-                                 safariPath: safari.path(for: source), chromePath: chrome.path(for: target),
-                                 ignore: sameScope ? previous?.ignore : nil)
+        _ = try SyncRoot.nodes(in: safari)
+        _ = try SyncRoot.nodes(in: chrome)
+        let scope: SyncScope
+        if let previous = try store.savedScope(), previous.safariKey == safari.key, previous.chromeKey == chrome.key,
+           previous.installationID == installationID {
+            scope = previous
+        } else {
+            scope = SyncScope(id: UUID(), safariKey: safari.key, chromeKey: chrome.key, installationID: installationID)
+        }
         try store.saveScope(scope)
         lastPollHold = nil
-        events.record(.foldersApproved)
+        events.record(.syncEnabled)
         return scope
     }
 
     func approveApply(_ plan: ApplyPlan, largeApproved: Bool) throws {
         guard !paused else { throw ApplyError.stopped(String(localized: "Sync is paused. Resume it and refresh both browsers.")) }
-        guard try store.activeRun() == nil, let scope = try store.managedScope(), scope.id == plan.scope.id,
+        guard try store.activeRun() == nil, let scope = try store.savedScope(), scope.id == plan.scope.id,
               scope.ignore == plan.scope.ignore else {
-            throw ApplyError.stopped(String(localized: "The folder pairing, exclusion rules, or approved plan changed. Create a new preview."), reason: .scopeChanged)
+            throw ApplyError.stopped(String(localized: "The sync settings, exclusion rules, or approved plan changed. Create a new preview."), reason: .scopeChanged)
         }
         guard !plan.requiresLargeApproval || largeApproved else { throw ApplyError.stopped(String(localized: "Approve the large changes again."), reason: .largeApproval) }
         do { try store.saveRun(plan, backup: true) }
@@ -368,8 +342,8 @@ extension SyncCoordinator {
         applyLog.notice("Approved operations=\(count) held=\(plan.held.count)")
     }
 
-    func exportBackup(_ id: UUID, to parent: URL, managedOnly: Bool = false) throws -> URL {
-        try store.exportBackup(id, to: parent, managedOnly: managedOnly)
+    func exportBackup(_ id: UUID, to parent: URL) throws -> URL {
+        try store.exportBackup(id, to: parent)
     }
 
     func cancelApply() throws {

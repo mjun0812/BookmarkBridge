@@ -137,10 +137,10 @@ async function executeCommand(command, tree) {
   const visit = node => { nodes.set(node.id, node); for (const child of node.children || []) visit(child); };
   tree.forEach(visit);
   const roots = new Set(command.rootIDs);
-  // Only the top-level folders paired with Safari's Favorites and Bookmarks Menu can be roots. Chrome before 134
-  // omits folderType, so an untyped top-level folder such as Mobile bookmarks stays protected.
-  const acceptsRoot = node => node && !node.url && node.id !== "0" && !node.unmodifiable &&
-    (node.parentId === "0" ? ["bookmarks-bar", "other"].includes(node.folderType) : !node.folderType);
+  // Only the top-level folders paired with Safari's Favorites and Bookmarks Menu can be roots, so a command can never
+  // narrow or widen the sync to another folder.
+  const acceptsRoot = node => node && !node.url && node.parentId === "0" && !node.unmodifiable &&
+    ["bookmarks-bar", "other"].includes(node.folderType);
   if (![...roots].every(id => acceptsRoot(nodes.get(id)))) throw new Error("A sync root is protected or missing.");
   const within = (id, allowRoot) => {
     let node = nodes.get(id);
