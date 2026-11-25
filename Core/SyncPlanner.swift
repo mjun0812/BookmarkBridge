@@ -6,6 +6,8 @@ struct SyncItem: Codable, Equatable, Sendable {
     var chromeID: String?
     var value: SyncValue
     var excluded: Bool? = nil
+    /// Set aside in this plan because the item could not be paired one-to-one. It gets a new ID in every plan and never enters the baseline.
+    var unmatched: Bool? = nil
 
     func externalID(in browser: BrowserSource) -> String? {
         browser == .safari ? safariID : chromeID
@@ -80,8 +82,19 @@ struct SyncPreview: Sendable {
     let safariImpact: SyncImpact
     let chromeImpact: SyncImpact
     let excluded: [SyncExcludedItem]
+    /// The items that could not be paired and their candidates in the other browser. Their descendants are counted, not listed.
+    let unmatched: [SyncUnmatchedItem]
 
     var hasUnresolvedConflicts: Bool { conflicts.contains { $0.choice == nil } }
+}
+
+struct SyncUnmatchedItem: Identifiable, Sendable {
+    let browser: BrowserSource
+    let node: BookmarkNode
+    let path: String
+    let descendants: Int
+
+    var id: String { "\(browser.rawValue):\(node.externalID)" }
 }
 
 struct SyncBatch: Codable, Sendable {
@@ -210,7 +223,18 @@ enum SyncPlanner {
         let lExternal = Dictionary(uniqueKeysWithValues: (left + safariRoots.values).map { (safariIDs[$0.id]!, $0.externalID) })
         let rExternal = Dictionary(uniqueKeysWithValues: (right + chromeRoots.values).map { (chromeIDs[$0.id]!, $0.externalID) })
         let matcher = SyncIgnoreMatcher(scope.ignore?.rules ?? [])
-        let excluded = matchingSubtrees(matcher, in: [safariTree, chromeTree])
+        let ruleMatches = matchingSubtrees(matcher, in: [safariTree, chromeTree])
+        // A pair whose Safari item or every candidate matches an exclusion rule is left to the rules.
+        let unmatchedSeeds = ambiguous.reduce(into: Set<UUID>()) { seeds, pair in
+            let (source, candidates) = pair
+            let remaining = candidates.map { chromeIDs[$0.id]! }.filter { !ruleMatches.contains($0) }
+            guard !ruleMatches.contains(safariIDs[source.id]!), !remaining.isEmpty else { return }
+            seeds.insert(safariIDs[source.id]!)
+            seeds.formUnion(remaining)
+        }
+        // Rules are not applied below an unmatched folder: its counterpart, and so the folder's place in sync, is unknown.
+        let unmatched = subtrees(of: unmatchedSeeds, in: [safariTree, chromeTree])
+        let excluded = ruleMatches.subtracting(unmatched)
         let excludedBefore = Set((baseline ?? []).filter { $0.excluded == true }.map(\.id))
             .union(matchingSubtrees(matcher, in: [oldTree]))
         let removedRules = scope.ignore?.removedRules ?? []
@@ -230,15 +254,24 @@ enum SyncPlanner {
         if let (_, browser) = outside.first(where: { !excluded.contains($0.0) }) {
             throw ApplyError.stopped(String(localized: "A synced item in \(browser.label) moved outside the synced bookmarks."), reason: .outsideFolder)
         }
-        for (source, candidates) in ambiguous where !excluded.contains(safariIDs[source.id]!) {
-            if candidates.contains(where: { !excluded.contains(chromeIDs[$0.id]!) }) {
-                held.append(ApplyHold(.ambiguousMatch(safari.path(for: source))))
+        let known = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        // Setting a synced item aside would drop it from the baseline and break its pairing with the other browser.
+        // Only the outermost synced item under an unmatched folder is reported.
+        for (browser, tree, roots) in [(BrowserSource.safari, safariTree, safariRootNames), (.chrome, chromeTree, chromeRootNames)] {
+            let inside = unmatched.filter { id in
+                guard known[id] != nil, let parent = tree[id]?.parent else { return false }
+                let parentIsSetAside = unmatched.contains(parent)
+                let parentIsSynced = known[parent] != nil
+                return parentIsSetAside && !parentIsSynced
+            }
+            for itemPath in inside.map({ path($0, tree: tree, roots: roots) }).sorted() {
+                held.append(ApplyHold(.syncedItemInUnmatchedFolder(browser, itemPath)))
             }
         }
-        let l = safariTree.filter { !excluded.contains($0.key) }
-        let r = chromeTree.filter { !excluded.contains($0.key) }
-        let base = oldTree.filter { !excluded.contains($0.key) && !rejoining.contains($0.key) }
-        let known = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        let skipped = excluded.union(unmatched)
+        let l = safariTree.filter { !skipped.contains($0.key) }
+        let r = chromeTree.filter { !skipped.contains($0.key) }
+        let base = oldTree.filter { !skipped.contains($0.key) && !rejoining.contains($0.key) }
         let ids = Set(l.keys).union(r.keys).union(base.keys).sorted { $0.uuidString < $1.uuidString }
         items = ids.map { id in
             SyncItem(id: id, safariID: lExternal[id] ?? known[id]?.safariID,
@@ -247,6 +280,9 @@ enum SyncPlanner {
         items += excluded.sorted { $0.uuidString < $1.uuidString }.map { id in
             SyncItem(id: id, safariID: lExternal[id] ?? known[id]?.safariID, chromeID: rExternal[id] ?? known[id]?.chromeID,
                      value: safariTree[id] ?? chromeTree[id]!, excluded: true)
+        }
+        items += unmatched.sorted { $0.uuidString < $1.uuidString }.map { id in
+            SyncItem(id: id, safariID: lExternal[id], chromeID: rExternal[id], value: safariTree[id] ?? chromeTree[id]!, unmatched: true)
         }
 
         var desired: [UUID: SyncValue] = [:]
@@ -401,8 +437,8 @@ enum SyncPlanner {
         var safariEdits: [SyncEdit] = []
         var chromeEdits: [SyncEdit] = []
         if held.isEmpty && conflicts.allSatisfy({ $0.choice != nil }) {
-            safariEdits = edits(from: safariTree, to: desired, order: ordered, exclude: excluded, root: scope.id, roots: safariRootNames)
-            chromeEdits = edits(from: chromeTree, to: desired, order: ordered, exclude: excluded, root: scope.id, roots: chromeRootNames)
+            safariEdits = edits(from: safariTree, to: desired, order: ordered, exclude: skipped, root: scope.id, roots: safariRootNames)
+            chromeEdits = edits(from: chromeTree, to: desired, order: ordered, exclude: skipped, root: scope.id, roots: chromeRootNames)
             for (tree, changes, browser) in [(safariTree, safariEdits, BrowserSource.safari), (chromeTree, chromeEdits, .chrome)] {
                 let ancestors = ancestors(of: excluded, in: tree)
                 for edit in changes where ancestors.contains(edit.item) && [.deleted, .moved, .updated].contains(edit.kind) {
@@ -423,6 +459,13 @@ enum SyncPlanner {
                 SyncExcludedItem(browser: browser, node: node, path: path(ids[node.id]!, tree: tree, roots: roots))
             }.sorted { ($0.path, $0.id) < ($1.path, $1.id) }
         }
+        let unmatchedItems = [(BrowserSource.safari, left, safariIDs, safariTree, safariRootNames),
+                              (.chrome, right, chromeIDs, chromeTree, chromeRootNames)].flatMap { browser, nodes, ids, tree, roots in
+            nodes.filter { unmatchedSeeds.contains(ids[$0.id]!) }.map { node in
+                SyncUnmatchedItem(browser: browser, node: node, path: path(ids[node.id]!, tree: tree, roots: roots),
+                                  descendants: subtrees(of: [ids[node.id]!], in: [tree]).count - 1)
+            }.sorted { ($0.path, $0.id) < ($1.path, $1.id) }
+        }
         // The fixed root items are not bookmarks, so they stay out of the counts that decide whether approval is required.
         let safariImpact = SyncImpact(affected: Set(safariEdits.map(\.item)).count, existing: l.keys.count { fixed[$0] == nil })
         let chromeImpact = SyncImpact(affected: Set(chromeEdits.map(\.item)).count, existing: r.keys.count { fixed[$0] == nil })
@@ -435,17 +478,21 @@ enum SyncPlanner {
                                   SyncItem(id: item.id, safariID: lExternal[item.id], chromeID: rExternal[item.id], value: $0)
                               } }, safariEdits: safariEdits, chromeEdits: chromeEdits,
                               preview: SyncPreview(conflicts: sortedConflicts, safariImpact: safariImpact, chromeImpact: chromeImpact,
-                                                   excluded: excludedItems))
+                                                   excluded: excludedItems, unmatched: unmatchedItems))
         return ApplyPlan(id: UUID(), scope: scope, safari: safari, chrome: chrome, links: links,
                          held: held, requiresLargeApproval: safariImpact.requiresApproval || chromeImpact.requiresApproval, sync: batch)
     }
 
     private static func matchingSubtrees(_ matcher: SyncIgnoreMatcher, in trees: [[UUID: SyncValue]]) -> Set<UUID> {
-        let matches = trees.reduce(into: Set<UUID>()) { $0.formUnion(matcher.matches(in: $1)) }
-        guard !matches.isEmpty else { return [] }
+        subtrees(of: trees.reduce(into: Set<UUID>()) { $0.formUnion(matcher.matches(in: $1)) }, in: trees)
+    }
+
+    /// `seeds` and their descendants in every tree.
+    private static func subtrees(of seeds: Set<UUID>, in trees: [[UUID: SyncValue]]) -> Set<UUID> {
+        guard !seeds.isEmpty else { return [] }
         let groups = trees.map(children(of:))
-        var result = matches
-        var pending = Array(matches)
+        var result = seeds
+        var pending = Array(seeds)
         // A known counterpart may have different descendants after a manual move.
         while let id = pending.popLast() {
             for children in groups {

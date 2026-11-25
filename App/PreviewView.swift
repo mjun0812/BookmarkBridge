@@ -668,6 +668,28 @@ private struct SyncPane: View {
                 }
             }
         }
+        if !preview.unmatched.isEmpty {
+            DisclosureGroup("Items That Could Not Be Matched (\(preview.unmatched.count))") {
+                Text("These items are not synced because they cannot be paired one-to-one with items in the other browser. Delete the duplicates or make both the title and the URL the same, then refresh bookmarks to pair them on the next sync. Changing both the title and the URL adds each item to the other browser, and keeping only one of them the same does not resolve it.")
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 4)
+                ForEach(preview.unmatched) { item in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("\(item.browser.label)  \(item.path.displayPath(for: item.browser))",
+                              systemImage: item.node.url == nil ? "folder" : "bookmark")
+                        if let url = item.node.url {
+                            Text(url).font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("Items inside: \(item.descendants)").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 4)
+                    .textSelection(.enabled)
+                }
+            }
+        }
         ForEach(Array(plan.held.enumerated()), id: \.offset) { _, reason in
             Label(reason.label, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
         }

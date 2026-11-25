@@ -121,6 +121,16 @@
         }
       }
     },
+    "A synced item in %@ is inside a folder that could not be matched. Move the item out of that folder, or remove the duplicate folders. %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@の同期済みの項目が、対応付けを決められないフォルダの中にあります。項目をフォルダの外へ移すか、フォルダの重複を整理してください。%@"
+          }
+        }
+      }
+    },
     "A synced item in %@ moved outside the synced bookmarks.": {
       "localizations": {
         "ja": {
@@ -1641,6 +1651,26 @@
         }
       }
     },
+    "Items That Could Not Be Matched (%lld)": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応付けを決められない項目 (%lld件)"
+          }
+        }
+      }
+    },
+    "Items inside: %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配下の項目 %lld件"
+          }
+        }
+      }
+    },
     "Items missing from %@ since the last read: %lld.": {
       "localizations": {
         "ja": {
@@ -3141,16 +3171,6 @@
         }
       }
     },
-    "The item match is ambiguous. Check both browsers. %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "対応付けが曖昧です。両ブラウザで確認してください。%@"
-          }
-        }
-      }
-    },
     "The item types do not match. %@": {
       "localizations": {
         "ja": {
@@ -3301,6 +3321,16 @@
         }
       }
     },
+    "The synced bookmarks in both browsers match. Items that could not be matched: %lld. Check them in the sync preview.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期している項目は、両ブラウザで一致しています。対応付けを決められない項目が%lld件あります。同期プレビューで確認してください。"
+          }
+        }
+      }
+    },
     "The write result is awaiting verification. Refresh bookmarks and check Operation History and the backup.": {
       "localizations": {
         "ja": {
@@ -3317,6 +3347,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ディスクの空き容量が足りません。"
+          }
+        }
+      }
+    },
+    "These items are not synced because they cannot be paired one-to-one with items in the other browser. Delete the duplicates or make both the title and the URL the same, then refresh bookmarks to pair them on the next sync. Changing both the title and the URL adds each item to the other browser, and keeping only one of them the same does not resolve it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "相手のブラウザの項目と1対1に対応付けられないため、同期していません。ブラウザで重複を消すか、タイトルとURLの両方をそろえてから再取得すると、次の同期で対応付きます。タイトルとURLの両方を変えるとそれぞれ相手のブラウザへ追加され、片方だけ同じままでは解消しません。"
           }
         }
       }

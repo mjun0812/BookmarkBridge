@@ -282,7 +282,14 @@ extension SyncCoordinator {
                     try store.writeApplyLinks(links, scope: scope, in: db)
                 }
             }
-            let message = batch.preview!.excluded.isEmpty ? String(localized: "The bookmarks in both browsers match.") : String(localized: "The bookmarks in both browsers match after exclusions.")
+            let preview = batch.preview!
+            let message = if !preview.unmatched.isEmpty {
+                String(localized: "The synced bookmarks in both browsers match. Items that could not be matched: \(preview.unmatched.count). Check them in the sync preview.")
+            } else if preview.excluded.isEmpty {
+                String(localized: "The bookmarks in both browsers match.")
+            } else {
+                String(localized: "The bookmarks in both browsers match after exclusions.")
+            }
             return (nil, .init(.upToDate, message))
         }
         try store.saveRun(run, backup: true)
@@ -507,8 +514,8 @@ extension SyncBatch {
             actual[node.externalID] = node
             stack.append(contentsOf: groups[node.externalID] ?? [])
         }
-        let excluded = Set(items.filter { $0.excluded == true }.compactMap { $0.externalID(in: browser) })
-        actual = actual.filter { !excluded.contains($0.key) }
+        let skipped = Set(items.filter { $0.excluded == true || $0.unmatched == true }.compactMap { $0.externalID(in: browser) })
+        actual = actual.filter { !skipped.contains($0.key) }
         let positions = Dictionary(grouping: actual.values, by: \.parentID).values.flatMap { siblings in
             siblings.sorted { $0.position < $1.position }.enumerated().map { ($0.element.externalID, $0.offset) }
         }

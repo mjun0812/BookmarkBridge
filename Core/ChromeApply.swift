@@ -27,9 +27,10 @@ struct CreateReview: Codable, Sendable {
 
 struct ApplyHold: Codable, Equatable, Sendable {
     enum Reason: Codable, Equatable, Sendable {
-        case ambiguousMatch(String), overlappingConflicts, differentItemTypes(String)
+        case overlappingConflicts, differentItemTypes(String)
         case chromeItemMissing(String), safariItemMissing(String), invalidHierarchy, unresolvedCreate
         case excludedDescendant(BrowserSource, String), returningDeletion(BrowserSource, String), resultWouldBeExcluded
+        case syncedItemInUnmatchedFolder(BrowserSource, String)
         case recorded(String)
     }
 
@@ -51,8 +52,6 @@ struct ApplyHold: Codable, Equatable, Sendable {
 
     var label: String {
         switch reason {
-        case .ambiguousMatch(let path):
-            String(localized: "The item match is ambiguous. Check both browsers. \(path)")
         case .overlappingConflicts:
             String(localized: "Subtree conflicts overlap. Choose the same browser for overlapping conflicts.")
         case .differentItemTypes(let title):
@@ -71,6 +70,8 @@ struct ApplyHold: Codable, Equatable, Sendable {
             String(localized: "A deletion in \(browser.label) was put on hold because the item is returning to sync. \(path)")
         case .resultWouldBeExcluded:
             String(localized: "Changes are on hold because combining them would create an item that matches an exclusion rule.")
+        case .syncedItemInUnmatchedFolder(let browser, let path):
+            String(localized: "A synced item in \(browser.label) is inside a folder that could not be matched. Move the item out of that folder, or remove the duplicate folders. \(path)")
         case .recorded(let text):
             text
         }
