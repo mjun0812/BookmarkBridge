@@ -20,9 +20,16 @@ struct ExternalNode: Codable, Equatable, Sendable {
     var unmodifiable: Bool? = nil
 }
 
+/// The pair of roots both browsers keep: Safari Favorites with the Chrome bookmarks bar, and the Safari Bookmarks Menu with Chrome Other bookmarks.
+enum SyncRoot: String, Codable, Sendable {
+    case bar, menu
+}
+
 struct ParsedTree: Sendable {
     let nodes: [ExternalNode]
     let warnings: [String]
+    /// Kept beside the nodes rather than on them so that node equality, which acquisitions and plans compare against saved snapshots, ignores it.
+    var syncRoots: [String: SyncRoot] = [:]
 }
 
 struct BookmarkNode: Codable, Identifiable, Equatable, Sendable {
@@ -40,6 +47,8 @@ struct BrowserSnapshot: Codable, Equatable, Sendable {
     let key: SourceKey
     let observedAt: Date
     let nodes: [BookmarkNode]
+    /// Folder external IDs mapped to their sync root kind. `nil` in snapshots saved before the kinds were recorded.
+    var syncRoots: [String: SyncRoot]? = nil
 
     func path(for node: BookmarkNode) -> String {
         let byID = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0) })

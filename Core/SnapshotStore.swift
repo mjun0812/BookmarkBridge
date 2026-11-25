@@ -121,7 +121,7 @@ final class SnapshotStore {
                 BookmarkNode(id: ids[$0.externalID]!, externalID: $0.externalID, title: $0.title,
                              url: $0.url, parentID: $0.parentID.flatMap { ids[$0] },
                              position: $0.position, protectedRoot: $0.protectedRoot, unmodifiable: $0.unmodifiable)
-            })
+            }, syncRoots: tree.syncRoots)
             let observation = Observation(previous: current.nodes == previous?.nodes ? saved!.previous : previous ?? current,
                                           current: current)
             try db.execute(sql: "INSERT OR REPLACE INTO observations VALUES (?, ?, ?)",

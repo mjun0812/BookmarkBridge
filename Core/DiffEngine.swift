@@ -77,22 +77,18 @@ enum CrossBrowserComparison {
         return CrossBrowserDiff(safari: differing(safariKeys), chrome: differing(chromeKeys))
     }
 
-    /// Keys of every node below the top-level root, except the mapped roots themselves.
+    /// Keys of every node below the top-level root, except the sync roots themselves.
     private static func itemKeys(_ snapshot: BrowserSnapshot) -> [UUID: ItemKey] {
         let byID = Dictionary(uniqueKeysWithValues: snapshot.nodes.map { ($0.id, $0) })
-        var mappedRoots: [UUID: MappedRoot] = [:]
-        for node in snapshot.nodes {
-            guard let parentID = node.parentID, let parent = byID[parentID], parent.parentID == nil else { continue }
-            mappedRoots[node.id] = MappedRoot(topLevelNode: node, of: snapshot.key.source)
-        }
+        let syncRoots = snapshot.syncRoots ?? [:]
         var keys: [UUID: ItemKey] = [:]
-        for node in snapshot.nodes where node.parentID != nil && mappedRoots[node.id] == nil {
+        for node in snapshot.nodes where node.parentID != nil && syncRoots[node.externalID] == nil {
             var path = [node.title]
-            var root: MappedRoot?
+            var root: SyncRoot?
             var parent = node.parentID
             while let id = parent, let ancestor = byID[id], ancestor.parentID != nil {
-                if let mapped = mappedRoots[id] {
-                    root = mapped
+                if let syncRoot = syncRoots[ancestor.externalID] {
+                    root = syncRoot
                     break
                 }
                 path.insert(ancestor.title, at: 0)
@@ -104,33 +100,10 @@ enum CrossBrowserComparison {
     }
 
     private struct ItemKey: Hashable {
-        /// `nil` when the node is not under a mapped root; `path` then starts below the top-level root.
-        let root: MappedRoot?
+        /// `nil` when the node is not under a sync root; `path` then starts below the top-level root.
+        let root: SyncRoot?
         /// Folder titles below the root followed by the node's own title, kept as separate components so a title containing " / " never collides with nested folders.
         let path: [String]
         let url: String?
-    }
-
-    private enum MappedRoot: Hashable {
-        case bar, menu
-
-        // Chrome root titles follow the display language, so Chrome roots are identified by their fixed IDs instead.
-        init?(topLevelNode node: BookmarkNode, of source: BrowserSource) {
-            switch source {
-            case .safari:
-                guard node.protectedRoot else { return nil }
-                switch node.title {
-                case "BookmarksBar": self = .bar
-                case "BookmarksMenu": self = .menu
-                default: return nil
-                }
-            case .chrome:
-                switch node.externalID {
-                case "1": self = .bar
-                case "2": self = .menu
-                default: return nil
-                }
-            }
-        }
     }
 }
