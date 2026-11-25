@@ -41,19 +41,6 @@ enum SyncRoot: String, Codable, CaseIterable, Sendable {
         case .menu: String(localized: "Bookmarks Menu / Other Bookmarks")
         }
     }
-
-    /// The one root folder of each kind in `snapshot`. Sync cannot pick between duplicates or write into a root the browser locks.
-    static func nodes(in snapshot: BrowserSnapshot) throws -> [SyncRoot: BookmarkNode] {
-        let kinds = snapshot.syncRoots ?? [:]
-        let roots = Dictionary(grouping: snapshot.nodes.filter { kinds[$0.externalID] != nil }, by: { kinds[$0.externalID]! })
-        guard allCases.allSatisfy({ roots[$0]?.count == 1 }), roots.values.joined().allSatisfy({ $0.unmodifiable != true }) else {
-            let message = snapshot.key.source == .safari
-                ? String(localized: "Sync needs exactly one Favorites folder and one Bookmarks Menu folder in Safari.")
-                : String(localized: "Sync needs exactly one bookmarks bar and one Other bookmarks folder in Chrome that can be changed.")
-            throw ApplyError.stopped(message, reason: .folderUnavailable)
-        }
-        return roots.mapValues { $0[0] }
-    }
 }
 
 struct ParsedTree: Sendable {
