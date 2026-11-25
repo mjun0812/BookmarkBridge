@@ -37,13 +37,7 @@ final class PreviewModel: ObservableObject {
     @Published var profileInput: String
     @Published private(set) var profile: String
     @Published var startupError: String?
-    @Published var safariFolder = "" {
-        didSet { if safariFolder != oldValue { clearSyncPreview() } }
-    }
-    @Published var chromeFolder = "" {
-        didSet { if chromeFolder != oldValue { clearSyncPreview() } }
-    }
-    @Published var scope: ManagedScope?
+    @Published var scope: SyncScope?
     @Published var applyPlan: ApplyPlan?
     @Published private(set) var recoveryIDChanges: [RecoveryIDChange]?
     @Published var applyHistory: [ApplyPlan] = []
@@ -236,8 +230,8 @@ final class PreviewModel: ObservableObject {
         if safari.phase == .failed { return String(localized: "Sync is paused because Safari could not be read. Open Comparison to see the error.") }
         if chrome.phase == .failed { return String(localized: "Chrome could not be read or synced. Open Comparison to see the error.") }
         if let pollStatus, chrome.canPreview || pollStatus.phase == .waitingForSafari { return pollStatus.message }
-        if chrome.canPreview, scope?.chromeKey != chromeKey || scope?.installationID != installationID {
-            return String(localized: "Open the Sync tab to approve the managed folder pairing.")
+        if chrome.canPreview, !syncEnabled {
+            return String(localized: "Open the Sync tab to enable sync.")
         }
         return SyncPollStatus.waitingForChrome.message
     }
@@ -367,12 +361,10 @@ final class PreviewModel: ObservableObject {
             return
         }
         guard !busyApplying else { return }
-        let changedProfile = profile != profileInput
         installationID = nil
         applyPlan = nil
         pollStatus = nil
         profile = profileInput
-        if changedProfile { restoreFolderSelection() }
         defaults.set(profile, forKey: "chromeProfile")
         chromeGeneration = UUID()
         lastChromeSuccess = nil
@@ -465,7 +457,7 @@ final class PreviewModel: ObservableObject {
                     return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: paused ? .paused : .waitingForChrome)
                 }
                 processingApply = true
-                let (command, status) = try await applyCoordinator.pollManagedScope(safari: source.current, chrome: observation.current,
+                let (command, status) = try await applyCoordinator.poll(safari: source.current, chrome: observation.current,
                     installationID: identity, receipt: message.receipt,
                     executionProtocol: message.executionProtocol, attempt: message.attempt)
                 await restoreApplyState()
@@ -578,35 +570,51 @@ final class PreviewModel: ObservableObject {
         }
     }
 
-    var selectionMatchesScope: Bool {
+    /// The saved scope belongs to this Safari data, Chrome profile, and extension installation.
+    var syncEnabled: Bool {
         guard let scope else { return false }
         return scope.safariKey == safariKey && scope.chromeKey == chromeKey && scope.installationID == installationID
-            && scope.safariRoot == safariFolder && scope.chromeRoot == chromeFolder
     }
 
-    var canPreviewSync: Bool { canReviewSync && !previewingSync && selectionMatchesScope }
+    /// Why the latest snapshots cannot be synced, or nil when each browser has one root of each kind.
+    var syncRootIssue: String? {
+        do {
+            for snapshot in [safari.observation?.current, chrome.observation?.current].compactMap({ $0 }) {
+                _ = try SyncRoot.nodes(in: snapshot)
+            }
+            return nil
+        } catch { return error.localizedDescription }
+    }
+
+    var canEnableSync: Bool { canReviewSync && !previewingSync && !syncEnabled && syncRootIssue == nil }
+
+    var canPreviewSync: Bool { canReviewSync && !previewingSync && syncEnabled }
 
     var canEditIgnoreRules: Bool {
         !sample && !busyApplying && !previewingSync && scope != nil
             && !applyHistory.contains { $0.status == "prepared" }
     }
 
-    var ignoreFolderPaths: [[String]] {
+    /// Each root pair itself, then the folders below it in either browser.
+    var ignoreFolderCandidates: [SyncIgnoreRule] {
         guard let scope else { return [] }
-        let sources = [(safari.observation?.current, scope.safariKey, scope.safariRoot),
-                       (installationID == scope.installationID ? chrome.observation?.current : nil, scope.chromeKey, scope.chromeRoot)]
-        var paths: Set<[String]> = []
-        for (snapshot, key, rootID) in sources {
-            guard let snapshot, snapshot.key == key,
-                  let root = try? ChromePlanner.folder(rootID, in: snapshot, writable: false) else { continue }
-            var byID: [UUID: [String]] = [root.id: []]
-            for node in ChromePlanner.descendants(root, in: snapshot) where node.url == nil {
-                let path = byID[node.parentID!]! + [node.title]
-                byID[node.id] = path
-                paths.insert(path)
+        let sources = [(safari.observation?.current, scope.safariKey),
+                       (installationID == scope.installationID ? chrome.observation?.current : nil, scope.chromeKey)]
+        var paths: [SyncRoot: Set<[String]>] = [:]
+        for (snapshot, key) in sources {
+            guard let snapshot, snapshot.key == key, let roots = try? SyncRoot.nodes(in: snapshot) else { continue }
+            for (root, node) in roots {
+                var byID: [UUID: [String]] = [node.id: []]
+                for folder in ChromePlanner.descendants(node, in: snapshot) where folder.url == nil {
+                    let path = byID[folder.parentID!]! + [folder.title]
+                    byID[folder.id] = path
+                    paths[root, default: []].insert(path)
+                }
             }
         }
-        return paths.sorted { $0.lexicographicallyPrecedes($1) }
+        return SyncRoot.allCases.flatMap { root in
+            ([[]] + (paths[root] ?? []).sorted { $0.lexicographicallyPrecedes($1) }).map { SyncIgnoreRule.folder(root, $0) }
+        }
     }
 
     func addIgnorePattern(_ pattern: String) async -> Bool {
@@ -648,7 +656,6 @@ final class PreviewModel: ObservableObject {
             if let state = try await applyCoordinator?.applyState() {
                 let changedScope = scope?.id != state.scope?.id
                 scope = state.scope
-                if changedScope { restoreFolderSelection() }
                 if let plan = applyPlan, changedScope || plan.scope.ignore != state.scope?.ignore { clearSyncPreview() }
                 scopeSyncedAt = state.lastSyncedAt
                 applyHistory = state.history
@@ -659,29 +666,22 @@ final class PreviewModel: ObservableObject {
         }
     }
 
-    private func restoreFolderSelection() {
-        safariFolder = scope.flatMap { $0.safariKey == safariKey ? $0.safariRoot : nil } ?? ""
-        chromeFolder = scope.flatMap { $0.chromeKey == chromeKey ? $0.chromeRoot : nil } ?? ""
-    }
-
-    func approveFolders() async {
-        guard canReviewSync, !previewingSync, !safariFolder.isEmpty, !chromeFolder.isEmpty,
-              let actor = applyCoordinator, let source = safari.observation?.current,
+    func enableSync() async {
+        guard canEnableSync, let actor = applyCoordinator, let source = safari.observation?.current,
               let target = chrome.observation?.current, let identity = installationID else { return }
         busyApplying = true
         defer { busyApplying = false }
         do {
-            let approved = try await actor.approveScope(safari: source, chrome: target, safariRoot: safariFolder,
-                                                        chromeRoot: chromeFolder, installationID: identity)
-            if scope?.id != approved.id {
+            let enabled = try await actor.enableSync(safari: source, chrome: target, installationID: identity)
+            if scope?.id != enabled.id {
                 scopeSyncedAt = nil
                 pollStatus = .initialApproval
             }
-            scope = approved
+            scope = enabled
             clearSyncPreview()
-            applyMessage = String(localized: "Managed folder pairing approved.")
+            applyMessage = String(localized: "Sync enabled. Add exclusion rules if needed, then create a sync preview.")
         } catch {
-            syncEvents?.record(.error(.folderApproval, SyncLogReason(error)))
+            syncEvents?.record(.error(.syncEnablement, SyncLogReason(error)))
             applyMessage = error.localizedDescription
         }
     }
@@ -708,7 +708,7 @@ final class PreviewModel: ObservableObject {
         do {
             let plan = try await actor.previewSync(safari: source, chrome: target, installationID: identity, choices: choices)
             let idChanges = paused ? try await actor.recoveryIDChanges(in: plan) : nil
-            guard canReviewSync, epoch == sourceEpoch, selectionMatchesScope, plan.scope.id == scope?.id, plan.scope.ignore == scope?.ignore,
+            guard canReviewSync, epoch == sourceEpoch, syncEnabled, plan.scope.id == scope?.id, plan.scope.ignore == scope?.ignore,
                   safari.observation?.current.nodes == source.nodes,
                   chrome.observation?.current.nodes == target.nodes, installationID == identity else {
                 syncEvents?.record(.error(.preview, .superseded))
@@ -783,17 +783,17 @@ final class PreviewModel: ObservableObject {
         }
     }
 
-    func exportBackup(_ id: UUID, managedOnly: Bool = false) async {
+    func exportBackup(_ id: UUID) async {
         guard let actor = applyCoordinator else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = managedOnly ? String(localized: "Choose where to save the managed folders as HTML.") : String(localized: "Choose where to save the full bookmark trees and operation history.")
+        panel.message = String(localized: "Choose where to save the full bookmark trees and operation history.")
         guard await panel.begin() == .OK, let parent = panel.url else { return }
         do {
-            let directory = try await actor.exportBackup(id, to: parent, managedOnly: managedOnly)
+            let directory = try await actor.exportBackup(id, to: parent)
             NSWorkspace.shared.activateFileViewerSelecting([directory])
             applyMessage = String(localized: "Backup exported. See the README for manual recovery steps.")
         } catch { applyMessage = error.localizedDescription }

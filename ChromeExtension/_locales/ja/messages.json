@@ -3,7 +3,7 @@
     "message": "BookmarkBridge ブックマーク同期"
   },
   "extensionDescription": {
-    "message": "このMacのSafariとChromeで、指定したブックマークフォルダを同期します。"
+    "message": "このMacのSafariとChromeのブックマークを同期します。"
   },
   "contentLanguage": {
     "message": "ja"
@@ -66,7 +66,7 @@
     "message": "同期の確認を待っています。アプリを起動し、Chromeを開いたままにしてください。"
   },
   "sync_waitingForApproval": {
-    "message": "アプリの「同期」タブで、管理フォルダまたは変更プレビューを確認して承認してください。"
+    "message": "アプリの「同期」タブで、同期を有効にするか、変更プレビューを確認して承認してください。"
   },
   "sync_waitingForSafari": {
     "message": "Safariを終了し、Chromeを開いたまま次の確認を待つか、「同期を確認して反映」を押してください。"
@@ -90,7 +90,7 @@
     "message": "承認済みの変更がこのMacに反映されたことを確認しました。"
   },
   "sync_upToDate": {
-    "message": "管理フォルダは最新の状態です。"
+    "message": "ブックマークは最新の状態です。"
   },
   "sync_review": {
     "message": "同期を確認する必要があります。アプリの「同期」タブで「操作記録」を確認してください。"

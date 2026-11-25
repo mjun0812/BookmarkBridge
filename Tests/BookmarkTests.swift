@@ -510,12 +510,16 @@ final class BookmarkTests: XCTestCase {
             ]}]
             """.utf8), requireBookmarks: false)
         let coordinator = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"))
-        do {
-            _ = try await coordinator.ingestForSync(roots, for: key)
-            XCTFail("A tree without bookmarks and without a matching saved observation must be rejected as empty")
-        } catch AcquisitionError.empty {}
         _ = try store().accept(ParsedTree(nodes: roots.nodes, warnings: []), for: key)
         try removeSyncRootsFromSavedObservation(for: key)
+        let renamed = ParsedTree(nodes: roots.nodes.map { node in
+            ExternalNode(externalID: node.externalID, title: node.title + " renamed", url: node.url, parentID: node.parentID,
+                         position: node.position, protectedRoot: node.protectedRoot, unmodifiable: node.unmodifiable)
+        }, warnings: [], syncRoots: roots.syncRoots)
+        do {
+            _ = try await coordinator.ingestForSync(renamed, for: key)
+            XCTFail("A tree without bookmarks that differs from the saved observation must be rejected as empty")
+        } catch AcquisitionError.empty {}
 
         let accepted = try await coordinator.ingestForSync(roots, for: key)
         XCTAssertEqual(accepted.current.syncRoots, ["1": .bar, "2": .menu])
@@ -568,17 +572,16 @@ final class BookmarkTests: XCTestCase {
         }
         let full = try await send(fixture("chrome-get-tree", "json"))
         XCTAssertTrue(full.accepted)
-        model.safariFolder = "4"
-        model.chromeFolder = "5"
-        await model.approveFolders()
+        await model.enableSync()
+        XCTAssertTrue(model.syncEnabled)
         let reduced = Data("""
             [{"id":"0","title":"","children":[
-              {"id":"1","title":"Bar","parentId":"0","children":[
+              {"id":"1","title":"Bar","parentId":"0","folderType":"bookmarks-bar","children":[
                 {"id":"5","title":"Managed","parentId":"1","children":[
                   {"id":"6","title":"Kept","parentId":"5","url":"https://kept.test/"}
                 ]}
               ]},
-              {"id":"2","title":"Other","parentId":"0","children":[]}
+              {"id":"2","title":"Other","parentId":"0","folderType":"other","children":[]}
             ]}]
             """.utf8)
         let first = try await send(reduced)
@@ -587,7 +590,7 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(model.syncStatus, String(localized: "Review the \(BrowserSource.chrome.label) acquisition in the Sync tab to see how many items disappeared."))
         let displayed = try XCTUnwrap(model.pendingDrop(for: .chrome))
         XCTAssertEqual(displayed.drop.removedIDs.count, 3)
-        XCTAssertEqual(displayed.drop.managedRemovalCount(scope: model.scope, installationID: displayed.installationID), 3)
+        XCTAssertEqual(displayed.drop.syncedRemovalCount(scope: model.scope, installationID: displayed.installationID), 3)
 
         let second = try await send(reduced, type: .applyPoll)
         XCTAssertFalse(second.accepted)
@@ -702,7 +705,61 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
-    func testUnapprovedFolderSelectionClearsAndBlocksThePreview() async throws {
+    func testEnablingSyncInTheModelLeadsToTheFirstPreview() async throws {
+        let input = directory.appendingPathComponent("safari.plist")
+        var document = try XCTUnwrap(PropertyListSerialization.propertyList(from: fixture("safari-sample", "plist"), format: nil) as? [String: Any])
+        var top = try XCTUnwrap(document["Children"] as? [[String: Any]])
+        let menu = try XCTUnwrap(top.firstIndex { $0["Title"] as? String == "BookmarksMenu" })
+        top[menu]["Children"] = [["WebBookmarkType": "WebBookmarkTypeList", "WebBookmarkUUID": "safari-only", "Title": "Safari only", "Children": []]]
+        document["Children"] = top
+        try PropertyListSerialization.data(fromPropertyList: document, format: .xml, options: 0).write(to: input)
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        await model.refreshSafari()
+        XCTAssertFalse(model.canEnableSync)
+        await model.enableSync()
+        XCTAssertNil(model.scope)
+
+        var tree = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json")) as? [[String: Any]])
+        var roots = try XCTUnwrap(tree[0]["children"] as? [[String: Any]])
+        roots[1]["children"] = [["id": "20", "title": "Chrome only", "parentId": "2", "index": 0, "children": [[String: Any]]()]]
+        tree[0]["children"] = roots
+        var message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot, profileKey: model.profile,
+                                      payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: JSONSerialization.data(withJSONObject: tree))))
+        message.installationID = UUID()
+        _ = await model.receive(try JSONEncoder().encode(message))
+        XCTAssertFalse(model.syncEnabled)
+        XCTAssertNil(model.syncRootIssue)
+        XCTAssertTrue(model.canEnableSync)
+        XCTAssertFalse(model.canPreviewSync)
+        await model.previewSync()
+        XCTAssertNil(model.applyPlan)
+
+        await model.enableSync()
+        XCTAssertTrue(model.syncEnabled)
+        XCTAssertFalse(model.canEnableSync)
+        XCTAssertEqual(model.syncStatus, SyncPollStatus.initialApproval.message)
+        XCTAssertEqual(model.ignoreFolderCandidates, [
+            .folder(.bar, []), .folder(.bar, ["P0 Sample"]), .folder(.bar, ["P0 Sample", "Subfolder"]),
+            .folder(.menu, []), .folder(.menu, ["Chrome only"]), .folder(.menu, ["Safari only"]),
+        ])
+        XCTAssertTrue(model.canPreviewSync)
+        await model.previewSync()
+        let plan = try XCTUnwrap(model.applyPlan)
+        XCTAssertTrue(plan.sync?.initial == true)
+        XCTAssertTrue(plan.held.isEmpty)
+        XCTAssertEqual(plan.sync?.safariEdits.filter { $0.kind == .added }.compactMap(\.after?.title), ["Chrome only"])
+        XCTAssertEqual(plan.sync?.chromeEdits.filter { $0.kind == .added }.compactMap(\.after?.title), ["Safari only"])
+
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        await reopened.restoreApplyState()
+        XCTAssertEqual(reopened.scope?.id, model.scope?.id)
+    }
+
+    @MainActor
+    func testModelExplainsWhySyncCannotBeEnabled() async throws {
         let input = directory.appendingPathComponent("safari.plist")
         try fixture("safari-sample", "plist").write(to: input)
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
@@ -710,38 +767,26 @@ final class BookmarkTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
         await model.refreshSafari()
-        var message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot, profileKey: model.profile,
-                                      payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json"))))
-        message.installationID = UUID()
-        _ = await model.receive(try JSONEncoder().encode(message))
-        let safariRoot = try XCTUnwrap(model.safari.observation?.current.nodes.first { $0.url == nil && !$0.protectedRoot }).externalID
-        model.safariFolder = safariRoot
-        model.chromeFolder = "5"
-        await model.approveFolders()
-        await model.previewSync()
-        XCTAssertNotNil(model.applyPlan)
-        model.deletesApproved = true
-        model.largeApproved = true
+        let identity = UUID()
+        func send(_ nodes: [ChromeBookmark]) async throws {
+            var message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot, profileKey: model.profile, payload: .init(nodes: nodes))
+            message.installationID = identity
+            _ = await model.receive(try JSONEncoder().encode(message))
+        }
+        try await send(JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json")))
+        XCTAssertNil(model.syncRootIssue)
+        XCTAssertTrue(model.canEnableSync)
 
-        model.chromeFolder = "7"
-        XCTAssertNil(model.applyPlan)
-        XCTAssertFalse(model.deletesApproved)
-        XCTAssertFalse(model.largeApproved)
-        await model.previewSync()
-        XCTAssertNil(model.applyPlan)
-        await model.approveSync()
-        XCTAssertTrue(model.applyHistory.isEmpty)
-        await model.restoreApplyState()
-        XCTAssertEqual(model.chromeFolder, "7")
-
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
-        await reopened.restoreApplyState()
-        XCTAssertEqual(reopened.safariFolder, safariRoot)
-        XCTAssertEqual(reopened.chromeFolder, "5")
-        await model.approveFolders()
-        await model.previewSync()
-        XCTAssertEqual(model.applyPlan?.scope.chromeRoot, "7")
-        XCTAssertEqual(model.applyPlan?.scope.chromeKey.profile, model.profile)
+        var tree = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json")) as? [[String: Any]])
+        var roots = try XCTUnwrap(tree[0]["children"] as? [[String: Any]])
+        roots.append(["id": "30", "title": "Bookmarks Bar", "parentId": "0", "index": 2, "folderType": "bookmarks-bar", "children": [[String: Any]]()])
+        tree[0]["children"] = roots
+        try await send(JSONDecoder().decode([ChromeBookmark].self, from: JSONSerialization.data(withJSONObject: tree)))
+        XCTAssertTrue(model.canReviewSync)
+        XCTAssertNotNil(model.syncRootIssue)
+        XCTAssertFalse(model.canEnableSync)
+        await model.enableSync()
+        XCTAssertNil(model.scope)
     }
 
     @MainActor
@@ -758,14 +803,12 @@ final class BookmarkTests: XCTestCase {
                                       payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json"))))
         message.installationID = UUID()
         _ = await model.receive(try JSONEncoder().encode(message))
-        model.safariFolder = try XCTUnwrap(model.safari.observation?.current.nodes.first { $0.url == nil && !$0.protectedRoot }).externalID
-        model.chromeFolder = "5"
-        await model.approveFolders()
+        await model.enableSync()
         await model.previewSync()
         XCTAssertNotNil(model.applyPlan)
 
-        let folder = SyncIgnoreRule.folder(["Subfolder"])
-        XCTAssertTrue(model.ignoreFolderPaths.contains(["Subfolder"]))
+        let folder = SyncIgnoreRule.folder(.bar, ["P0 Sample", "Subfolder"])
+        XCTAssertTrue(model.ignoreFolderCandidates.contains(folder))
         XCTAssertTrue(model.canEditIgnoreRules)
         let folderAdded = await model.editIgnoreRule(folder, adding: true)
         XCTAssertTrue(folderAdded)
@@ -799,9 +842,7 @@ final class BookmarkTests: XCTestCase {
                                       payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json"))))
         message.installationID = UUID()
         _ = await model.receive(try JSONEncoder().encode(message))
-        model.safariFolder = try XCTUnwrap(model.safari.observation?.current.nodes.first { $0.url == nil && !$0.protectedRoot }).externalID
-        model.chromeFolder = "5"
-        await model.approveFolders()
+        await model.enableSync()
         await model.previewSync()
         let planID = try XCTUnwrap(model.applyPlan?.id)
         await model.refreshSafari()
@@ -820,9 +861,7 @@ final class BookmarkTests: XCTestCase {
         await model.setPaused(true)
         await model.refreshSafari()
         _ = await model.receive(try JSONEncoder().encode(message))
-        model.chromeFolder = "7"
-        await model.approveFolders()
-        XCTAssertEqual(model.scope?.chromeRoot, "7")
+        XCTAssertTrue(model.syncEnabled)
         await model.previewSync()
         XCTAssertNotNil(model.applyPlan)
         await model.approveSync()
@@ -1087,17 +1126,19 @@ final class ChromeApplyTests: XCTestCase {
     }
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: directory) }
 
-    private func node(_ id: String, _ title: String, url: String? = nil, parent: String? = "managed", position: Int = 0, protected: Bool = false) -> ExternalNode {
+    private func node(_ id: String, _ title: String, url: String? = nil, parent: String? = "bar", position: Int = 0, protected: Bool = false) -> ExternalNode {
         ExternalNode(externalID: id, title: title, url: url, parentID: parent, position: position, protectedRoot: protected)
     }
-    private func tree(_ children: [ExternalNode]) -> ParsedTree {
-        ParsedTree(nodes: [node("root", "Root", parent: nil, protected: true), node("managed", "Managed", parent: "root")] + children, warnings: [])
+    private func tree(_ children: [ExternalNode], bar: ExternalNode? = nil) -> ParsedTree {
+        ParsedTree(nodes: [node("root", "Root", parent: nil, protected: true), bar ?? node("bar", "Bar", parent: "root", protected: true)]
+                       + children + [node("menu", "Menu", parent: "root", position: 1, protected: true)],
+                   warnings: [], syncRoots: ["bar": .bar, "menu": .menu])
     }
     private func setup(_ sources: [ExternalNode], _ targets: [ExternalNode] = []) async throws -> (SyncCoordinator, BrowserSnapshot, BrowserSnapshot) {
         let actor = try SyncCoordinator(url: url)
         let safari = try await actor.ingest(tree(sources), for: safariKey).current
         let chrome = try await actor.ingest(tree(targets), for: chromeKey).current
-        _ = try await actor.approveScope(safari: safari, chrome: chrome, safariRoot: "managed", chromeRoot: "managed", installationID: installation)
+        _ = try await actor.enableSync(safari: safari, chrome: chrome, installationID: installation)
         return (actor, safari, chrome)
     }
     private func preview(_ actor: SyncCoordinator, _ safari: BrowserSnapshot, _ chrome: BrowserSnapshot) async throws -> ApplyPlan {
@@ -1105,8 +1146,8 @@ final class ChromeApplyTests: XCTestCase {
     }
     private func poll(_ actor: SyncCoordinator, _ safari: BrowserSnapshot, _ chrome: BrowserSnapshot, installationID: UUID? = nil,
                       receipt: ApplyReceipt? = nil) async throws -> (ChromeCommand?, SyncPollStatus) {
-        try await actor.pollManagedScope(safari: safari, chrome: chrome, installationID: installationID ?? installation,
-                                         receipt: receipt, executionProtocol: 3, attempt: nil)
+        try await actor.poll(safari: safari, chrome: chrome, installationID: installationID ?? installation,
+                             receipt: receipt, executionProtocol: 3, attempt: nil)
     }
 
     func testBackupExportProvidesImportableHierarchyAndPrivateFiles() async throws {
@@ -1120,7 +1161,7 @@ final class ChromeApplyTests: XCTestCase {
         XCTAssertTrue(html.contains("<!DOCTYPE NETSCAPE-Bookmark-file-1>"))
         XCTAssertTrue(html.contains("One &lt;&amp;&gt; &quot;quoted&quot;"))
         XCTAssertTrue(html.contains("HREF=\"https://one.test/?a=1&amp;b=2\""))
-        XCTAssertTrue(html.contains("<H3>Managed</H3>"))
+        XCTAssertTrue(html.contains("<H3>Bar</H3>"))
         let journal = try JSONDecoder().decode(ApplyPlan.self, from: Data(contentsOf: exported.appendingPathComponent("journal.json")))
         XCTAssertEqual(journal.id, plan.id)
         for name in ["safari.html", "chrome.html", "safari.json", "chrome.json", "journal.json"] {
@@ -1230,12 +1271,15 @@ final class ChromeApplyTests: XCTestCase {
     func testAppApprovalAndPullTransportRequireFreshInputsAndKeepReadButtonReadOnly() async throws {
         let file = directory.appendingPathComponent("safari.plist")
         let plist: [String: Any] = ["WebBookmarkFileVersion": 1, "WebBookmarkType": "WebBookmarkTypeList",
-            "WebBookmarkUUID": "source-root", "Title": "Safari", "Children": [[
-                "WebBookmarkType": "WebBookmarkTypeList", "WebBookmarkUUID": "source-managed", "Title": "Managed", "Children": [[
-                    "WebBookmarkType": "WebBookmarkTypeLeaf", "WebBookmarkUUID": "source-leaf",
-                    "URIDictionary": ["title": "New"], "URLString": "https://new.test/",
-                ]],
-            ]]]
+            "WebBookmarkUUID": "source-root", "Title": "Safari", "Children": [
+                ["WebBookmarkType": "WebBookmarkTypeList", "WebBookmarkUUID": "source-bar", "Title": "BookmarksBar", "Children": [[
+                    "WebBookmarkType": "WebBookmarkTypeList", "WebBookmarkUUID": "source-managed", "Title": "Managed", "Children": [[
+                        "WebBookmarkType": "WebBookmarkTypeLeaf", "WebBookmarkUUID": "source-leaf",
+                        "URIDictionary": ["title": "New"], "URLString": "https://new.test/",
+                    ]],
+                ]]],
+                ["WebBookmarkType": "WebBookmarkTypeList", "WebBookmarkUUID": "source-menu", "Title": "BookmarksMenu", "Children": [[String: Any]]()],
+            ]]
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: file)
         let suite = "BookmarkBridgeApply-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -1243,7 +1287,7 @@ final class ChromeApplyTests: XCTestCase {
         let model = PreviewModel(directory: directory, defaults: defaults, safariURL: file)
         await model.refreshSafari()
         let initial = Data("""
-            [{"id":"0","title":"","children":[{"id":"1","title":"Bar","parentId":"0","index":0,"folderType":"bookmarks-bar","children":[{"id":"5","title":"Managed","parentId":"1","index":0,"children":[]},{"id":"9","title":"Outside","url":"https://outside.test/","parentId":"1","index":1}]}]}]
+            [{"id":"0","title":"","children":[{"id":"1","title":"Bar","parentId":"0","index":0,"folderType":"bookmarks-bar","children":[{"id":"5","title":"Managed","parentId":"1","index":0,"children":[]}]},{"id":"2","title":"Other","parentId":"0","index":1,"folderType":"other","children":[]},{"id":"3","title":"Mobile","parentId":"0","index":2,"folderType":"mobile","children":[{"id":"9","title":"Outside","url":"https://outside.test/","parentId":"3","index":0}]}]}]
             """.utf8)
         func request(_ type: MessageEnvelope.Kind, tree: Data, receipt: ApplyReceipt? = nil) async throws -> MessageResponse {
             let nodes = try JSONDecoder().decode([ChromeBookmark].self, from: tree)
@@ -1254,9 +1298,7 @@ final class ChromeApplyTests: XCTestCase {
         let observed = try await request(.snapshot, tree: initial)
         XCTAssertTrue(observed.accepted)
         XCTAssertNil(observed.command)
-        model.safariFolder = "source-managed"
-        model.chromeFolder = "5"
-        await model.approveFolders()
+        await model.enableSync()
         XCTAssertNotNil(model.scope)
         await model.previewSync()
         XCTAssertEqual(model.applyPlan?.sync?.chromeEdits.count, 1)
@@ -1268,8 +1310,8 @@ final class ChromeApplyTests: XCTestCase {
         let polled = try await request(.applyPoll, tree: initial)
         let create = try XCTUnwrap(polled.command)
         XCTAssertEqual(create.phase, "create")
-        let staged = Data(String(decoding: initial, as: UTF8.self).replacingOccurrences(of: "\"children\":[]", with:
-            "\"children\":[{\"id\":\"new-id\",\"title\":\"\(create.title)\",\"url\":\"https://new.test/\",\"parentId\":\"5\",\"index\":0}]").utf8)
+        let staged = Data(String(decoding: initial, as: UTF8.self).replacingOccurrences(of: #""title":"Managed","parentId":"1","index":0,"children":[]"#, with:
+            #""title":"Managed","parentId":"1","index":0,"children":[{"id":"new-id","title":"\#(create.title)","url":"https://new.test/","parentId":"5","index":0}]"#).utf8)
         let createReceipt = ApplyReceipt(operationID: create.operationID, phase: "create", nodeID: "new-id", error: nil, actualURL: "https://new.test/")
         let resume = try await request(.applyPoll, tree: staged, receipt: createReceipt)
         XCTAssertEqual(resume.command?.phase, "finalize")
@@ -1281,7 +1323,6 @@ final class ChromeApplyTests: XCTestCase {
         let lastSyncedAt = try XCTUnwrap(verified.lastSyncedAt)
         XCTAssertEqual(try XCTUnwrap(model.lastSyncedAt).timeIntervalSince1970, Double(lastSyncedAt) / 1000, accuracy: 0.001)
         XCTAssertEqual(model.applyHistory.first?.status, "complete")
-        await model.approveFolders()
         XCTAssertNotNil(model.lastSyncedAt)
         await model.previewSync()
         XCTAssertTrue(model.applyPlan?.sync?.chromeEdits.isEmpty == true)
@@ -1331,12 +1372,25 @@ final class ChromeApplyTests: XCTestCase {
         XCTAssertTrue(parsed.nodes.first { $0.externalID == "3" }?.unmodifiable == true)
     }
 
-    func testProtectedTargetCannotProduceOperations() async throws {
-        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://one.test")])
-        do { _ = try await actor.approveScope(safari: safari, chrome: chrome, safariRoot: "managed", chromeRoot: "root", installationID: installation); XCTFail("Protected root") } catch {}
-        var protected = node("managed", "Managed", parent: "root")
-        protected.unmodifiable = true
-        let locked = try await actor.ingest(ParsedTree(nodes: [node("root", "Root", parent: nil, protected: true), protected], warnings: []), for: chromeKey).current
-        do { _ = try await preview(actor, safari, locked); XCTFail("Managed target") } catch {}
+    func testUnmodifiableChromeRootCannotBeEnabledOrPlanned() async throws {
+        let (actor, safari, _) = try await setup([node("one", "One", url: "https://one.test")])
+        var lockedBar = node("bar", "Bar", parent: "root", protected: true)
+        lockedBar.unmodifiable = true
+        let locked = try await actor.ingest(tree([], bar: lockedBar), for: chromeKey).current
+        do {
+            _ = try await actor.enableSync(safari: safari, chrome: locked, installationID: installation)
+            XCTFail("A locked bookmarks bar cannot be enabled")
+        } catch let error as ApplyError {
+            XCTAssertEqual(error.logReason, .folderUnavailable)
+        }
+        do {
+            _ = try await preview(actor, safari, locked)
+            XCTFail("A locked bookmarks bar cannot be planned")
+        } catch let error as ApplyError {
+            XCTAssertEqual(error.logReason, .folderUnavailable)
+        }
+        let held = try await poll(actor, safari, locked)
+        XCTAssertNil(held.0)
+        XCTAssertEqual(held.1.logEvent, .held(.folderUnavailable))
     }
 }

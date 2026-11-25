@@ -50,41 +50,41 @@ extension BrowserSnapshot {
 }
 
 extension SnapshotStore {
-    func requiresSyncReview(for scope: ManagedScope) throws -> Bool {
+    func requiresSyncReview(for scope: SyncScope) throws -> Bool {
         try database.read { db in
             try String.fetchOne(db, sql: "SELECT scope FROM sync_review_required WHERE scope = ?",
                                arguments: [scope.id.uuidString]) != nil
         }
     }
 
-    func lastSyncedAt(for scope: ManagedScope) throws -> Date? {
+    func lastSyncedAt(for scope: SyncScope) throws -> Date? {
         try database.read { db in
             try Date.fetchOne(db, sql: "SELECT completedAt FROM sync_completions WHERE scope = ?", arguments: [scope.id.uuidString])
         }
     }
 
-    func syncBaseline(for scope: ManagedScope) throws -> [SyncItem]? {
+    func syncBaseline(for scope: SyncScope) throws -> [SyncItem]? {
         try database.read { db in
             try Data.fetchOne(db, sql: "SELECT payload FROM sync_baselines WHERE scope = ?", arguments: [scope.id.uuidString])
                 .map { try JSONDecoder().decode([SyncItem].self, from: $0) }
         }
     }
 
-    func writeSyncBaseline(_ baseline: [SyncItem], scope: ManagedScope, in db: Database) throws {
+    func writeSyncBaseline(_ baseline: [SyncItem], scope: SyncScope, in db: Database) throws {
         try db.execute(sql: "INSERT OR REPLACE INTO sync_baselines VALUES (?, ?)",
                        arguments: [scope.id.uuidString, try JSONEncoder().encode(baseline)])
     }
 
-    func writeApplyLinks(_ links: [ApplyLink], scope: ManagedScope, in db: Database) throws {
+    func writeApplyLinks(_ links: [ApplyLink], scope: SyncScope, in db: Database) throws {
         try db.execute(sql: "INSERT OR REPLACE INTO apply_links VALUES (?, ?)",
                        arguments: [scope.id.uuidString, try JSONEncoder().encode(links)])
     }
 }
 
 extension SyncCoordinator {
-    func updateIgnoreRules(_ rules: [SyncIgnoreRule], for scope: ManagedScope) throws -> ManagedScope {
-        guard var current = try store.managedScope(), current.id == scope.id, current.ignore == scope.ignore else {
-            throw ApplyError.stopped(String(localized: "Managed folders or exclusion rules changed. Check the current settings."))
+    func updateIgnoreRules(_ rules: [SyncIgnoreRule], for scope: SyncScope) throws -> SyncScope {
+        guard var current = try store.savedScope(), current.id == scope.id, current.ignore == scope.ignore else {
+            throw ApplyError.stopped(String(localized: "Sync settings or exclusion rules changed. Check the current settings."))
         }
         let previous = current.ignore?.rules ?? []
         guard rules != previous else { return current }
@@ -106,13 +106,16 @@ extension SyncCoordinator {
 
     func recoveryIDChanges(in plan: ApplyPlan) throws -> [RecoveryIDChange]? {
         guard let baseline = try store.syncBaseline(for: plan.scope) else { return nil }
-        return try [(plan.safari, plan.scope.safariRoot), (plan.chrome, plan.scope.chromeRoot)].flatMap { snapshot, rootID in
+        return try [plan.safari, plan.chrome].flatMap { snapshot in
             let browser = snapshot.key.source
-            let root = try ChromePlanner.folder(rootID, in: snapshot, writable: false)
+            let roots = try SyncRoot.nodes(in: snapshot)
             let excluded = Set((plan.sync?.items ?? []).filter { $0.excluded == true }.compactMap { $0.externalID(in: browser) })
-            let current = ChromePlanner.descendants(root, in: snapshot).filter { !excluded.contains($0.externalID) }
+            let current = SyncRoot.allCases.flatMap { ChromePlanner.descendants(roots[$0]!, in: snapshot) }
+                .filter { !excluded.contains($0.externalID) }
             let observed = Set(current.map(\.externalID))
-            let prior = baseline.filter { $0.excluded != true && $0.externalID(in: browser).map(excluded.contains) != true }
+            let prior = baseline.filter {
+                !SyncRoot.itemIDs.contains($0.id) && $0.excluded != true && $0.externalID(in: browser).map(excluded.contains) != true
+            }
             let known = Set(prior.compactMap { $0.externalID(in: browser) })
             let missing = prior.compactMap { item -> RecoveryIDChange? in
                 guard let id = item.externalID(in: browser), !observed.contains(id) else { return nil }
@@ -171,15 +174,14 @@ extension SyncCoordinator {
                 }
             }
         }
-        let firstChromeWithFolder = key.source == .chrome && previous == nil && tree.nodes.contains {
-            $0.url == nil && !$0.protectedRoot && $0.unmodifiable != true
-        }
-        guard confirmed || firstChromeWithFolder || tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
+        // A new Chrome profile may hold no bookmarks yet; its recorded roots show the read itself succeeded.
+        let firstChromeWithRoots = key.source == .chrome && previous == nil && !tree.syncRoots.isEmpty
+        guard confirmed || firstChromeWithRoots || tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
         return try store.accept(tree, for: key, confirmedChange: confirmed)
     }
 
-    func pollManagedScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID, receipt: ApplyReceipt?,
-                          executionProtocol: Int?, attempt: ApplyAttempt?) throws -> (ChromeCommand?, SyncPollStatus) {
+    func poll(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID, receipt: ApplyReceipt?,
+              executionProtocol: Int?, attempt: ApplyAttempt?) throws -> (ChromeCommand?, SyncPollStatus) {
         try store.prepareApplyStorage()
         guard !paused else { return (nil, .paused) }
         let result = try pollSync(safari: safari, chrome: chrome, installationID: installationID,
@@ -201,7 +203,7 @@ extension SyncCoordinator {
 
     private func pollSync(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID,
                           receipt: ApplyReceipt?, attempt: ApplyAttempt?, executionProtocol: Int?) throws -> (ChromeCommand?, SyncPollStatus) {
-        let scope: ManagedScope
+        let scope: SyncScope
         do { scope = try syncScope(safari: safari, chrome: chrome, installationID: installationID) }
         catch let error as ApplyError {
             return (nil, .init(.waitingForApproval, error.localizedDescription, logEvent: .held(error.logReason)))
@@ -280,7 +282,7 @@ extension SyncCoordinator {
                     try store.writeApplyLinks(links, scope: scope, in: db)
                 }
             }
-            let message = batch.preview!.excluded.isEmpty ? String(localized: "The managed folders match.") : String(localized: "The managed folders match after exclusions.")
+            let message = batch.preview!.excluded.isEmpty ? String(localized: "The bookmarks in both browsers match.") : String(localized: "The bookmarks in both browsers match after exclusions.")
             return (nil, .init(.upToDate, message))
         }
         try store.saveRun(run, backup: true)
@@ -290,11 +292,14 @@ extension SyncCoordinator {
                             attempt: attempt, executionProtocol: executionProtocol)
     }
 
-    private func syncScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> ManagedScope {
-        guard let scope = try store.managedScope(), scope.installationID == installationID,
+    /// The enabled scope for this connection, once both browsers have roots it can sync.
+    private func syncScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> SyncScope {
+        guard let scope = try store.savedScope(), scope.installationID == installationID,
               safari.key == scope.safariKey, chrome.key == scope.chromeKey else {
-            throw ApplyError.stopped(String(localized: "Open the Sync tab to approve the pairing between the managed folders and the Chrome extension."), reason: .scopeApproval)
+            throw ApplyError.stopped(String(localized: "Open the Sync tab and enable sync for these browsers and the Chrome extension."), reason: .scopeApproval)
         }
+        _ = try SyncRoot.nodes(in: safari)
+        _ = try SyncRoot.nodes(in: chrome)
         return scope
     }
 
@@ -367,13 +372,13 @@ extension SyncCoordinator {
                 guard snapshot.tree.warnings.isEmpty, snapshot.tree.nodes == run.safari.externalNodes else {
                     throw SafariWriteError.staleSnapshot
                 }
-                let plan = try SafariWriter.plan(batch.safariOperations(root: run.scope), in: [run.scope.safariRoot], from: snapshot)
+                let plan = try SafariWriter.plan(batch.safariOperations(), in: Set(batch.rootIDs(in: .safari)), from: snapshot)
                 guard plan.tree.warnings.isEmpty else { throw AcquisitionError.incomplete }
                 var projected = batch
                 for edit in batch.safariEdits where edit.kind == .added {
                     projected.setExternalID(edit.id.uuidString, for: edit.item, browser: .safari)
                 }
-                try projected.verify(plan.tree.nodes, scope: run.scope, browser: .safari)
+                try projected.verify(plan.tree.nodes, browser: .safari)
                 batch.expectedSafari = plan.tree.nodes
                 run.sync = batch
                 try store.saveRun(run)
@@ -408,7 +413,7 @@ extension SyncCoordinator {
             try finishSync(&run, batch: batch)
             return nil
         }
-        let command = batch.chromeCommand(scope: run.scope)
+        let command = batch.chromeCommand(installationID: run.scope.installationID)
         batch.chromePending = command
         run.sync = batch
         run.notice = .applyingChrome
@@ -442,8 +447,8 @@ extension SyncCoordinator {
     }
 
     private func finishSync(_ run: inout ApplyPlan, batch: SyncBatch) throws {
-        try batch.verify(run.safari.externalNodes, scope: run.scope, browser: .safari)
-        try batch.verify(run.chrome.externalNodes, scope: run.scope, browser: .chrome)
+        try batch.verify(run.safari.externalNodes, browser: .safari)
+        try batch.verify(run.chrome.externalNodes, browser: .chrome)
         let actual = Dictionary(uniqueKeysWithValues: batch.items.map { ($0.id, $0) })
         let confirmed = try batch.desired.map { item in
             var item = item
@@ -471,25 +476,32 @@ extension SyncBatch {
         else { items[index].chromeID = id }
     }
 
+    /// Verified pairs for the next plan. The fixed root items are left out: a plan without a baseline would read a root link
+    /// as an ordinary item and give the browser roots a new ID.
     func links(in run: ApplyPlan) -> [ApplyLink] {
         let safari = Dictionary(uniqueKeysWithValues: run.safari.nodes.map { ($0.externalID, $0) })
         let chrome = Dictionary(uniqueKeysWithValues: run.chrome.nodes.map { ($0.externalID, $0) })
         return items.compactMap { item in
-            guard let safariID = item.safariID, let chromeID = item.chromeID,
+            guard !SyncRoot.itemIDs.contains(item.id), let safariID = item.safariID, let chromeID = item.chromeID,
                   let source = safari[safariID], let target = chrome[chromeID] else { return nil }
             return ApplyLink(sourceID: safariID, targetID: chromeID, source: source, target: target)
         }
     }
 
-    func verify(_ nodes: [ExternalNode], scope: ManagedScope, browser: BrowserSource) throws {
-        let root = browser == .safari ? scope.safariRoot : scope.chromeRoot
-        guard nodes.contains(where: { $0.externalID == root && $0.url == nil && !$0.protectedRoot && $0.unmodifiable != true }) else {
-            throw ApplyError.stopped(String(localized: "The managed folder is missing or protected."), reason: .folderUnavailable)
+    /// External IDs of the roots taking part in the sync, bookmarks bar first. A root pair excluded by a rule is left out.
+    func rootIDs(in browser: BrowserSource) -> [String] {
+        SyncRoot.allCases.compactMap { root in desired.first { $0.id == root.id }?.externalID(in: browser) }
+    }
+
+    func verify(_ nodes: [ExternalNode], browser: BrowserSource) throws {
+        let roots = rootIDs(in: browser)
+        let byID = Dictionary(uniqueKeysWithValues: nodes.map { ($0.externalID, $0) })
+        guard roots.allSatisfy({ byID[$0].map { $0.url == nil && $0.unmodifiable != true } == true }) else {
+            throw ApplyError.stopped(String(localized: "A synced root folder is missing or cannot be changed."), reason: .folderUnavailable)
         }
-        var ids = Dictionary(uniqueKeysWithValues: items.compactMap { item in item.externalID(in: browser).map { (item.id, $0) } })
-        ids[scope.id] = root
+        let ids = Dictionary(uniqueKeysWithValues: items.compactMap { item in item.externalID(in: browser).map { (item.id, $0) } })
         let groups = Dictionary(grouping: nodes, by: \.parentID)
-        var stack = groups[root] ?? []
+        var stack = roots.flatMap { groups[$0] ?? [] }
         var actual: [String: ExternalNode] = [:]
         while let node = stack.popLast() {
             actual[node.externalID] = node
@@ -501,17 +513,17 @@ extension SyncBatch {
             siblings.sorted { $0.position < $1.position }.enumerated().map { ($0.element.externalID, $0.offset) }
         }
         let activePositions = Dictionary(uniqueKeysWithValues: positions)
-        guard actual.count == desired.count, desired.allSatisfy({ item in
+        let expected = desired.filter { !SyncRoot.itemIDs.contains($0.id) }
+        guard actual.count == expected.count, expected.allSatisfy({ item in
             guard let id = ids[item.id], let node = actual[id] else { return false }
             let value = item.value
             return node.parentID == ids[value.parent] && node.title == value.title
                 && node.url == value.url && activePositions[id] == value.position
-        }) else { throw ApplyError.stopped(String(localized: "The \(browser.label) managed folder does not match the planned result."), reason: .resultMismatch(browser)) }
+        }) else { throw ApplyError.stopped(String(localized: "The synced bookmarks in \(browser.label) do not match the planned result."), reason: .resultMismatch(browser)) }
     }
 
-    func safariOperations(root: ManagedScope) -> [SafariWriteOperation] {
+    func safariOperations() -> [SafariWriteOperation] {
         var ids = Dictionary(uniqueKeysWithValues: items.compactMap { item in item.safariID.map { (item.id, $0) } })
-        ids[root.id] = root.safariRoot
         return safariEdits.map { edit in
             switch edit.kind {
             case .added:
@@ -530,10 +542,10 @@ extension SyncBatch {
         }
     }
 
-    func chromeCommand(scope: ManagedScope) -> ChromeCommand {
+    func chromeCommand(installationID: UUID) -> ChromeCommand {
         let edit = chromeEdits[chromeIndex]
         let ids = Dictionary(uniqueKeysWithValues: items.compactMap { item in item.chromeID.map { (item.id, $0) } })
-        func parent(_ id: UUID) -> String { id == scope.id ? scope.chromeRoot : ids[id]! }
+        func parent(_ id: UUID) -> String { ids[id]! }
         let value = edit.after ?? edit.before!
         let marker = "BookmarkBridge pending \(edit.id.uuidString)"
         let phase: String
@@ -543,8 +555,8 @@ extension SyncBatch {
         case .moved, .reordered: phase = "move"
         case .deleted: phase = "delete"
         }
-        return ChromeCommand(operationID: edit.id, phase: phase, installationID: scope.installationID,
-                             rootIDs: [scope.chromeRoot], parentID: parent(value.parent),
+        return ChromeCommand(operationID: edit.id, phase: phase, installationID: installationID,
+                             rootIDs: rootIDs(in: .chrome), parentID: parent(value.parent),
                              nodeID: phase == "create" ? nil : ids[edit.item],
                              title: phase == "create" ? marker : value.title, url: value.url,
                              expectedTitle: staged ? marker : edit.before?.title,

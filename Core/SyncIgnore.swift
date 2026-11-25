@@ -1,7 +1,8 @@
 import Foundation
 
 enum SyncIgnoreRule: Codable, Hashable, Sendable {
-    case folder([String])
+    /// Folder titles below a root pair. An empty path stands for the root pair itself.
+    case folder(SyncRoot, [String])
     case url(String)
     case domain(String)
 
@@ -24,8 +25,8 @@ enum SyncIgnoreRule: Codable, Hashable, Sendable {
 
     var label: String {
         switch self {
-        case .folder(let path):
-            return path.map { $0.isEmpty || $0.contains(" / ") ? String(reflecting: $0) : $0 }.joined(separator: " / ")
+        case .folder(let root, let path):
+            return ([root.label] + path.map { $0.isEmpty || $0.contains(" / ") ? String(reflecting: $0) : $0 }).joined(separator: " / ")
         case .url(let pattern), .domain(let pattern): return pattern
         }
     }
@@ -47,15 +48,15 @@ struct SyncExcludedItem: Identifiable, Sendable {
 }
 
 struct SyncIgnoreMatcher {
-    private var folders: Set<[String]> = []
+    private var folders: [(root: SyncRoot, path: [String])] = []
     private var urls: [NSRegularExpression] = []
     private var domains: [String] = []
 
     init(_ rules: [SyncIgnoreRule]) {
         for rule in rules {
             switch rule {
-            case .folder(let path):
-                if !path.isEmpty { folders.insert(path) }
+            case .folder(let root, let path):
+                folders.append((root, path))
             case .url(let pattern):
                 let parts = pattern.components(separatedBy: "*").map(NSRegularExpression.escapedPattern(for:))
                 urls.append(try! NSRegularExpression(pattern: "\\A" + parts.joined(separator: ".*") + "\\z"))
@@ -64,15 +65,16 @@ struct SyncIgnoreMatcher {
         }
     }
 
-    func matches(in tree: [UUID: SyncValue], root: UUID) -> Set<UUID> {
+    /// IDs in `tree` matching a rule. Folder rules follow titles down from the root pair's item, so a tree without that item matches nothing.
+    func matches(in tree: [UUID: SyncValue]) -> Set<UUID> {
         var result: Set<UUID> = []
         if !urls.isEmpty || !domains.isEmpty {
             for (id, value) in tree where value.url.map(matches) == true { result.insert(id) }
         }
         if !folders.isEmpty {
             let children = Dictionary(grouping: tree.filter { $0.value.url == nil }, by: { $0.value.parent })
-            for path in folders {
-                var parents = [root]
+            for (root, path) in folders where tree[root.id] != nil {
+                var parents = [root.id]
                 for title in path {
                     parents = parents.flatMap { children[$0, default: []].filter { $0.value.title == title }.map(\.key) }
                 }

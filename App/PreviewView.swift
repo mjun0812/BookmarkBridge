@@ -346,12 +346,12 @@ private struct SyncLogPage: View {
 
 private struct SyncPane: View {
     private enum Section: CaseIterable {
-        case preview, folders, history, log
+        case preview, settings, history, log
 
         var title: LocalizedStringKey {
             switch self {
             case .preview: "Preview"
-            case .folders: "Managed Folders"
+            case .settings: "Sync Settings"
             case .history: "Operation History"
             case .log: "Sync Log"
             }
@@ -382,7 +382,7 @@ private struct SyncPane: View {
                 SyncLogPage(log: model.syncEvents)
             } else if model.sample {
                 ContentUnavailableView("Set up sync", systemImage: "doc.on.doc",
-                                       description: Text("Connect both browsers in regular mode and select managed folders."))
+                                       description: Text("Connect both browsers in regular mode and enable sync."))
             } else {
                 if let message = model.applyMessage {
                     Label(message, systemImage: "info.circle")
@@ -393,7 +393,7 @@ private struct SyncPane: View {
                 }
                 switch section {
                 case .preview: previewPage
-                case .folders: folderPage
+                case .settings: settingsPage
                 case .history: historyPage
                 case .log: EmptyView()
                 }
@@ -424,10 +424,10 @@ private struct SyncPane: View {
                         GroupBox {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Items missing from \(browser.label) since the last read: \(pending.drop.removedIDs.count).")
-                                if let count = pending.drop.managedRemovalCount(scope: model.scope, installationID: pending.installationID) {
-                                    Text("Missing items in the managed folder: \(count).").fontWeight(.semibold)
+                                if let count = pending.drop.syncedRemovalCount(scope: model.scope, installationID: pending.installationID) {
+                                    Text("Missing items in the synced bookmarks: \(count).").fontWeight(.semibold)
                                 } else {
-                                    Text("No managed folder has been approved for this acquisition.")
+                                    Text("Sync is not enabled for this acquisition.")
                                 }
                                 Button("Confirm Deletion and Save Backup Before Read") {
                                     Task { await model.confirmDrop(for: browser, id: pending.drop.id) }
@@ -465,13 +465,13 @@ private struct SyncPane: View {
                     syncPreview(plan, batch: batch, preview: preview)
                 } else if BrowserSource.allCases.allSatisfy({ model.pendingDrop(for: $0) == nil }),
                           !model.applyHistory.contains(where: { $0.status == "prepared" }) {
-                    if model.canReviewSync && !model.selectionMatchesScope {
+                    if model.canReviewSync && !model.syncEnabled {
                         ContentUnavailableView {
-                            Label("Set up managed folders", systemImage: "folder.badge.gearshape")
+                            Label("Enable sync", systemImage: "arrow.triangle.2.circlepath")
                         } description: {
-                            Text("Choose a folder in each browser and approve the pairing.")
+                            Text("Enable sync in Sync Settings to sync all bookmarks in both browsers.")
                         } actions: {
-                            Button("Open Managed Folders") { section = .folders }
+                            Button("Open Sync Settings") { section = .settings }
                         }
                         .frame(maxWidth: .infinity, minHeight: 280)
                     } else {
@@ -491,54 +491,43 @@ private struct SyncPane: View {
         }
     }
 
-    private var folderPage: some View {
+    private var settingsPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Managed Folders").font(.title2.weight(.semibold))
-                Text("Choose one folder to sync in each browser.")
+                Text("Sync Settings").font(.title2.weight(.semibold))
+                Text("Sync covers everything in Favorites and the Bookmarks Menu in Safari, and in the bookmarks bar and Other bookmarks in Chrome. Use exclusion rules to leave out folders, URLs, or domains.")
                     .foregroundStyle(.secondary)
-                if let safari = model.safari.observation?.current, let chrome = model.chrome.observation?.current {
-                    GroupBox("Folders to Sync") {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
-                                GridRow {
-                                    Text("Safari").fontWeight(.medium)
-                                    Picker("Safari Managed Folder", selection: $model.safariFolder) {
-                                        Text("Select a Folder").tag("")
-                                        ForEach(safari.nodes.filter { $0.url == nil && !$0.protectedRoot }) { node in
-                                            Text(safari.path(for: node).safariDisplayPath()).tag(node.externalID)
-                                        }
-                                    }.labelsHidden().frame(width: 420, alignment: .leading)
-                                }
-                                GridRow {
-                                    Text("Chrome").fontWeight(.medium)
-                                    Picker("Chrome Managed Folder", selection: $model.chromeFolder) {
-                                        Text("Select a Folder").tag("")
-                                        ForEach(chrome.nodes.filter { $0.url == nil && !$0.protectedRoot && $0.unmodifiable != true }) { node in
-                                            Text(chrome.path(for: node)).tag(node.externalID)
-                                        }
-                                    }.labelsHidden().frame(width: 420, alignment: .leading)
-                                }
-                            }
-                            .disabled(model.busyApplying || model.previewingSync)
-                            HStack {
-                                Button("Approve Folder Pairing") { Task { await model.approveFolders() } }
-                                    .buttonStyle(.borderedProminent)
-                                    .disabled(!model.canReviewSync || model.previewingSync || model.safariFolder.isEmpty || model.chromeFolder.isEmpty)
-                                if model.selectionMatchesScope {
-                                    Button("Open Preview") { section = .preview }
-                                }
-                            }
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                } else {
-                    Label("Refresh Safari and send bookmarks from the Chrome extension.",
-                          systemImage: "info.circle").foregroundStyle(.secondary)
+                GroupBox("Sync Status") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        if model.syncEnabled {
+                            Label("Sync is enabled for these browsers.", systemImage: "checkmark.circle").foregroundStyle(.green)
+                        } else if let issue = model.syncRootIssue {
+                            Label(issue, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                        } else if model.canReviewSync {
+                            Text("Sync is not enabled. Nothing is written to either browser until you enable sync and approve the first preview.")
+                                .foregroundStyle(.secondary)
+                        } else {
+                            Label("Refresh Safari and send bookmarks from the Chrome extension.",
+                                  systemImage: "info.circle").foregroundStyle(.secondary)
+                        }
+                        if !model.syncEnabled {
+                            Button("Enable Sync") { Task { await model.enableSync() } }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(!model.canEnableSync)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if let scope = model.scope {
-                    scopeSummary(String(localized: "Approved Managed Folders"), scope: scope, safari: model.safari.observation?.current,
-                                 chrome: model.installationID == scope.installationID ? model.chrome.observation?.current : nil)
                     IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? []).id(scope.id)
+                }
+                if model.syncEnabled {
+                    Button {
+                        section = .preview
+                        Task { await model.previewSync() }
+                    } label: {
+                        Label("Create Sync Preview", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                    .disabled(!model.canPreviewSync)
                 }
                 DisclosureGroup("Chrome Connection Details", isExpanded: $showConnectionDetails) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -555,9 +544,6 @@ private struct SyncPane: View {
                         }
                         if let identity = model.installationID {
                             Text("Connected extension ID  \(identity.uuidString)").textSelection(.enabled)
-                        }
-                        if let scope = model.scope {
-                            Text("Approved extension ID  \(scope.installationID.uuidString)").textSelection(.enabled)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -586,16 +572,12 @@ private struct SyncPane: View {
                 ForEach(model.applyHistory) { run in
                     GroupBox {
                         VStack(alignment: .leading, spacing: 10) {
-                            scopePaths(safari: run.scope.safariPath, chrome: run.scope.chromePath)
                             if let batch = run.sync {
                                 changeCounts(batch.safariEdits.map(\.kind), destination: .safari)
                                 changeCounts(batch.chromeEdits.map(\.kind), destination: .chrome)
                             }
                             if let message = run.statusDetail { Text(message).foregroundStyle(.secondary) }
-                            HStack {
-                                Button("Export Managed Folders as HTML") { Task { await model.exportBackup(run.id, managedOnly: true) } }
-                                Button("Export Full Trees and Operation History") { Task { await model.exportBackup(run.id) } }
-                            }
+                            Button("Export Full Trees and Operation History") { Task { await model.exportBackup(run.id) } }
                             DisclosureGroup("Operation Details") {
                                 VStack(alignment: .leading, spacing: 8) {
                                     ForEach(Array(run.held.enumerated()), id: \.offset) { _, reason in Text(reason.label).foregroundStyle(.orange) }
@@ -652,35 +634,8 @@ private struct SyncPane: View {
         }
     }
 
-    private func scopeSummary(_ title: String, scope: ManagedScope, safari: BrowserSnapshot?, chrome: BrowserSnapshot?) -> some View {
-        GroupBox(title) {
-            scopePaths(safari: scopePath(safari, key: scope.safariKey, root: scope.safariRoot, saved: scope.safariPath),
-                       chrome: scopePath(chrome, key: scope.chromeKey, root: scope.chromeRoot, saved: scope.chromePath))
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func scopePaths(safari: String, chrome: String) -> some View {
-        Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
-            GridRow {
-                Text("Safari").fontWeight(.semibold)
-                Text(safari.safariDisplayPath())
-            }
-            GridRow {
-                Text("Chrome").fontWeight(.semibold)
-                Text(chrome)
-            }
-        }.textSelection(.enabled)
-    }
-
-    private func scopePath(_ snapshot: BrowserSnapshot?, key: SourceKey, root: String, saved: String) -> String {
-        guard let snapshot, snapshot.key == key, let folder = snapshot.nodes.first(where: { $0.externalID == root }) else { return saved }
-        return snapshot.path(for: folder)
-    }
-
     @ViewBuilder
     private func syncPreview(_ plan: ApplyPlan, batch: SyncBatch, preview: SyncPreview) -> some View {
-        scopeSummary(String(localized: "Folders in This Plan"), scope: plan.scope, safari: plan.safari, chrome: plan.chrome)
         if model.paused {
             recoveryIDs
             Label("To approve a plan, choose “Resume and Refresh” from the menu and create a new preview.",
@@ -809,7 +764,7 @@ private struct SyncPane: View {
                     .foregroundStyle(.secondary)
                 if impact.reachesCountLimit { Text("Review required for changes affecting 25 or more items.").foregroundStyle(.orange) }
                 if impact.reachesPercentageLimit { Text("Review required for changes affecting at least 2 items and 10% of the original scope.").foregroundStyle(.orange) }
-                if impact.addsMultipleToEmptyFolder { Text("Review required when adding several items to a managed folder with no items in scope.").foregroundStyle(.orange) }
+                if impact.addsMultipleToEmptyFolder { Text("Review required when adding several items to a browser with no items in scope.").foregroundStyle(.orange) }
                 if !changes.isEmpty {
                     ChangeSummary(kinds: changes.map(\.kind))
                     edits(changes, destination: destination)
@@ -830,7 +785,7 @@ private struct SyncPane: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     ChangeBadge(change.kind)
-                    Text(change.path).font(.headline).foregroundStyle(.primary)
+                    Text(change.path.displayPath(for: destination)).font(.headline).foregroundStyle(.primary)
                 }
                 if let move = change.movePaths {
                     Text("Previous parent folder  \(move.before.displayPath(for: destination))")
@@ -870,11 +825,11 @@ private struct SyncPane: View {
 private struct IgnoreRulesView: View {
     @ObservedObject var model: PreviewModel
     let rules: [SyncIgnoreRule]
-    @State private var folder: [String] = []
+    @State private var folder: SyncIgnoreRule?
     @State private var pattern = ""
 
     var body: some View {
-        let paths = model.ignoreFolderPaths
+        let candidates = model.ignoreFolderCandidates
         GroupBox("Exclude from Sync") {
             VStack(alignment: .leading, spacing: 10) {
                 if model.applyHistory.contains(where: { $0.status == "prepared" }) {
@@ -882,17 +837,18 @@ private struct IgnoreRulesView: View {
                         .foregroundStyle(.secondary)
                 }
                 HStack {
-                    Picker("Subfolder", selection: $folder) {
-                        Text("Select a Folder").tag([String]())
-                        ForEach(paths, id: \.self) { path in
-                            Text(SyncIgnoreRule.folder(path).label).tag(path)
+                    Picker("Folder", selection: $folder) {
+                        Text("Select a Folder").tag(SyncIgnoreRule?.none)
+                        ForEach(candidates, id: \.self) { rule in
+                            Text(rule.label).tag(Optional(rule))
                         }
                     }
                     Button("Add") {
-                        Task { if await model.editIgnoreRule(.folder(folder), adding: true) { folder = [] } }
+                        guard let folder else { return }
+                        Task { if await model.editIgnoreRule(folder, adding: true) { self.folder = nil } }
                     }
-                    .disabled(!paths.contains(folder))
-                    .accessibilityLabel(String(localized: "Add Subfolder Exclusion"))
+                    .disabled(folder.map { !candidates.contains($0) } ?? true)
+                    .accessibilityLabel(String(localized: "Add Folder Exclusion"))
                 }
                 HStack {
                     TextField("URL or Domain", text: $pattern, prompt: Text("*.example.com"))
@@ -1005,7 +961,7 @@ private struct UncertainCreateReview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Unverified Item Creation in Chrome").font(.headline)
-            Text("Chrome  \(run.scope.chromePath)")
+            Text("Chrome profile key  \(run.scope.chromeKey.profile)")
             UncertainCreateEvidence(path: edit.path, command: command)
             Text("Find the temporary title and affected item in Chrome. Record whether you found the item and how you handled it. Closing this plan stops changes until a new preview is approved.")
             TextField("Findings from Chrome", text: $finding, axis: .vertical)

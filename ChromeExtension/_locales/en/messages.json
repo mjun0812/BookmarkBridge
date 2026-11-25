@@ -3,7 +3,7 @@
     "message": "BookmarkBridge"
   },
   "extensionDescription": {
-    "message": "Sync a managed bookmark folder between Safari and Chrome on this Mac."
+    "message": "Sync bookmarks between Safari and Chrome on this Mac."
   },
   "contentLanguage": {
     "message": "en"
@@ -66,7 +66,7 @@
     "message": "Waiting for a sync check. Open the app and keep Chrome open."
   },
   "sync_waitingForApproval": {
-    "message": "Open the app’s Sync tab to review and approve the managed folders or proposed changes."
+    "message": "Open the app’s Sync tab to enable sync or to review and approve proposed changes."
   },
   "sync_waitingForSafari": {
     "message": "Quit Safari and keep Chrome open. Wait for the next check or click Check and Apply Sync."
@@ -90,7 +90,7 @@
     "message": "Approved changes were verified on this Mac."
   },
   "sync_upToDate": {
-    "message": "Managed folders are up to date."
+    "message": "Bookmarks are up to date."
   },
   "sync_review": {
     "message": "Sync needs attention. Open the app’s Sync tab and check Operation History."
