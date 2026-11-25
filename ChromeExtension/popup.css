@@ -45,7 +45,7 @@ p { margin: 0; overflow-wrap: anywhere; }
 }
 #sync-status:is([data-phase="synced"], [data-phase="upToDate"])::before { background: var(--ready); }
 #sync-status:is([data-phase="review"], [data-phase="waitingForApproval"], [data-phase="waitingForSafari"],
-                [data-phase="acquisitionReview"], [data-phase="paused"], [data-phase="startInExtension"])::before {
+                [data-phase="acquisitionReview"], [data-phase="paused"])::before {
   background: var(--attention);
 }
 #sync-status:is([data-phase="failed"], [data-phase="safariUnavailable"], [data-phase="reloadExtension"])::before {

@@ -83,7 +83,7 @@ final class BidirectionalSyncTests: XCTestCase {
         }
         let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type, profileKey: model.profile,
                                       payload: .init(nodes: (grouped[nil] ?? []).map(encode)), installationID: installation,
-                                      executionProtocol: 2)
+                                      executionProtocol: 3)
         let response = await model.receive(try JSONEncoder().encode(message))
         return try JSONDecoder().decode(MessageResponse.self, from: response)
     }
@@ -102,7 +102,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let receipt = ApplyReceipt(operationID: command.operationID, phase: command.phase, nodeID: nil,
                                    error: "Private Title, https://private-browser.example/error")
         let failure = try await actor.pollManagedScope(safari: s, chrome: c, installationID: installation,
-            receipt: receipt, executionProtocol: 2, attempt: nil)
+            receipt: receipt, executionProtocol: 3, attempt: nil)
         XCTAssertEqual(failure.1.phase, .review)
         _ = try await poll(actor, chrome: incoming)
         let entries = try actor.events.entries().filter { $0.planID == run }.map(\.event)
@@ -497,7 +497,7 @@ final class BidirectionalSyncTests: XCTestCase {
         try await actor.approveSync(plan, largeApproved: true, deletesApproved: false)
         var batch = try XCTUnwrap(plan.sync)
         let writer = SafariWriter(url: plist)
-        let pendingWrite = try SafariWriter.plan(batch.safariOperations(root: plan.scope), in: plan.scope.safariRoot, from: writer.read())
+        let pendingWrite = try SafariWriter.plan(batch.safariOperations(root: plan.scope), in: [plan.scope.safariRoot], from: writer.read())
         batch.expectedSafari = pendingWrite.tree.nodes
         plan.sync = batch
         // Simulate process exit after the atomic replacement and before its observation is saved.
@@ -536,7 +536,7 @@ final class BidirectionalSyncTests: XCTestCase {
                 break
             }
             phases.append(command.phase)
-            XCTAssertEqual(command.rootID, "managed")
+            XCTAssertEqual(command.rootIDs, ["managed"])
             let a = childNodes(incoming, of: "a")
             let b = childNodes(incoming, of: "b")
             switch command.phase {
@@ -753,6 +753,23 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(automatic.0?.parentID, "b")
     }
 
+    func testSyncRequiresTheCurrentExtensionProtocol() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        _ = try seedSafari(a: defaultChildren(), b: [leaf("new", "New", "new")])
+        let (s, c) = try await acquire(actor, chrome: chromeTree())
+        let outdated = try await actor.pollManagedScope(safari: s, chrome: c, installationID: installation,
+                                                        receipt: nil, executionProtocol: 2, attempt: nil)
+        XCTAssertNil(outdated.0)
+        XCTAssertEqual(outdated.1.phase, .reloadExtension)
+        XCTAssertEqual(outdated.1.logEvent, .held(.extensionVersion))
+        let current = try await actor.pollManagedScope(safari: s, chrome: c, installationID: installation,
+                                                       receipt: nil, executionProtocol: 3, attempt: nil)
+        XCTAssertEqual(current.0?.phase, "create")
+        XCTAssertEqual(current.0?.rootIDs, ["managed"])
+    }
+
     func testImpactForAnEmptyDestinationAndTheAbsoluteCountLimit() async throws {
         let actor = try coordinator()
         _ = try seedSafari(a: [defaultChildren()[0]])
@@ -805,7 +822,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let restarted = try coordinator()
         let (s, c) = try await acquire(restarted, chrome: initial)
         let result = try await restarted.pollManagedScope(safari: s, chrome: c, installationID: installation,
-            receipt: nil, executionProtocol: 2, attempt: nil)
+            receipt: nil, executionProtocol: 3, attempt: nil)
         XCTAssertNil(result.0)
         XCTAssertEqual(result.1.logEvent, .held(.uncertainCreate))
         let state = try await restarted.applyState()
@@ -935,7 +952,7 @@ final class BidirectionalSyncTests: XCTestCase {
     private func poll(_ actor: SyncCoordinator, chrome tree: ParsedTree) async throws -> (ChromeCommand?, SyncPollStatus) {
         let (s, c) = try await acquire(actor, chrome: tree)
         return try await actor.pollManagedScope(safari: s, chrome: c, installationID: installation,
-                                               receipt: nil, executionProtocol: 2, attempt: nil)
+                                               receipt: nil, executionProtocol: 3, attempt: nil)
     }
 
     private func acquire(_ actor: SyncCoordinator, chrome tree: ParsedTree) async throws -> (BrowserSnapshot, BrowserSnapshot) {

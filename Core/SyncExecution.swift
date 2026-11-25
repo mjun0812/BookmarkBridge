@@ -206,7 +206,7 @@ extension SyncCoordinator {
         catch let error as ApplyError {
             return (nil, .init(.waitingForApproval, error.localizedDescription, logEvent: .held(error.logReason)))
         }
-        guard executionProtocol == 2 else {
+        guard executionProtocol == 3 else {
             return (nil, .init(.reloadExtension, String(localized: "Reload the Chrome extension to use two-way sync."),
                                logEvent: .held(.extensionVersion)))
         }
@@ -367,7 +367,7 @@ extension SyncCoordinator {
                 guard snapshot.tree.warnings.isEmpty, snapshot.tree.nodes == run.safari.externalNodes else {
                     throw SafariWriteError.staleSnapshot
                 }
-                let plan = try SafariWriter.plan(batch.safariOperations(root: run.scope), in: run.scope.safariRoot, from: snapshot)
+                let plan = try SafariWriter.plan(batch.safariOperations(root: run.scope), in: [run.scope.safariRoot], from: snapshot)
                 guard plan.tree.warnings.isEmpty else { throw AcquisitionError.incomplete }
                 var projected = batch
                 for edit in batch.safariEdits where edit.kind == .added {
@@ -544,7 +544,7 @@ extension SyncBatch {
         case .deleted: phase = "delete"
         }
         return ChromeCommand(operationID: edit.id, phase: phase, installationID: scope.installationID,
-                             rootID: scope.chromeRoot, parentID: parent(value.parent),
+                             rootIDs: [scope.chromeRoot], parentID: parent(value.parent),
                              nodeID: phase == "create" ? nil : ids[edit.item],
                              title: phase == "create" ? marker : value.title, url: value.url,
                              expectedTitle: staged ? marker : edit.before?.title,

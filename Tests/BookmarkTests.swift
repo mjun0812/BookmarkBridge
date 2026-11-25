@@ -970,7 +970,7 @@ final class ChromeApplyTests: XCTestCase {
     private func poll(_ actor: SyncCoordinator, _ safari: BrowserSnapshot, _ chrome: BrowserSnapshot, installationID: UUID? = nil,
                       receipt: ApplyReceipt? = nil) async throws -> (ChromeCommand?, SyncPollStatus) {
         try await actor.pollManagedScope(safari: safari, chrome: chrome, installationID: installationID ?? installation,
-                                         receipt: receipt, executionProtocol: 2, attempt: nil)
+                                         receipt: receipt, executionProtocol: 3, attempt: nil)
     }
 
     func testBackupExportProvidesImportableHierarchyAndPrivateFiles() async throws {
@@ -1112,7 +1112,7 @@ final class ChromeApplyTests: XCTestCase {
         func request(_ type: MessageEnvelope.Kind, tree: Data, receipt: ApplyReceipt? = nil) async throws -> MessageResponse {
             let nodes = try JSONDecoder().decode([ChromeBookmark].self, from: tree)
             let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type, profileKey: model.profile,
-                                          payload: .init(nodes: nodes), installationID: installation, receipt: receipt, executionProtocol: 2)
+                                          payload: .init(nodes: nodes), installationID: installation, receipt: receipt, executionProtocol: 3)
             return try JSONDecoder().decode(MessageResponse.self, from: await model.receive(JSONEncoder().encode(message)))
         }
         let observed = try await request(.snapshot, tree: initial)

@@ -30,7 +30,7 @@ final class SafariWriterTests: XCTestCase {
                 .create(id: folder, parentID: "4", position: 1, title: "新規フォルダ", url: nil),
                 .create(id: duplicate, parentID: folder.uuidString, position: 0, title: "複製", url: duplicateURL),
                 .update(id: folder.uuidString, title: "改名", url: nil),
-            ], in: "4", from: snapshot)
+            ], in: ["4"], from: snapshot)
             XCTAssertEqual(try Data(contentsOf: writer.url), original)
 
             let backup = try XCTUnwrap(writer.apply(plan, backupIn: directory))
@@ -144,10 +144,10 @@ final class SafariWriterTests: XCTestCase {
             .create(id: UUID(), parentID: "4", position: 4, title: "Out of bounds", url: nil),
         ]
         for operation in bad {
-            XCTAssertThrowsError(try SafariWriter.plan([valid, operation], in: "4", from: snapshot))
+            XCTAssertThrowsError(try SafariWriter.plan([valid, operation], in: ["4"], from: snapshot))
         }
         for scope in ["1", "5", "11", "10", "missing"] {
-            XCTAssertThrowsError(try SafariWriter.plan([], in: scope, from: snapshot))
+            XCTAssertThrowsError(try SafariWriter.plan([], in: [scope], from: snapshot))
         }
         XCTAssertEqual(try Data(contentsOf: writer.url), original)
     }
@@ -190,7 +190,7 @@ final class SafariWriterTests: XCTestCase {
 
     func testStaleSnapshotBusyLockAndBackupFailureLeaveOriginalInPlace() throws {
         let original = try seed(fixture())
-        let plan = try SafariWriter.plan([.delete(id: "8")], in: "4", from: writer.read())
+        let plan = try SafariWriter.plan([.delete(id: "8")], in: ["4"], from: writer.read())
         let changed = try PropertyListSerialization.data(fromPropertyList: fixture(), format: .xml, options: 0)
         try changed.write(to: writer.url)
         XCTAssertThrowsError(try writer.apply(plan, backupIn: directory)) {
@@ -223,14 +223,86 @@ final class SafariWriterTests: XCTestCase {
         let empty = try seed(root)
         XCTAssertThrowsError(try SafariReader.parse(empty))
         let id = UUID()
-        _ = try apply([.create(id: id, parentID: "9", position: 0, title: "First", url: "https://writer.example/")], scope: "9")
-        _ = try apply([.delete(id: id.uuidString)], scope: "9")
+        _ = try apply([.create(id: id, parentID: "9", position: 0, title: "First", url: "https://writer.example/")], scopes: ["9"])
+        _ = try apply([.delete(id: id.uuidString)], scopes: ["9"])
         XCTAssertEqual(try writer.read().tree.nodes.count, 2)
     }
 
+    func testPlanAppliesOperationsUnderAnyOfSeveralScopes() throws {
+        _ = try seed(fixture())
+        let created = UUID()
+        let plan = try apply([
+            .update(id: "7", title: "Renamed in Subfolder", url: nil),
+            .create(id: created, parentID: "9", position: 0, title: "Menu item", url: "https://menu.example/"),
+        ], scopes: ["6", "9"])
+        let tree = try SafariReader.read(writer.url)
+        XCTAssertEqual(tree.nodes, plan.tree.nodes)
+        XCTAssertEqual(tree.nodes.first { $0.externalID == "7" }?.title, "Renamed in Subfolder")
+        XCTAssertEqual(tree.nodes.first { $0.externalID == created.uuidString }?.parentID, "9")
+    }
+
+    func testPlanMovesAnItemAcrossScopes() throws {
+        _ = try seed(syncedFixture())
+        let plan = try apply([.move(id: "7", parentID: "9", position: 0)], scopes: ["6", "9"])
+        let tree = try SafariReader.read(writer.url)
+        XCTAssertEqual(tree.nodes, plan.tree.nodes)
+        XCTAssertEqual(tree.nodes.filter { $0.parentID == "9" }.map(\.externalID), ["7"])
+        XCTAssertTrue(tree.nodes.filter { $0.parentID == "6" }.isEmpty)
+        let added = try pendingChanges().dropFirst()
+        XCTAssertEqual(added.compactMap { $0["Type"] as? String }, ["Modify"])
+        XCTAssertEqual(added.first?["BookmarkUUID"] as? String, "7")
+        XCTAssertEqual(added.first?["IsMove"] as? Bool, true)
+    }
+
+    func testPlanRefusesTargetsOutsideEveryScopeAndTheScopesThemselves() throws {
+        let original = try seed(fixture())
+        let snapshot = try writer.read()
+        let scopes: Set<String> = ["6", "9"]
+        let refused: [SafariWriteOperation] = [
+            .update(id: "5", title: "Outside", url: nil), .delete(id: "8"),
+            .create(id: UUID(), parentID: "4", position: 0, title: "Outside", url: nil),
+            .move(id: "7", parentID: "4", position: 0), .move(id: "5", parentID: "9", position: 0),
+            .update(id: "6", title: "Scope", url: nil), .move(id: "6", parentID: "9", position: 0),
+            .delete(id: "6"), .delete(id: "9"),
+        ]
+        for operation in refused {
+            XCTAssertThrowsError(try SafariWriter.plan([operation], in: scopes, from: snapshot)) {
+                XCTAssertEqual($0 as? SafariWriteError, .outsideScope, "\(operation)")
+            }
+        }
+        XCTAssertThrowsError(try SafariWriter.plan([.delete(id: "6")], in: ["4", "6"], from: snapshot)) {
+            XCTAssertEqual($0 as? SafariWriteError, .outsideScope, "a scope nested in another scope is still a scope")
+        }
+        XCTAssertThrowsError(try SafariWriter.plan([], in: [], from: snapshot)) {
+            XCTAssertEqual($0 as? SafariWriteError, .outsideScope)
+        }
+        XCTAssertEqual(try Data(contentsOf: writer.url), original)
+    }
+
+    func testPlanTreatsFavoritesAndBookmarksMenuAsScopes() throws {
+        let original = try seed(fixture())
+        let favorites = "3"
+        let menu = "9"
+        XCTAssertThrowsError(try SafariWriter.plan([.delete(id: "12")], in: [favorites, menu], from: writer.read())) {
+            XCTAssertEqual($0 as? SafariWriteError, .outsideScope)
+        }
+        XCTAssertEqual(try Data(contentsOf: writer.url), original)
+
+        let created = UUID()
+        let plan = try apply([
+            .create(id: created, parentID: favorites, position: 0, title: "Favorite", url: "https://favorite.example/"),
+            .move(id: "5", parentID: menu, position: 0),
+        ], scopes: [favorites, menu])
+        let tree = try SafariReader.read(writer.url)
+        XCTAssertEqual(tree.nodes, plan.tree.nodes)
+        XCTAssertEqual(tree.nodes.filter { $0.parentID == favorites }.map(\.externalID), [created.uuidString, "4"])
+        XCTAssertEqual(tree.nodes.filter { $0.parentID == menu }.map(\.externalID), ["5"])
+        XCTAssertEqual(tree.nodes.filter { $0.parentID == "4" }.map(\.externalID), ["6", "8"])
+    }
+
     @discardableResult
-    private func apply(_ operations: [SafariWriteOperation], scope: String = "4") throws -> SafariWriter.Plan {
-        let plan = try SafariWriter.plan(operations, in: scope, from: writer.read())
+    private func apply(_ operations: [SafariWriteOperation], scopes: Set<String> = ["4"]) throws -> SafariWriter.Plan {
+        let plan = try SafariWriter.plan(operations, in: scopes, from: writer.read())
         _ = try writer.apply(plan, backupIn: directory)
         return plan
     }

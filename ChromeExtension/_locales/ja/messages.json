@@ -98,9 +98,6 @@
   "sync_reloadExtension": {
     "message": "chrome://extensions でBookmarkBridge拡張を再読み込みし、やり直してください。"
   },
-  "sync_startInExtension": {
-    "message": "承認済みの計画があります。「同期を確認して反映」を押して開始してください。"
-  },
   "sync_failed": {
     "message": "同期を確認できませんでした。アプリの起動、プロファイルキーの一致、Native Hostの接続を確認してください。"
   },

@@ -98,9 +98,6 @@
   "sync_reloadExtension": {
     "message": "Reload the BookmarkBridge extension in chrome://extensions and try again."
   },
-  "sync_startInExtension": {
-    "message": "An approved plan is waiting. Click Check and Apply Sync to start it."
-  },
   "sync_failed": {
     "message": "The sync check failed. Check that the app is open, the profile key matches, and the Native Host is connected."
   },
