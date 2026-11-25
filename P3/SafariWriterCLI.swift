@@ -23,7 +23,7 @@ enum SafariWriterCLI {
                 let data = try Data(contentsOf: URL(fileURLWithPath: args[4]))
                 let operations = try JSONDecoder().decode([SafariWriteOperation].self, from: data)
                 let expected = args[1] == "apply" ? SafariWriter(url: URL(fileURLWithPath: args[6])) : writer
-                let plan = try SafariWriter.plan(operations, in: args[3], from: expected.read())
+                let plan = try SafariWriter.plan(operations, in: [args[3]], from: expected.read())
                 if args[1] == "apply", let backup = try writer.apply(plan, backupIn: URL(fileURLWithPath: args[5])) {
                     print("Backup: \(backup.path)")
                 }

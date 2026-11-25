@@ -72,10 +72,10 @@ for (const event of [chrome.bookmarks.onCreated, chrome.bookmarks.onChanged, chr
 }
 installAlarm();
 
-async function send(type, profileKey, payload, receipt, startApply = false, attempt) {
+async function send(type, profileKey, payload, receipt, attempt) {
   const requestId = crypto.randomUUID();
   const response = await chrome.runtime.sendNativeMessage(host, {
-    protocolVersion: 1, requestId, type, profileKey, installationID: await identity, payload, receipt, startApply, executionProtocol: 2, attempt,
+    protocolVersion: 1, requestId, type, profileKey, installationID: await identity, payload, receipt, executionProtocol: 3, attempt,
   });
   const reportedFailure = type === "applyPoll" && ["safariUnavailable", "acquisitionReview"].includes(response?.syncPhase);
   if (response?.protocolVersion !== 1 || response?.requestId?.toLowerCase() !== requestId || (!response.accepted && !reportedFailure)) {
@@ -99,15 +99,13 @@ async function handle(request) {
   const attemptKey = `applyAttempt:${request.profileKey}`;
   let attempt = (await chrome.storage.local.get(attemptKey))[attemptKey];
   const issued = new Set();
-  let startApply = request.action === "apply";
   let lastSyncedAt = null;
   // Yield long approved batches to later alarms so worker shutdown never requires a new plan.
   for (let step = 0; step < 100; step++) {
     let nodes;
     try { nodes = await chrome.bookmarks.getTree(); }
     catch (error) { try { await send("readError", request.profileKey); } catch {} throw error; }
-    const response = await send("applyPoll", request.profileKey, { nodes }, receipt, startApply, attempt);
-    startApply = false;
+    const response = await send("applyPoll", request.profileKey, { nodes }, receipt, attempt);
     if (response.accepted && response.type !== "applyCommand") throw new Error("Unexpected apply response.");
     lastSyncedAt = response.lastSyncedAt ?? null;
     if (!response.accepted || !response.command) {
@@ -138,18 +136,22 @@ async function executeCommand(command, tree) {
   const nodes = new Map();
   const visit = node => { nodes.set(node.id, node); for (const child of node.children || []) visit(child); };
   tree.forEach(visit);
-  const root = nodes.get(command.rootID);
-  if (!root || root.url || root.folderType || root.id === "0" || root.parentId === "0") throw new Error("Managed root is protected or missing.");
+  const roots = new Set(command.rootIDs);
+  // Only the top-level folders paired with Safari's Favorites and Bookmarks Menu can be roots. Chrome before 134
+  // omits folderType, so an untyped top-level folder such as Mobile bookmarks stays protected.
+  const acceptsRoot = node => node && !node.url && node.id !== "0" && !node.unmodifiable &&
+    (node.parentId === "0" ? ["bookmarks-bar", "other"].includes(node.folderType) : !node.folderType);
+  if (![...roots].every(id => acceptsRoot(nodes.get(id)))) throw new Error("A sync root is protected or missing.");
   const within = (id, allowRoot) => {
     let node = nodes.get(id);
     const start = node;
     let found = false;
     while (node) {
       if (node.unmodifiable) throw new Error("Managed bookmarks cannot be modified.");
-      if (node.id === root.id) found = true;
+      if (roots.has(node.id)) found = true;
       node = nodes.get(node.parentId);
     }
-    if (!found || (!allowRoot && start?.id === root.id) || !start) throw new Error("Operation is outside the managed folder.");
+    if (!found || (!allowRoot && roots.has(start.id))) throw new Error("Operation is outside the sync roots.");
     return start;
   };
   const parent = within(command.parentID, true);

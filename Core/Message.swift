@@ -76,7 +76,7 @@ struct ChromeCommand: Codable, Sendable {
     let operationID: UUID
     let phase: String
     let installationID: UUID
-    let rootID: String
+    let rootIDs: [String]
     let parentID: String
     let nodeID: String?
     let title: String

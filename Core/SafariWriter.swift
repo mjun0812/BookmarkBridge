@@ -51,14 +51,18 @@ struct SafariWriter {
         return Snapshot(data: data, tree: try SafariReader.parseDocument(document.root, requireBookmarks: false))
     }
 
-    static func plan(_ operations: [SafariWriteOperation], in scopeID: String, from snapshot: Snapshot) throws -> Plan {
+    static func plan(_ operations: [SafariWriteOperation], in scopeIDs: Set<String>, from snapshot: Snapshot) throws -> Plan {
         var document = try SafariBookmarkDocument(snapshot.data)
         let original = document.root
-        let scope = SafariBookmarkDocument.paths(in: snapshot.tree)[scopeID]
-        guard let scope, !scope.isEmpty, document.folder(at: scope) else { throw SafariWriteError.outsideScope }
+        let initialPaths = SafariBookmarkDocument.paths(in: snapshot.tree)
+        guard !scopeIDs.isEmpty, scopeIDs.allSatisfy({ id in
+            initialPaths[id].map { !$0.isEmpty && document.folder(at: $0) } ?? false
+        }) else { throw SafariWriteError.outsideScope }
         var tree = snapshot.tree
         for operation in operations {
-            try document.apply(operation, paths: SafariBookmarkDocument.paths(in: tree), scope: scope)
+            let paths = SafariBookmarkDocument.paths(in: tree)
+            // A scope nested in another scope moves when earlier siblings are added or removed, so resolve scopes in the current tree.
+            try document.apply(operation, paths: paths, scopes: scopeIDs.compactMap { paths[$0] })
             tree = try SafariReader.parseDocument(document.root, requireBookmarks: false)
         }
         document.saveChanges()
@@ -186,9 +190,9 @@ private struct SafariBookmarkDocument {
 
     func folder(at path: [Int]) -> Bool { Self.isFolder(node(at: path)) }
 
-    mutating func apply(_ operation: SafariWriteOperation, paths: [String: [Int]], scope: [Int]) throws {
+    mutating func apply(_ operation: SafariWriteOperation, paths: [String: [Int]], scopes: [[Int]]) throws {
         func path(for id: String, allowScope: Bool = false) throws -> [Int] {
-            guard let path = paths[id], path.starts(with: scope), allowScope || path != scope else {
+            guard let path = paths[id], scopes.contains(where: { path.starts(with: $0) }), allowScope || !scopes.contains(path) else {
                 throw SafariWriteError.outsideScope
             }
             return path

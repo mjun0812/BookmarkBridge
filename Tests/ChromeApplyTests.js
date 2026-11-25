@@ -43,19 +43,19 @@ async function main() {
     ] },
   ] }];
   const operationID = randomUUID().toUpperCase();
-  const create = { operationID, phase: "create", rootID: "managed", parentID: "managed", nodeID: null,
+  const create = { operationID, phase: "create", rootIDs: ["managed"], parentID: "managed", nodeID: null,
     title: `BookmarkBridge pending ${operationID}`, url: "https://new.test/" };
   context.tree = tree;
   context.command = create;
   await vm.runInContext("executeCommand(command, tree)", context);
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [["create", { parentId: "managed", title: create.title, url: create.url }]]);
-  const update = { operationID, phase: "update", rootID: "managed", parentID: "managed", nodeID: "leaf",
+  const update = { operationID, phase: "update", rootIDs: ["managed"], parentID: "managed", nodeID: "leaf",
     title: "After", url: "https://after.test/", expectedTitle: "Before", expectedURL: "https://before.test/" };
   context.command = update;
   await vm.runInContext("executeCommand(command, tree)", context);
   assert.deepEqual(JSON.parse(JSON.stringify(calls[1])), ["update", "leaf", { title: "After", url: "https://after.test/" }]);
   for (const command of [
-    { ...create, parentID: "outside" }, { ...create, rootID: "1", parentID: "1" },
+    { ...create, parentID: "outside" },
     { ...update, nodeID: "outside" }, { ...update, expectedTitle: "Changed elsewhere" },
     { ...update, expectedURL: "https://changed.test/" }, { ...update, phase: "delete" },
   ]) {
@@ -94,12 +94,94 @@ async function main() {
     await assert.rejects(vm.runInContext("executeCommand(command, tree)", context));
   }
   assert.equal(calls.length, 5);
+  const barOperationID = randomUUID().toUpperCase();
+  context.command = { ...create, operationID: barOperationID, title: `BookmarkBridge pending ${barOperationID}`, rootIDs: ["1"], parentID: "1" };
+  await vm.runInContext("executeCommand(command, tree)", context);
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[5])), ["create", { parentId: "1", title: context.command.title, url: create.url }]);
+  await testTopLevelBarAndOtherRootsAreAccepted();
+  await testMoveAcrossRootsIsExecuted();
+  await testInvalidRootsAreRejected();
+  await testRootsThemselvesCannotBeTargets();
   await testManualReadPreservesSnapshotRejection(tree);
   for (const profileKey of ["test", "__proto__", "constructor", "toString"]) await testReceiptSurvivesWorkerRestart(profileKey);
-  await testAutomaticEventsCoalesceWithoutManualStartFlag();
+  await testAutomaticEventsCoalesceIntoOneFollowUpPoll();
   await testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime();
   await testPopupShowsLastCheckAndLastSyncSeparately();
   console.log("Chrome writer and sync monitor tests passed.");
+}
+function rootWriter() {
+  const calls = [];
+  const context = workerContext({
+    crypto: { randomUUID },
+    chrome: {
+      runtime: { onMessage: { addListener() {} } },
+      storage: { local: { async get() { return { installationID: randomUUID() }; }, async set() {} } },
+      bookmarks: {
+        async create(details) { calls.push(["create", details]); return { ...details, id: "new" }; },
+        async update(id, changes) { calls.push(["update", id, changes]); return { ...changes, id }; },
+        async move(id, destination) { calls.push(["move", id, destination]); return { id }; },
+        async remove(id) { calls.push(["remove", id]); },
+      },
+    },
+  });
+  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), context);
+  context.tree = [{ id: "0", title: "", children: [
+    { id: "1", parentId: "0", folderType: "bookmarks-bar", title: "Bar", children: [
+      { id: "bar-folder", parentId: "1", title: "Folder", children: [] },
+      { id: "bar-leaf", parentId: "1", title: "Leaf", url: "https://leaf.test/" },
+    ] },
+    { id: "2", parentId: "0", folderType: "other", title: "Other", children: [
+      { id: "other-leaf", parentId: "2", title: "Other leaf", url: "https://other.test/" },
+    ] },
+    { id: "3", parentId: "0", folderType: "mobile", title: "Mobile", children: [] },
+    { id: "untyped", parentId: "0", title: "Untyped", children: [] },
+    { id: "4", parentId: "0", folderType: "managed", unmodifiable: "managed", title: "Managed", children: [
+      { id: "policy", parentId: "4", unmodifiable: "managed", title: "Policy", children: [] },
+    ] },
+  ] }];
+  return {
+    calls: () => JSON.parse(JSON.stringify(calls)),
+    execute(command) { context.command = command; return vm.runInContext("executeCommand(command, tree)", context); },
+  };
+}
+function pendingCreate(rootIDs, parentID) {
+  const operationID = randomUUID().toUpperCase();
+  return { operationID, phase: "create", rootIDs, parentID, nodeID: null, title: `BookmarkBridge pending ${operationID}`, url: "https://new.test/" };
+}
+async function testTopLevelBarAndOtherRootsAreAccepted() {
+  const writer = rootWriter();
+  const command = pendingCreate(["1", "2"], "1");
+  await writer.execute(command);
+  assert.deepEqual(writer.calls(), [["create", { parentId: "1", title: command.title, url: command.url }]]);
+}
+async function testMoveAcrossRootsIsExecuted() {
+  const writer = rootWriter();
+  await writer.execute({ operationID: randomUUID().toUpperCase(), phase: "move", rootIDs: ["1", "2"], parentID: "2", nodeID: "bar-leaf",
+    title: "Leaf", url: "https://leaf.test/", expectedTitle: "Leaf", expectedURL: "https://leaf.test/",
+    expectedParentID: "1", expectedIndex: 1, index: 0 });
+  assert.deepEqual(writer.calls(), [["move", "bar-leaf", { parentId: "2", index: 0 }]]);
+}
+async function testInvalidRootsAreRejected() {
+  const writer = rootWriter();
+  const invalidRoots = [[], ["1", "missing"], ["1", "0"], ["1", "bar-leaf"], ["1", "3"], ["1", "untyped"], ["1", "4"], ["1", "policy"]];
+  for (const rootIDs of invalidRoots) {
+    await assert.rejects(writer.execute(pendingCreate(rootIDs, "1")), undefined, `roots ${JSON.stringify(rootIDs)} must be rejected`);
+  }
+  await assert.rejects(writer.execute(pendingCreate(["policy"], "policy")));
+  assert.deepEqual(writer.calls(), []);
+}
+async function testRootsThemselvesCannotBeTargets() {
+  const writer = rootWriter();
+  const rootIDs = ["1", "2", "bar-folder"];
+  const bar = { operationID: randomUUID().toUpperCase(), rootIDs, parentID: "2", nodeID: "1", title: "Renamed", url: null,
+    expectedTitle: "Bar", expectedURL: null, expectedParentID: "0", expectedIndex: 0, index: 0 };
+  const folder = { ...bar, parentID: "2", nodeID: "bar-folder", expectedTitle: "Folder", expectedParentID: "1", expectedIndex: 0 };
+  for (const command of [bar, folder]) {
+    for (const phase of ["update", "move", "delete"]) {
+      await assert.rejects(writer.execute({ ...command, phase }), undefined, `${phase} of root ${command.nodeID} must be rejected`);
+    }
+  }
+  assert.deepEqual(writer.calls(), []);
 }
 async function testManualReadPreservesSnapshotRejection(tree) {
   const messages = [];
@@ -136,7 +218,7 @@ async function testReceiptSurvivesWorkerRestart(profileKey) {
   let creates = 0;
   let polls = 0;
   let resuming = false;
-  const command = { installationID, operationID, phase: "create", rootID: "managed", parentID: "managed", nodeID: null,
+  const command = { installationID, operationID, phase: "create", rootIDs: ["managed"], parentID: "managed", nodeID: null,
     title: `BookmarkBridge pending ${operationID}`, url: "https://normalized.test" };
   const chrome = {
     storage: { local: {
@@ -149,10 +231,9 @@ async function testReceiptSurvivesWorkerRestart(profileKey) {
         polls++;
         if (!resuming && polls === 1) return { protocolVersion: 1, requestId: message.requestId, accepted: true, type: "applyCommand", command };
         if (!resuming) throw new Error("Native Host disconnected after create");
-        assert.equal(message.executionProtocol, 2);
+        assert.equal(message.executionProtocol, 3);
         assert.equal(message.attempt.operationID, operationID);
         assert.equal(message.attempt.phase, "create");
-        assert.equal(message.startApply, false);
         assert.equal(message.receipt.operationID, operationID);
         assert.equal(message.receipt.phase, "create");
         assert.equal(message.receipt.nodeID, "created");
@@ -188,7 +269,7 @@ async function testReceiptSurvivesWorkerRestart(profileKey) {
   assert.equal(result.phase, "synced");
   assert.equal(creates, 1);
 }
-async function testAutomaticEventsCoalesceWithoutManualStartFlag() {
+async function testAutomaticEventsCoalesceIntoOneFollowUpPoll() {
   const installationID = randomUUID();
   const storage = { installationID, profileKey: "resident-test" };
   const timers = new Map();
@@ -240,11 +321,8 @@ async function testAutomaticEventsCoalesceWithoutManualStartFlag() {
   timers.clear();
   await Promise.all(callbacks.map(callback => callback()));
   assert.equal(polls.length, 2);
-  assert.ok(polls.every(message => message.type === "applyPoll" && message.startApply === false));
+  assert.ok(polls.every(message => message.type === "applyPoll"));
   assert.ok(polls.every(message => message.profileKey === "resident-test"));
-  const manual = await vm.runInContext('run({ action: "apply", profileKey: "resident-test" })', worker);
-  assert.equal(manual.syncMonitor.phase, "upToDate");
-  assert.equal(polls.at(-1).startApply, true, "only the explicit Apply action sets the manual start flag");
 }
 
 async function testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime() {
