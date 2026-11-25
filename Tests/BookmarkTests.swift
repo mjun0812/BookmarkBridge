@@ -119,16 +119,103 @@ final class BookmarkTests: XCTestCase {
         XCTAssertThrowsError(try store.accept(duplicate, for: key)) { error in
             guard case AcquisitionError.incomplete = error else { return XCTFail("Unexpected error: \(error)") }
         }
-        let missingRoot = ParsedTree(nodes: try tree().nodes.filter { $0.externalID != "2" }, warnings: [])
-        XCTAssertThrowsError(try store.accept(missingRoot, for: key)) { error in
-            guard case AcquisitionError.incomplete = error else { return XCTFail("Unexpected error: \(error)") }
+        let missingOtherBookmarks = ParsedTree(nodes: try tree().nodes.filter { $0.externalID != "2" }, warnings: [])
+        XCTAssertThrowsError(try store.accept(missingOtherBookmarks, for: key)) { error in
+            XCTAssertTrue(error is AcquisitionDrop, "Unexpected error: \(error)")
         }
+        XCTAssertEqual(try store.observation(for: key)?.current, trusted.current)
         let reduced = ParsedTree(nodes: try tree().nodes.filter { ["0", "1", "2", "6"].contains($0.externalID) }, warnings: [])
         XCTAssertThrowsError(try store.accept(reduced, for: key))
         XCTAssertEqual(try store.observation(for: key)?.current, trusted.current)
         XCTAssertTrue(try store.accept(tree(), for: key).changes.isEmpty)
         for data in [Data(), Data("not a plist".utf8)] { XCTAssertThrowsError(try SafariReader.parse(data)) }
         XCTAssertThrowsError(try SafariReader.read(directory.appendingPathComponent("missing.plist")))
+    }
+
+    func testRemovedChromeTopLevelFolderAsksForConfirmationInsteadOfFailingForever() throws {
+        let local = [link("local-news", "News", "https://news.test", in: "1")]
+        for accountItems in [[], [link("account-docs", "Docs", "https://docs.test", in: "account-bar")]] {
+            let key = SourceKey(source: .chrome, profile: "account-items-\(accountItems.count)")
+            let store = try store()
+            let trusted = try store.accept(chromeTree(local + accountItems, roots: ["1": .bar, "account-bar": .bar, "2": .menu]), for: key)
+            let withoutAccountBar = chromeTree(local)
+            let drop: AcquisitionDrop
+            do {
+                _ = try store.accept(withoutAccountBar, for: key)
+                return XCTFail("A removed top-level folder must wait for confirmation")
+            } catch let candidate as AcquisitionDrop { drop = candidate }
+            XCTAssertEqual(drop.removedIDs, Set(["account-bar"] + accountItems.map(\.externalID)))
+            XCTAssertEqual(try store.observation(for: key)?.current, trusted.current)
+
+            let confirmed = try store.confirmDrop(drop)
+            XCTAssertEqual(confirmed.previous, trusted.current)
+            XCTAssertEqual(confirmed.current.externalNodes, withoutAccountBar.nodes)
+            let backup = directory.appendingPathComponent("Acquisition Backups/Chrome-\(drop.id.uuidString).html")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: backup.path))
+            XCTAssertEqual(try store.accept(withoutAccountBar, for: key).current.nodes, confirmed.current.nodes)
+        }
+    }
+
+    func testRemovedChromeTopLevelFolderNeedsConfirmationEvenForAConfirmedChange() throws {
+        let store = try store()
+        let local = [link("local-news", "News", "https://news.test", in: "1")]
+        let trusted = try store.accept(chromeTree(local, roots: ["1": .bar, "account-bar": .bar, "2": .menu]), for: key)
+        XCTAssertThrowsError(try store.accept(chromeTree(local), for: key, confirmedChange: true)) { error in
+            XCTAssertEqual((error as? AcquisitionDrop)?.removedIDs, ["account-bar"], "Unexpected error: \(error)")
+        }
+        XCTAssertEqual(try store.observation(for: key)?.current, trusted.current)
+    }
+
+    func testAcquisitionDropNamesTheRemovedChromeTopLevelFolders() throws {
+        let store = try store()
+        let local = [link("local-news", "News", "https://news.test", in: "1")]
+        _ = try store.accept(chromeTree(local + [
+            link("account-docs", "Docs", "https://docs.test", in: "account-bar"),
+            ExternalNode(externalID: "3", title: "Mobile bookmarks", url: nil, parentID: "0", position: 3, protectedRoot: true),
+        ], roots: ["1": .bar, "account-bar": .bar, "2": .menu]), for: key)
+        XCTAssertThrowsError(try store.accept(chromeTree(local), for: key)) { error in
+            XCTAssertEqual((error as? AcquisitionDrop)?.removedTopLevelFolders, ["Bookmarks bar", "Mobile bookmarks"],
+                           "Unexpected error: \(error)")
+        }
+
+        let bulkKey = SourceKey(source: .chrome, profile: "bulk")
+        _ = try store.accept(chromeTree((0..<5).map { link("link-\($0)", "Link \($0)", "https://link\($0).test", in: "1", at: $0) }),
+                             for: bulkKey)
+        XCTAssertThrowsError(try store.accept(chromeTree([]), for: bulkKey)) { error in
+            guard let drop = error as? AcquisitionDrop else { return XCTFail("Unexpected error: \(error)") }
+            XCTAssertEqual(drop.removedIDs.count, 5)
+            XCTAssertEqual(drop.removedTopLevelFolders, [])
+        }
+    }
+
+    func testRemovedSafariRootAndChromeTreeRootStayIncomplete() throws {
+        let store = try store()
+        let safariKey = SourceKey(source: .safari, profile: "default")
+        let safari = ParsedTree(nodes: [
+            ExternalNode(externalID: "safari-root", title: "", url: nil, parentID: nil, position: 0, protectedRoot: true),
+            ExternalNode(externalID: "safari-bar", title: "BookmarksBar", url: nil, parentID: "safari-root", position: 0, protectedRoot: true),
+            ExternalNode(externalID: "safari-menu", title: "BookmarksMenu", url: nil, parentID: "safari-root", position: 1, protectedRoot: true),
+            link("s-news", "News", "https://news.test", in: "safari-bar"),
+        ], warnings: [], syncRoots: ["safari-bar": .bar, "safari-menu": .menu])
+        let trustedSafari = try store.accept(safari, for: safariKey)
+        let withoutMenu = ParsedTree(nodes: safari.nodes.filter { $0.externalID != "safari-menu" }, warnings: [],
+                                     syncRoots: ["safari-bar": .bar])
+        XCTAssertThrowsError(try store.accept(withoutMenu, for: safariKey)) { error in
+            guard case AcquisitionError.incomplete = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+        XCTAssertEqual(try store.observation(for: safariKey)?.current, trustedSafari.current)
+
+        let chrome = chromeTree([link("c-news", "News", "https://news.test", in: "1")])
+        let trustedChrome = try store.accept(chrome, for: key)
+        let replacedRoot = ParsedTree(nodes: chrome.nodes.map { node in
+            ExternalNode(externalID: node.externalID == "0" ? "new-root" : node.externalID, title: node.title, url: node.url,
+                         parentID: node.parentID == "0" ? "new-root" : node.parentID, position: node.position,
+                         protectedRoot: node.protectedRoot)
+        }, warnings: [], syncRoots: chrome.syncRoots)
+        XCTAssertThrowsError(try store.accept(replacedRoot, for: key)) { error in
+            guard case AcquisitionError.incomplete = error else { return XCTFail("Unexpected error: \(error)") }
+        }
+        XCTAssertEqual(try store.observation(for: key)?.current, trustedChrome.current)
     }
 
     func testSafariAdapterReadsWithoutChangingInputAndReportsPermissionDenial() throws {
@@ -243,14 +330,16 @@ final class BookmarkTests: XCTestCase {
     }
     /// Builds a Chrome tree whose top-level folders are `roots`, in order, each recorded with its kind.
     private func chromeSnapshot(_ items: [ExternalNode], roots: KeyValuePairs<String, SyncRoot> = ["1": .bar, "2": .menu]) throws -> BrowserSnapshot {
+        try store().accept(chromeTree(items, roots: roots), for: SourceKey(source: .chrome, profile: "comparison")).current
+    }
+    private func chromeTree(_ items: [ExternalNode], roots: KeyValuePairs<String, SyncRoot> = ["1": .bar, "2": .menu]) -> ParsedTree {
         let folders = roots.enumerated().map { position, root in
             ExternalNode(externalID: root.key, title: root.value == .bar ? "Bookmarks bar" : "Other bookmarks", url: nil,
                          parentID: "0", position: position, protectedRoot: true)
         }
-        return try store().accept(ParsedTree(
+        return ParsedTree(
             nodes: [ExternalNode(externalID: "0", title: "", url: nil, parentID: nil, position: 0, protectedRoot: true)] + folders + items,
-            warnings: [], syncRoots: Dictionary(uniqueKeysWithValues: roots.map { ($0.key, $0.value) })),
-        for: SourceKey(source: .chrome, profile: "comparison")).current
+            warnings: [], syncRoots: Dictionary(uniqueKeysWithValues: roots.map { ($0.key, $0.value) }))
     }
     private func nodeID(_ externalID: String, in snapshot: BrowserSnapshot) throws -> UUID {
         try XCTUnwrap(snapshot.nodes.first { $0.externalID == externalID }).id
@@ -620,6 +709,44 @@ final class BookmarkTests: XCTestCase {
         await model.approveSync()
         XCTAssertTrue(model.applyHistory.isEmpty)
         XCTAssertEqual(try Data(contentsOf: plist), original)
+    }
+
+    @MainActor
+    func testModelRecoversAfterConfirmingARemovedChromeTopLevelFolder() async throws {
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: directory, defaults: defaults,
+                                 safariURL: directory.appendingPathComponent("Bookmarks.plist"), sample: false)
+        func send(accountBar: Bool) async throws -> MessageResponse {
+            let account = accountBar ? #"{"id":"20","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","children":[]},"# : ""
+            let nodes = try JSONDecoder().decode([ChromeBookmark].self, from: Data("""
+                [{"id":"0","title":"","children":[
+                  {"id":"1","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","children":[
+                    {"id":"5","title":"News","parentId":"1","url":"https://news.test/"}
+                  ]},
+                  \(account)
+                  {"id":"2","title":"Other bookmarks","parentId":"0","folderType":"other","children":[]}
+                ]}]
+                """.utf8))
+            let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot,
+                                          profileKey: model.profile, payload: .init(nodes: nodes))
+            return try JSONDecoder().decode(MessageResponse.self, from: await model.receive(JSONEncoder().encode(message)))
+        }
+        let initial = try await send(accountBar: true)
+        XCTAssertTrue(initial.accepted)
+        let removed = try await send(accountBar: false)
+        XCTAssertFalse(removed.accepted)
+        XCTAssertFalse(model.chrome.canPreview)
+        let pending = try XCTUnwrap(model.pendingDrop(for: .chrome))
+        XCTAssertEqual(pending.drop.removedIDs, ["20"])
+
+        await model.confirmDrop(for: .chrome, id: pending.drop.id)
+        XCTAssertTrue(model.chrome.canPreview)
+        XCTAssertNil(model.pendingDrop(for: .chrome))
+        XCTAssertEqual(model.chrome.observation?.current.nodes.map(\.externalID), ["0", "1", "5", "2"])
+        let again = try await send(accountBar: false)
+        XCTAssertTrue(again.accepted)
     }
 
     @MainActor

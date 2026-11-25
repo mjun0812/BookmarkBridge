@@ -424,6 +424,10 @@ private struct SyncPane: View {
                         GroupBox {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text("Items missing from \(browser.label) since the last read: \(pending.drop.removedIDs.count).")
+                                let folders = pending.drop.removedTopLevelFolders
+                                if !folders.isEmpty {
+                                    Text("Top-level folders missing since the last read: \(folders.formatted(.list(type: .and))).")
+                                }
                                 if let count = pending.drop.syncedRemovalCount(scope: model.scope, installationID: pending.installationID) {
                                     Text("Missing items in the synced bookmarks: \(count).").fontWeight(.semibold)
                                 } else {

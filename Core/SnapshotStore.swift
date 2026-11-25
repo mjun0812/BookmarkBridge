@@ -7,6 +7,11 @@ struct AcquisitionDrop: LocalizedError {
     let removedIDs: Set<String>
     fileprivate let tree: ParsedTree
 
+    /// Titles of the missing Chrome folders directly under the root. A drop is only created when every missing protected root is such a folder.
+    var removedTopLevelFolders: [String] {
+        previous.nodes.filter { $0.protectedRoot && removedIDs.contains($0.externalID) }.map(\.title)
+    }
+
     var errorDescription: String? {
         String(localized: "Items missing from \(previous.key.source.label) since the last read: \(removedIDs.count). If the deletions were intentional, confirm them in the BookmarkBridge Sync tab.")
     }
@@ -91,8 +96,14 @@ final class SnapshotStore {
             if let previous {
                 let incomingIDs = Set(tree.nodes.map(\.externalID))
                 let removed = previous.nodes.filter { !incomingIDs.contains($0.externalID) }
-                guard !removed.contains(where: \.protectedRoot) else { throw AcquisitionError.incomplete }
-                if !confirmedChange, removed.count >= 25 || removed.count > max(2, previous.nodes.count / 10) {
+                let removedRoots = removed.filter(\.protectedRoot)
+                // Chrome itself adds and removes the folders directly under its root, for example when account bookmarks
+                // are turned on or off, so their removal is a change for the person to confirm rather than a broken read.
+                guard removedRoots.isEmpty || (key.source == .chrome && removedRoots.allSatisfy { $0.parentID != nil }) else {
+                    throw AcquisitionError.incomplete
+                }
+                if !removedRoots.isEmpty
+                    || (!confirmedChange && (removed.count >= 25 || removed.count > max(2, previous.nodes.count / 10))) {
                     guard let drop else {
                         throw AcquisitionDrop(previous: previous, removedIDs: Set(removed.map(\.externalID)), tree: tree)
                     }

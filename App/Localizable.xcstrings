@@ -3361,6 +3361,16 @@
         }
       }
     },
+    "Top-level folders missing since the last read: %@.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前回の取得から最上位のフォルダが消えました (%@)。"
+          }
+        }
+      }
+    },
     "URL conflict": {
       "localizations": {
         "ja": {
