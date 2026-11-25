@@ -670,7 +670,7 @@ private struct SyncPane: View {
         }
         if !preview.unmatched.isEmpty {
             DisclosureGroup("Items That Could Not Be Matched (\(preview.unmatched.count))") {
-                Text("These items are not synced because they cannot be paired one-to-one with items in the other browser. In the browser, delete the duplicates, or make both the title and the URL the same or both different, then refresh bookmarks. They are matched on the next sync.")
+                Text("These items are not synced because they cannot be paired one-to-one with items in the other browser. Delete the duplicates or make both the title and the URL the same, then refresh bookmarks to pair them on the next sync. Changing both the title and the URL adds each item to the other browser, and keeping only one of them the same does not resolve it.")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.vertical, 4)

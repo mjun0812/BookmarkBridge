@@ -3351,12 +3351,12 @@
         }
       }
     },
-    "These items are not synced because they cannot be paired one-to-one with items in the other browser. In the browser, delete the duplicates, or make both the title and the URL the same or both different, then refresh bookmarks. They are matched on the next sync.": {
+    "These items are not synced because they cannot be paired one-to-one with items in the other browser. Delete the duplicates or make both the title and the URL the same, then refresh bookmarks to pair them on the next sync. Changing both the title and the URL adds each item to the other browser, and keeping only one of them the same does not resolve it.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "相手のブラウザの項目と1対1に対応付けられないため、同期していません。ブラウザで重複を消すか、タイトルとURLの両方をそろえるか両方を変えてから、再取得してください。次の同期で対応付けます。"
+            "value": "相手のブラウザの項目と1対1に対応付けられないため、同期していません。ブラウザで重複を消すか、タイトルとURLの両方をそろえてから再取得すると、次の同期で対応付きます。タイトルとURLの両方を変えるとそれぞれ相手のブラウザへ追加され、片方だけ同じままでは解消しません。"
           }
         }
       }

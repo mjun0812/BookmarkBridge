@@ -1694,9 +1694,10 @@ final class BidirectionalSyncTests: XCTestCase {
             + [folder("3", "Mobile Bookmarks", under: "0", at: 2, protected: true)]
             + ([leaf("outside", "Outside", "outside")] + outside).enumerated().map { place($0.element, in: "3", at: $0.offset) }
         // Nested children follow their folder, keeping the order of a depth-first read.
-        return chromeTree(nodes: nodes.flatMap { node in
-            [node] + (nested[node.externalID] ?? []).enumerated().map { place($0.element, in: node.externalID, at: $0.offset) }
-        })
+        func expanded(_ node: ExternalNode) -> [ExternalNode] {
+            [node] + (nested[node.externalID] ?? []).enumerated().flatMap { expanded(place($0.element, in: node.externalID, at: $0.offset)) }
+        }
+        return chromeTree(nodes: nodes.flatMap(expanded))
     }
 
     private func chromeTree(nodes: [ExternalNode]) -> ParsedTree {

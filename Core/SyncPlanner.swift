@@ -259,7 +259,10 @@ enum SyncPlanner {
         // Only the outermost synced item under an unmatched folder is reported.
         for (browser, tree, roots) in [(BrowserSource.safari, safariTree, safariRootNames), (.chrome, chromeTree, chromeRootNames)] {
             let inside = unmatched.filter { id in
-                known[id] != nil && tree[id].map { unmatched.contains($0.parent) && known[$0.parent] == nil } == true
+                guard known[id] != nil, let parent = tree[id]?.parent else { return false }
+                let parentIsSetAside = unmatched.contains(parent)
+                let parentIsSynced = known[parent] != nil
+                return parentIsSetAside && !parentIsSynced
             }
             for itemPath in inside.map({ path($0, tree: tree, roots: roots) }).sorted() {
                 held.append(ApplyHold(.syncedItemInUnmatchedFolder(browser, itemPath)))
