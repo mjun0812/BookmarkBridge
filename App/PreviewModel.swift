@@ -466,7 +466,7 @@ final class PreviewModel: ObservableObject {
                 }
                 processingApply = true
                 let (command, status) = try await applyCoordinator.pollManagedScope(safari: source.current, chrome: observation.current,
-                    installationID: identity, receipt: message.receipt, start: message.startApply == true,
+                    installationID: identity, receipt: message.receipt,
                     executionProtocol: message.executionProtocol, attempt: message.attempt)
                 await restoreApplyState()
                 guard chromeGeneration == generation, !paused, !stopped else {

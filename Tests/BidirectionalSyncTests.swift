@@ -102,7 +102,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let receipt = ApplyReceipt(operationID: command.operationID, phase: command.phase, nodeID: nil,
                                    error: "Private Title, https://private-browser.example/error")
         let failure = try await actor.pollManagedScope(safari: s, chrome: c, installationID: installation,
-            receipt: receipt, start: false, executionProtocol: 2, attempt: nil)
+            receipt: receipt, executionProtocol: 2, attempt: nil)
         XCTAssertEqual(failure.1.phase, .review)
         _ = try await poll(actor, chrome: incoming)
         let entries = try actor.events.entries().filter { $0.planID == run }.map(\.event)
@@ -805,7 +805,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let restarted = try coordinator()
         let (s, c) = try await acquire(restarted, chrome: initial)
         let result = try await restarted.pollManagedScope(safari: s, chrome: c, installationID: installation,
-            receipt: nil, start: false, executionProtocol: 2, attempt: nil)
+            receipt: nil, executionProtocol: 2, attempt: nil)
         XCTAssertNil(result.0)
         XCTAssertEqual(result.1.logEvent, .held(.uncertainCreate))
         let state = try await restarted.applyState()
@@ -935,7 +935,7 @@ final class BidirectionalSyncTests: XCTestCase {
     private func poll(_ actor: SyncCoordinator, chrome tree: ParsedTree) async throws -> (ChromeCommand?, SyncPollStatus) {
         let (s, c) = try await acquire(actor, chrome: tree)
         return try await actor.pollManagedScope(safari: s, chrome: c, installationID: installation,
-                                               receipt: nil, start: false, executionProtocol: 2, attempt: nil)
+                                               receipt: nil, executionProtocol: 2, attempt: nil)
     }
 
     private func acquire(_ actor: SyncCoordinator, chrome tree: ParsedTree) async throws -> (BrowserSnapshot, BrowserSnapshot) {

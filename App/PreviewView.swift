@@ -590,8 +590,6 @@ private struct SyncPane: View {
                             if let batch = run.sync {
                                 changeCounts(batch.safariEdits.map(\.kind), destination: .safari)
                                 changeCounts(batch.chromeEdits.map(\.kind), destination: .chrome)
-                            } else {
-                                changeCounts(run.operations.map { $0.before == nil ? .added : .updated }, destination: .chrome)
                             }
                             if let message = run.statusDetail { Text(message).foregroundStyle(.secondary) }
                             HStack {
@@ -617,13 +615,6 @@ private struct SyncPane: View {
                                         if !batch.chromeEdits.isEmpty {
                                             Text("Changes to Chrome").font(.headline)
                                             edits(batch.chromeEdits, destination: .chrome)
-                                        }
-                                    }
-                                    ForEach(run.operations) { operation in
-                                        HStack {
-                                            ChangeBadge(operation.before == nil ? .added : .updated)
-                                            Text("\(operation.path) • \(operation.statusLabel) • \(operation.id.uuidString)")
-                                                .font(.caption).textSelection(.enabled)
                                         }
                                     }
                                     Text("Chrome profile key  \(run.scope.chromeKey.profile)").font(.caption).textSelection(.enabled)
