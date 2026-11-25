@@ -1180,19 +1180,213 @@ final class BidirectionalSyncTests: XCTestCase {
         }
     }
 
-    func testInitialAmbiguousMatchStillHoldsTheWholePlan() async throws {
+    func testUnmatchedDuplicatesAreSetAsideWhileTheRestSyncs() async throws {
         let actor = try coordinator()
-        _ = try seedSafari(a: defaultChildren() + [leaf("one-copy", "One", "one")], menu: [leaf("safari-menu", "Safari menu", "safari-menu")])
-        let (s, c) = try await acquire(actor, chrome: chromeTree())
+        let plan = try await previewWithUnmatchedDuplicates(actor)
+        let batch = try XCTUnwrap(plan.sync)
+        XCTAssertTrue(plan.held.isEmpty)
+        XCTAssertEqual(batch.chromeEdits.map(\.kind), [.added])
+        XCTAssertEqual(batch.chromeEdits.first?.after?.title, "Safari menu")
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+        XCTAssertFalse((batch.safariEdits + batch.chromeEdits).contains { $0.before?.title == "One" || $0.after?.title == "One" })
+        XCTAssertEqual(Set(try XCTUnwrap(batch.preview?.unmatched).map(\.id)), ["safari:one", "safari:one-copy", "chrome:one"])
+        try await actor.approveSync(plan, largeApproved: false, deletesApproved: false)
+    }
+
+    func testUnmatchedItemsStayOutOfBothBrowsersAndTheBaseline() async throws {
+        let actor = try coordinator()
+        let plan = try await previewWithUnmatchedDuplicates(actor)
+        try await actor.approveSync(plan, largeApproved: false, deletesApproved: false)
+        let (chromeMenu, status) = try await applyChromeCommands(actor, menu: [])
+        XCTAssertEqual(status?.phase, .synced)
+        XCTAssertEqual(chromeMenu.map(\.title), ["Safari menu"])
+        XCTAssertEqual(try SafariReader.read(plist).nodes.filter { $0.title == "One" }.map(\.externalID), ["one", "one-copy"])
+        let state = try await actor.applyState()
+        XCTAssertEqual(state.history.first?.status, "complete")
+        let baseline = try await savedBaseline(actor)
+        XCTAssertTrue(baseline.contains { $0.safariID == "safari-menu" && $0.chromeID == "created" })
+        XCTAssertFalse(baseline.contains { $0.value.title == "One" })
+    }
+
+    func testResolvingADuplicatePairsTheRemainingCopiesWithoutEdits() async throws {
+        let actor = try coordinator()
+        let plan = try await previewWithUnmatchedDuplicates(actor)
+        try await actor.approveSync(plan, largeApproved: false, deletesApproved: false)
+        let (chromeMenu, _) = try await applyChromeCommands(actor, menu: [])
+        let synced = chromeTree(menu: chromeMenu)
+
+        _ = try seedSafari(menu: [leaf("safari-menu", "Safari menu", "safari-menu")])
+        let resolved = try await preview(actor, chrome: synced)
+        XCTAssertTrue(resolved.held.isEmpty)
+        XCTAssertEqual(resolved.sync?.preview?.conflicts.count, 0)
+        XCTAssertTrue(resolved.sync?.safariEdits.isEmpty == true)
+        XCTAssertTrue(resolved.sync?.chromeEdits.isEmpty == true)
+        XCTAssertEqual(resolved.sync?.preview?.unmatched.count, 0)
+        let polled = try await poll(actor, chrome: synced)
+        XCTAssertEqual(polled.1.phase, .upToDate)
+        let baseline = try await savedBaseline(actor)
+        XCTAssertEqual(baseline.filter { $0.value.title == "One" }.map { [$0.safariID, $0.chromeID] }, [["one", "one"]])
+    }
+
+    func testUnmatchedFolderSetsAsideItsWholeSubtree() async throws {
+        let actor = try coordinator()
+        let privateChrome = leaf("private", "Private", "private")
+        _ = try seedSafari(b: [leaf("private-safari", "Private", "private")],
+                           menu: [folderNode("dup-1", "Dup"), folderNode("dup-2", "Dup"), leaf("safari-menu", "Safari menu", "safari-menu")],
+                           nested: ["dup-1": [leaf("inside", "Inside", "inside")]])
+        let nested = ["dup": [privateChrome]]
+        let tree = chromeTree(menu: [folderNode("dup", "Dup")], nested: nested)
+        let (s, c) = try await acquire(actor, chrome: tree)
+        let scope = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        _ = try await actor.updateIgnoreRules([try .init(pattern: "https://sync.example/private")], for: scope)
+        let plan = try await preview(actor, chrome: tree)
+        let batch = try XCTUnwrap(plan.sync)
+        let preview = try XCTUnwrap(batch.preview)
+        XCTAssertTrue(plan.held.isEmpty)
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+        XCTAssertEqual(batch.chromeEdits.map(\.after?.title), ["Safari menu"])
+        XCTAssertEqual(Dictionary(uniqueKeysWithValues: preview.unmatched.map { ($0.id, $0.descendants) }),
+                       ["safari:dup-1": 1, "safari:dup-2": 0, "chrome:dup": 1])
+        XCTAssertEqual(preview.excluded.map(\.id), ["safari:private-safari"])
+
+        try await actor.approveSync(plan, largeApproved: false, deletesApproved: false)
+        let (chromeMenu, status) = try await applyChromeCommands(actor, menu: [folderNode("dup", "Dup")], nested: nested)
+        XCTAssertEqual(status?.phase, .synced)
+        XCTAssertEqual(chromeMenu.map(\.title), ["Dup", "Safari menu"])
+        let synced = chromeTree(menu: chromeMenu, nested: nested)
+        let first = try await poll(actor, chrome: synced)
+        XCTAssertEqual(first.1.phase, .upToDate)
+        let baseline = try await savedBaseline(actor)
+        XCTAssertTrue(baseline.contains { $0.safariID == "private-safari" && $0.excluded == true })
+        XCTAssertFalse(baseline.contains { $0.chromeID == "private" || $0.chromeID == "dup" })
+        XCTAssertFalse(baseline.contains { ["dup-1", "dup-2", "inside"].contains($0.safariID) })
+        let second = try await poll(actor, chrome: synced)
+        XCTAssertEqual(second.1.phase, .upToDate)
+        let unchanged = try await savedBaseline(actor)
+        XCTAssertEqual(unchanged, baseline)
+    }
+
+    func testSameTitleDifferentURLSetsAsideOnlyThoseItems() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari(a: defaultChildren() + [leaf("news-safari", "News", "news-a"), leaf("safari-only", "Safari only", "safari-only")])
+        let tree = chromeTree(a: defaultChildren() + [leaf("news-chrome", "News", "news-b"), leaf("chrome-only", "Chrome only", "chrome-only")])
+        let (s, c) = try await acquire(actor, chrome: tree)
         _ = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
-        let plan = try await preview(actor, chrome: chromeTree())
-        XCTAssertTrue(plan.held.contains {
-            if case .ambiguousMatch = $0.reason { return true }
-            return false
-        })
+        let plan = try await preview(actor, chrome: tree)
+        let batch = try XCTUnwrap(plan.sync)
+        XCTAssertTrue(plan.held.isEmpty)
+        XCTAssertEqual(Set(try XCTUnwrap(batch.preview?.unmatched).map(\.id)), ["safari:news-safari", "chrome:news-chrome"])
+        XCTAssertEqual(batch.chromeEdits.filter { $0.kind == .added }.map(\.after?.title), ["Safari only"])
+        XCTAssertEqual(batch.safariEdits.filter { $0.kind == .added }.map(\.after?.title), ["Chrome only"])
+        XCTAssertFalse((batch.safariEdits + batch.chromeEdits).contains { $0.before?.title == "News" || $0.after?.title == "News" })
+    }
+
+    func testSyncedSiblingsReorderAroundUnmatchedItems() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        let (one, two, three) = (defaultChildren()[0], defaultChildren()[1], defaultChildren()[2])
+        let newsSafari = leaf("news-safari", "News", "news-a")
+        _ = try seedSafari(a: [one, newsSafari, two, three])
+        let reordered = chromeTree(a: [three, one, leaf("news-chrome", "News", "news-b"), two])
+        let plan = try await preview(actor, chrome: reordered)
+        XCTAssertEqual(plan.sync?.preview?.unmatched.count, 2)
+        XCTAssertEqual(plan.sync?.safariEdits.map(\.kind), [.reordered])
+        XCTAssertTrue(plan.sync?.chromeEdits.isEmpty == true)
+
+        let written = try await poll(actor, chrome: reordered)
+        XCTAssertNil(written.0)
+        XCTAssertEqual(written.1.phase, .waitingForChrome)
+        let safariNodes = try SafariReader.read(plist).nodes
+        XCTAssertEqual(safariNodes.filter { $0.parentID == "a" }.map(\.externalID), ["three", "one", "news-safari", "two"])
+        let news = try XCTUnwrap(safariNodes.first { $0.externalID == "news-safari" })
+        XCTAssertEqual([news.title, news.url], [newsSafari.title, newsSafari.url])
+        let finished = try await poll(actor, chrome: reordered)
+        XCTAssertEqual(finished.1.phase, .synced)
+        let after = try await poll(actor, chrome: reordered)
+        XCTAssertNil(after.0)
+        XCTAssertEqual(after.1.phase, .upToDate)
+    }
+
+    func testNewUnmatchedItemsDoNotStopAutomaticSync() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        _ = try seedSafari(a: defaultChildren() + [leaf("news-safari", "News", "news-a")], b: [leaf("new", "New", "new")])
+        let polled = try await poll(actor, chrome: chromeTree(a: defaultChildren() + [leaf("news-chrome", "News", "news-b")]))
+        XCTAssertEqual(polled.1.phase, .applying)
+        XCTAssertEqual(polled.0?.phase, "create")
+        XCTAssertEqual(polled.0?.parentID, "b")
+        XCTAssertEqual(polled.0?.url, "https://sync.example/new")
+    }
+
+    func testDeletingAnUnmatchedItemDeletesNothingInTheOtherBrowser() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        let tree = chromeTree(a: defaultChildren() + [leaf("news-chrome", "News", "news-b")])
+        _ = try seedSafari(a: defaultChildren() + [leaf("news-safari", "News", "news-a")])
+        let unmatched = try await poll(actor, chrome: tree)
+        XCTAssertEqual(unmatched.1.phase, .upToDate)
+
+        _ = try seedSafari()
+        let plan = try await preview(actor, chrome: tree)
+        XCTAssertTrue(plan.held.isEmpty)
+        XCTAssertTrue(plan.sync?.deletes == false)
+        XCTAssertTrue(plan.sync?.chromeEdits.isEmpty == true)
+        XCTAssertEqual(plan.sync?.safariEdits.map(\.kind), [.added])
+    }
+
+    func testSyncedItemMovedIntoAnUnmatchedFolderHoldsTheWholePlan() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        _ = try seedSafari(menu: [folderNode("dup-1", "Dup"), folderNode("dup-2", "Dup")])
+        let moved = chromeTree(a: Array(defaultChildren().dropFirst()), menu: [folderNode("dup", "Dup")],
+                               nested: ["dup": [defaultChildren()[0]]])
+        let plan = try await preview(actor, chrome: moved)
+        XCTAssertEqual(plan.held.map(\.reason), [.syncedItemInUnmatchedFolder(.chrome, "Other Bookmarks / Dup / One")])
         XCTAssertTrue(plan.sync?.safariEdits.isEmpty == true)
         XCTAssertTrue(plan.sync?.chromeEdits.isEmpty == true)
         await assertApprovalRejected(actor, plan, large: true, deletes: true)
+    }
+
+    func testUpToDateStatusCountsUnmatchedItems() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        let matching = try await poll(actor, chrome: chromeTree())
+        XCTAssertEqual(matching.1.phase, .upToDate)
+        XCTAssertEqual(matching.1.message, String(localized: "The bookmarks in both browsers match."))
+
+        _ = try seedSafari(a: defaultChildren() + [leaf("news-safari", "News", "news-a")])
+        let unmatched = try await poll(actor, chrome: chromeTree(a: defaultChildren() + [leaf("news-chrome", "News", "news-b")]))
+        XCTAssertNil(unmatched.0)
+        XCTAssertEqual(unmatched.1.phase, .upToDate)
+        let count = 2
+        XCTAssertEqual(unmatched.1.message, String(localized: "The synced bookmarks in both browsers match. Items that could not be matched: \(count). Check them in the sync preview."))
+    }
+
+    func testPlansAndBaselinesSavedBeforeUnmatchedItemsStillDecode() throws {
+        let item = UUID(), excluded = UUID()
+        let one = """
+            {"id":"\(item.uuidString)","safariID":"one","chromeID":"one",
+             "value":{"title":"One","url":"https://sync.example/one","parent":"\(SyncRoot.bar.id.uuidString)","position":0}}
+            """
+        let privateItem = """
+            {"id":"\(excluded.uuidString)","safariID":"private","excluded":true,
+             "value":{"title":"Private","url":"https://sync.example/private","parent":"\(SyncRoot.bar.id.uuidString)","position":1}}
+            """
+        let baseline = try JSONDecoder().decode([SyncItem].self, from: Data("[\(one),\(privateItem)]".utf8))
+        XCTAssertEqual(baseline.map(\.id), [item, excluded])
+        XCTAssertEqual(baseline.map(\.excluded), [nil, true])
+        XCTAssertEqual(baseline.map(\.unmatched), [nil, nil])
+        let batch = try JSONDecoder().decode(SyncBatch.self, from: Data("""
+            {"initial":false,"items":[\(one),\(privateItem)],"desired":[\(one)],"safariEdits":[],"chromeEdits":[],
+             "chromeIndex":0,"staged":false,"safariVerified":false}
+            """.utf8))
+        XCTAssertEqual(batch.items, baseline)
+        XCTAssertEqual(batch.baseline, baseline)
     }
 
     func testFolderRuleMatchesOnlyWithinItsRoot() async throws {
@@ -1394,6 +1588,41 @@ final class BidirectionalSyncTests: XCTestCase {
         } catch {}
     }
 
+    /// Safari's folder A holds two copies of One and Chrome's holds one, so none of the three can be paired. Only Safari has a bookmark in the menu.
+    private func previewWithUnmatchedDuplicates(_ actor: SyncCoordinator) async throws -> ApplyPlan {
+        _ = try seedSafari(a: defaultChildren() + [leaf("one-copy", "One", "one")], menu: [leaf("safari-menu", "Safari menu", "safari-menu")])
+        let (s, c) = try await acquire(actor, chrome: chromeTree())
+        _ = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        return try await preview(actor, chrome: chromeTree())
+    }
+
+    /// Carries out the Chrome commands for Other bookmarks until none is sent. Returns that folder's children and the last status.
+    private func applyChromeCommands(_ actor: SyncCoordinator, menu: [ExternalNode], nested: [String: [ExternalNode]] = [:],
+                                     file: StaticString = #filePath, line: UInt = #line) async throws -> ([ExternalNode], SyncPollStatus?) {
+        var menu = menu
+        for _ in 0..<6 {
+            let (command, status) = try await poll(actor, chrome: chromeTree(menu: menu, nested: nested))
+            guard let command else { return (menu, status) }
+            XCTAssertEqual(command.parentID, "2", file: file, line: line)
+            switch command.phase {
+            case "create":
+                menu.insert(withURL(try XCTUnwrap(command.url), id: "created", title: command.title), at: try XCTUnwrap(command.index))
+            case "finalize":
+                menu = menu.map { $0.externalID == command.nodeID ? withTitle($0, command.title) : $0 }
+            default:
+                XCTFail("Unexpected Chrome command \(command.phase)", file: file, line: line)
+                return (menu, nil)
+            }
+        }
+        return (menu, nil)
+    }
+
+    private func savedBaseline(_ actor: SyncCoordinator) async throws -> [SyncItem] {
+        let state = try await actor.applyState()
+        let scope = try XCTUnwrap(state.scope)
+        return try XCTUnwrap(SnapshotStore(url: database).syncBaseline(for: scope))
+    }
+
     private func coordinator(writeback: Bool = false) throws -> SyncCoordinator {
         let target = writeback ? SafariSyncTarget(url: plist, backupDirectory: backups) : nil
         return try SyncCoordinator(url: database, safariTarget: target)
@@ -1448,9 +1677,9 @@ final class BidirectionalSyncTests: XCTestCase {
     private let chromeRoots: [String: SyncRoot] = ["1": .bar, "2": .menu]
 
     /// Chrome's top level: the bookmarks bar holds folders A and B unless `bar` replaces its children, Other bookmarks holds `menu`,
-    /// and Mobile bookmarks, which is not synced, holds the outside items.
+    /// and Mobile bookmarks, which is not synced, holds the outside items. `nested` fills other folders by ID.
     private func chromeTree(a: [ExternalNode]? = nil, b: [ExternalNode] = [], bar: [ExternalNode]? = nil, menu: [ExternalNode] = [],
-                            outside: [ExternalNode] = [], extra: Int = 0) -> ParsedTree {
+                            outside: [ExternalNode] = [], extra: Int = 0, nested: [String: [ExternalNode]] = [:]) -> ParsedTree {
         func folder(_ id: String, _ title: String, under parent: String?, at index: Int = 0, protected: Bool = false) -> ExternalNode {
             ExternalNode(externalID: id, title: title, url: nil, parentID: parent, position: index, protectedRoot: protected, unmodifiable: false)
         }
@@ -1458,12 +1687,16 @@ final class BidirectionalSyncTests: XCTestCase {
             ?? [folder("a", "A", under: "1")] + (a ?? defaultChildren()).enumerated().map { place($0.element, in: "a", at: $0.offset) } +
                [folder("b", "B", under: "1", at: 1)] + b.enumerated().map { place($0.element, in: "b", at: $0.offset) } +
                filler(extra).enumerated().map { place($0.element, in: "1", at: $0.offset + 2) }
-        return chromeTree(nodes: [folder("0", "", under: nil, protected: true), folder("1", "Bookmarks Bar", under: "0", protected: true)]
+        let nodes = [folder("0", "", under: nil, protected: true), folder("1", "Bookmarks Bar", under: "0", protected: true)]
             + barChildren
             + [folder("2", "Other Bookmarks", under: "0", at: 1, protected: true)]
             + menu.enumerated().map { place($0.element, in: "2", at: $0.offset) }
             + [folder("3", "Mobile Bookmarks", under: "0", at: 2, protected: true)]
-            + ([leaf("outside", "Outside", "outside")] + outside).enumerated().map { place($0.element, in: "3", at: $0.offset) })
+            + ([leaf("outside", "Outside", "outside")] + outside).enumerated().map { place($0.element, in: "3", at: $0.offset) }
+        // Nested children follow their folder, keeping the order of a depth-first read.
+        return chromeTree(nodes: nodes.flatMap { node in
+            [node] + (nested[node.externalID] ?? []).enumerated().map { place($0.element, in: node.externalID, at: $0.offset) }
+        })
     }
 
     private func chromeTree(nodes: [ExternalNode]) -> ParsedTree {
@@ -1497,15 +1730,16 @@ final class BidirectionalSyncTests: XCTestCase {
     }
 
     /// Safari's top level: Favorites holds folders A and B unless `bar` replaces its children, the Bookmarks Menu holds `menu`,
-    /// and the outside bookmarks sit directly under the top level, which is not synced.
+    /// and the outside bookmarks sit directly under the top level, which is not synced. `nested` fills other folders by ID.
     private func seedSafari(a: [ExternalNode]? = nil, b: [ExternalNode] = [], bar: [ExternalNode]? = nil, menu: [ExternalNode] = [],
-                            outside: [ExternalNode] = [], extra: Int = 0, at destination: URL? = nil) throws -> Data {
+                            outside: [ExternalNode] = [], extra: Int = 0, nested: [String: [ExternalNode]] = [:],
+                            at destination: URL? = nil) throws -> Data {
         func sync(_ id: String) -> [String: Any] { ["ServerID": "server-\(id)", "Data": Data([1])] }
         func folder(_ id: String, _ title: String, children: [[String: Any]]) -> [String: Any] {
             ["WebBookmarkUUID": id, "WebBookmarkType": "WebBookmarkTypeList", "Title": title, "Children": children, "Sync": sync(id)]
         }
         func entry(_ node: ExternalNode) -> [String: Any] {
-            guard let url = node.url else { return folder(node.externalID, node.title, children: []) }
+            guard let url = node.url else { return folder(node.externalID, node.title, children: (nested[node.externalID] ?? []).map(entry)) }
             return ["WebBookmarkUUID": node.externalID, "WebBookmarkType": "WebBookmarkTypeLeaf", "URLString": url,
                     "URIDictionary": ["title": node.title], "Sync": sync(node.externalID)]
         }
