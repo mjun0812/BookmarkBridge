@@ -187,7 +187,8 @@ enum HistoryRow: Equatable, Identifiable {
 /// Every other item takes a row of its own, at its position in the browser that has it there. Positions start at 0.
 struct OrderDiff: Equatable {
     enum Row: Equatable {
-        case same(safari: Int, chrome: Int, SyncConflict.Item)
+        /// Each browser's own copy of the item, which can differ in title or URL.
+        case same(safari: Int, SyncConflict.Item, chrome: Int, SyncConflict.Item)
         /// An item both browsers have, between different neighbors.
         case moved(BrowserSource, position: Int, SyncConflict.Item)
         case only(BrowserSource, position: Int, SyncConflict.Item)
@@ -213,7 +214,7 @@ struct OrderDiff: Equatable {
         var i = 0, j = 0
         while i < safari.count || j < chrome.count {
             if i < safari.count, j < chrome.count, safari[i].id == chrome[j].id {
-                rows.append(.same(safari: i, chrome: j, safari[i]))
+                rows.append(.same(safari: i, safari[i], chrome: j, chrome[j]))
                 i += 1; j += 1
             } else if j == chrome.count || (i < safari.count && common[i + 1][j] >= common[i][j + 1]) {
                 rows.append(chromeIDs.contains(safari[i].id) ? .moved(.safari, position: i, safari[i]) : .only(.safari, position: i, safari[i]))

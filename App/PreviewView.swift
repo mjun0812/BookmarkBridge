@@ -1232,8 +1232,10 @@ private struct ConflictView: View {
             GridRow {
                 ForEach(BrowserSource.allCases, id: \.self) { source in
                     switch row {
-                    case let .same(safari, chrome, item):
-                        cell(source) { orderItem(item, position: source == .safari ? safari : chrome) }
+                    case let .same(safariPosition, safariItem, chromePosition, chromeItem):
+                        cell(source) {
+                            source == .safari ? orderItem(safariItem, position: safariPosition) : orderItem(chromeItem, position: chromePosition)
+                        }
                     case let .moved(side, position, item) where side == source:
                         cell(source, tint: .orange) { orderItem(item, position: position, mark: Self.movedSymbol, tint: .orange) }
                     case let .only(side, position, item) where side == source:
