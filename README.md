@@ -28,13 +28,13 @@ You can also open `BookmarkBridge.xcodeproj` in Xcode and run the shared `Bookma
 
 ## Sample Mode
 
-Quit any running instance of BookmarkBridge and launch Sample Mode to explore the comparison window. Choose **Open Comparison** from the book icon in the menu bar. Sample Mode stores observations for the `sample` profile and uses the bundled [synthetic Safari plist](Tests/Fixtures/safari-sample.plist) and [Chrome test tree](P0/fixtures/chrome-get-tree.json).
+Quit any running instance of BookmarkBridge and launch Sample Mode to explore the app window. Choose **Open Comparison** from the book icon in the menu bar. Sample Mode stores observations for the `sample` profile and uses the bundled [synthetic Safari plist](Tests/Fixtures/safari-sample.plist) and [Chrome test tree](P0/fixtures/chrome-get-tree.json).
 
 ```sh
 open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app --args --sample
 ```
 
-The bundled data appears in **Bookmark Trees**. Repeated reads of the same bundled data show no changes in **Changes Since Last Read**. Sample Mode runs without Safari permissions or the Chrome extension. Connect both browsers in regular mode to enable sync, preview a sync, resolve conflicts, or see the resulting operation history.
+The bundled data appears on the **Bookmarks** page of the window. Repeated reads of the same bundled data show no changes in **Recent Changes in Each Browser** on the **History** page. Sample Mode runs without Safari permissions or the Chrome extension. Connect both browsers in regular mode to enable sync, preview a sync, resolve conflicts, or see the resulting operation history.
 
 ## First connection
 
@@ -48,9 +48,9 @@ The bundled data appears in **Bookmark Trees**. Repeated reads of the same bundl
    install -m 755 "$products/BookmarkBridgeNativeHost" "$install_dir/BookmarkBridgeNativeHost"
    ```
 
-2. Launch the installed `BookmarkBridge.app` without arguments. Choose **Open Comparison** from the menu and open **Bookmark Trees** to check the Safari read status.
+2. Launch the installed `BookmarkBridge.app` without arguments. Choose **Open Comparison** from the menu to open the window, and check the Safari read status on the **Bookmarks** page.
 
-   If reading Safari fails with a permission error, an access guide window opens automatically and shows how to grant Full Disk Access. In the access guide, click **Open Full Disk Access Settings** and turn on `BookmarkBridge` in the list. If it is not in the list, click the add button (+) and add the installed `BookmarkBridge.app`, which **Show in Finder** reveals. Within a few seconds of granting access, the access guide shows that access is confirmed and Safari is read again. The access guide then closes by itself. If it does not change, click **Restart BookmarkBridge** in the access guide. After you close the access guide, you can reopen it from **Allow Access to Safari Bookmarks** in the menu or in the Safari column of the comparison window while the permission error remains.
+   If reading Safari fails with a permission error, an access guide window opens automatically and shows how to grant Full Disk Access. In the access guide, click **Open Full Disk Access Settings** and turn on `BookmarkBridge` in the list. If it is not in the list, click the add button (+) and add the installed `BookmarkBridge.app`, which **Show in Finder** reveals. Within a few seconds of granting access, the access guide shows that access is confirmed and Safari is read again. The access guide then closes by itself. If it does not change, click **Restart BookmarkBridge** in the access guide. After you close the access guide, you can reopen it from **Allow Access to Safari Bookmarks** in the menu or in the Safari column of the **Bookmarks** page while the permission error remains.
 
 3. Open `chrome://extensions` in the Chrome profile you want to sync. Enable **Developer mode**, choose **Load unpacked**, and select the repository’s `ChromeExtension/` folder.
 4. From the repository root, register the Native Host using its absolute path. This example uses the standard per-user registration directory for Chrome. For a test browser, use its own `NativeMessagingHosts` directory.
@@ -62,18 +62,18 @@ The bundled data appears in **Bookmark Trees**. Repeated reads of the same bundl
    ```
 
 5. Use the same profile key in the app and extension. The default is `chrome-default` in both.
-   To change the key, open **Sync** → **Sync Settings** → **Chrome Connection Details** in the app. Enter a key and click **Select**.
+   To change the key, enter it under **Chrome Connection** on the **Settings** page of the app and click **Select**.
    Enter the same key under **Connection Settings** in the extension. Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores.
-6. In the app, choose **Open Comparison**, go to **Bookmark Trees**, and click **Refresh Safari**.
+6. In the app, choose **Open Comparison** to open the window, go to the **Bookmarks** page, and click **Refresh Safari**.
    In the Chrome profile from step 3, open the extension and click **Read and Send to App**.
    The connection is ready when the extension shows the number of items received and the app shows **Last read succeeded** for both browsers.
 
-If you cannot connect, check each browser’s read status in **Bookmark Trees**. If Chrome fails to update, verify that the app is open and the extension is loaded in the correct profile. Make sure the profile keys match and the Native Host is registered with the correct absolute path.
+If you cannot connect, check each browser’s read status on the **Bookmarks** page. If Chrome fails to update, verify that the app is open and the extension is loaded in the correct profile. Make sure the profile keys match and the Native Host is registered with the correct absolute path.
 
 ### Reconnect after an update or move
 
 If you are updating from an earlier version that synced one folder you chose in each browser, first make sure no approved sync plan is still waiting to run. A remaining plan prevents you from enabling sync after the update.
-If **Operation History** shows a plan marked **Awaiting apply**, let it finish or cancel it. To cancel it, open **Sync** → **Preview** and click **Cancel Approved Plan** in **Approved Sync Plan**.
+If **Operation History** on the **History** page shows a plan marked **Awaiting apply**, let it finish or cancel it. To cancel it, click **Cancel Approved Plan** in **Approved Sync Plan** on the **Sync** page.
 A plan whose write result is awaiting verification cannot be cancelled. Refresh both browsers to let it continue.
 If item creation in Chrome cannot be verified, **Unverified Item Creation in Chrome** appears instead of the cancel button. Enter what you found in Chrome under **Findings from Chrome** and click **Record Findings and Close Plan for Review**.
 The folder pair, sync baseline, and exclusion rules from the earlier version are not carried over. After the update, refresh both browsers, click **Enable Sync**, and start again from a first sync.
@@ -86,7 +86,7 @@ After the update or move, launch the app in regular mode and repeat step 6 to ch
 
 ## Reading Safari
 
-In regular mode with sync unpaused, the app reads `~/Library/Safari/Bookmarks.plist` about every two minutes and when the Mac wakes. **Refresh Safari** in the menu or comparison window also reads the file, including while sync is paused. The app compares file size, modification time, and file number before and after the read.
+In regular mode with sync unpaused, the app reads `~/Library/Safari/Bookmarks.plist` about every two minutes and when the Mac wakes. **Refresh Safari** in the menu or on the **Bookmarks** page also reads the file, including while sync is paused. The app compares file size, modification time, and file number before and after the read.
 
 If access is missing, the app displays an error on the Safari side and opens the access guide with the steps to grant access. Safari uses a private plist format. When the app encounters unknown items, it pauses comparison updates until it can read the input successfully.
 
@@ -102,25 +102,30 @@ To switch Chrome profiles, choose a different profile key and stop sending bookm
 
 If Chrome policy restricts Developer mode or Native Messaging, check with your administrator.
 
-## Bookmark trees and comparison
+## Viewing and comparing bookmarks
 
 The app shows the read status for each browser. **Last read succeeded** reports the time of the last successful read. Check the browser for its current running state and cloud sync progress. **Saved, awaiting refresh** shows the tree saved before the app restarted. Comparisons become available after a successful read. During a refresh or after an error, only the saved tree is available.
 
 If more than five minutes pass without a successful Chrome read, the app marks it as awaiting refresh at the next scheduled check. When a scheduled read finds identical data, the app keeps the previous changes and sync preview and updates the observation time.
 
-| Tab                     | What it shows                                                                                                                                                                    |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Bookmark Trees          | The last successful read from each browser, including original order and duplicates. **Show Differences Only** narrows both trees to the items that differ between the browsers. |
-| Changes Since Last Read | Additions, updates, moves, reorders, and deletions between the last two successful reads for the same browser and profile.                                                       |
-| Sync                    | The sync preview and approval, sync settings, operation history, and sync log.                                                                                                   |
+The window switches between four pages in the sidebar. It opens on the **Sync** page.
 
-The first read establishes the starting point and shows no changes. When an item changes and moves, both appear in **Changes Since Last Read**. Use the sync preview to see which items match and where changes would apply.
+| Page      | What it shows                                                                                                                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sync      | The sync status, **Enable Sync**, and the sync preview and approval.                                                                                                                                                |
+| Bookmarks | The last successful read from each browser, including original order and duplicates. **Show Differences Only** narrows both trees to the items that differ between the browsers.                                    |
+| History   | Operation History, the Sync Log, and **Recent Changes in Each Browser**, which shows additions, updates, moves, reorders, and deletions between the last two successful reads for the same browser and profile. |
+| Settings  | What syncs, exclusion rules, the Chrome connection, and **Open at Login**.                                                                                                                                          |
 
-**Show Differences Only** is available once both browsers have been read successfully in this session. When it is on, both trees show only the items that differ between the browsers and the folders that contain them. Safari Favorites and the Chrome bookmarks bar, and the Safari Bookmarks Menu and Chrome Other bookmarks, count as the same place, so different root names are not differences. The app counts the items that share a folder path, title, and URL, and an item differs when the counts differ. Each differing item is marked **Safari only** or **Chrome only** when the other browser has none, or shows the count in each browser otherwise. Differing rows are colored as changes seen from the browser chosen in **Base Browser** next to the switch, which starts at Safari. Items only in the base browser are red with a minus sign, items only in the other browser are green with a plus sign, and items in both browsers with different counts are yellow. Switching the base swaps red and green. Folders that only contain differing items stay uncolored. The comparison does not infer item identity or sync direction. Order is not a difference; turn the switch off to compare order in **Bookmark Trees**.
+On the **Sync**, **History**, and **Settings** pages, plan IDs, operation IDs, the extension ID, the selected profile key, backup retention, and the share of items a change affects appear under the collapsed **Details** sections. ID differences from the baseline appear under **Details** in the sync preview only while sync is paused.
+
+The first read establishes the starting point and shows no changes. When an item changes and moves, both appear in **Recent Changes in Each Browser**. Use the sync preview to see which items match and where changes would apply.
+
+**Show Differences Only** is available once both browsers have been read successfully in this session. When it is on, both trees show only the items that differ between the browsers and the folders that contain them. Safari Favorites and the Chrome bookmarks bar, and the Safari Bookmarks Menu and Chrome Other bookmarks, count as the same place, so different root names are not differences. The app counts the items that share a folder path, title, and URL, and an item differs when the counts differ. Each differing item is marked **Safari only** or **Chrome only** when the other browser has none, or shows the count in each browser otherwise. Differing rows are colored as changes seen from the browser chosen in **Base Browser** next to the switch, which starts at Safari. Items only in the base browser are red with a minus sign, items only in the other browser are green with a plus sign, and items in both browsers with different counts are yellow. Switching the base swaps red and green. Folders that only contain differing items stay uncolored. The comparison does not infer item identity or sync direction. Order is not a difference; turn the switch off to compare order on the **Bookmarks** page.
 
 Comparison updates pause when all previously present URLs disappear or when the app detects malformed data, unknown items, or missing protected roots. Even after a successful read, the app asks for confirmation if at least 25 items disappeared or if the count exceeds `max(2, previous item count / 10)`, using integer division. It keeps the last successful observation while waiting for confirmation.
 
-Open **Sync** → **Preview** to check how many items disappeared from the browser and from the synced bookmarks. If the deletion was intentional, click **Confirm Deletion and Save Backup Before Read**. This saves the previous observation as HTML under `Acquisition Backups/` in `~/Library/Application Support/BookmarkBridge/`. You can then preview sync against the new observation. Use the browser’s standard import to recover from the HTML backup.
+Open the **Sync** page to check how many items disappeared from the browser and from the synced bookmarks. If the deletion was intentional, click **Confirm Deletion and Save Backup Before Read**. This saves the previous observation as HTML under `Acquisition Backups/` in `~/Library/Application Support/BookmarkBridge/`. You can then preview sync against the new observation. Use the browser’s standard import to recover from the HTML backup.
 
 ## Syncing all bookmarks
 
@@ -132,14 +137,14 @@ Sync covers every folder and bookmark under these two root pairs.
 The roots themselves, other items directly under Safari’s top level, the Reading List, and Chrome mobile bookmarks and administrator-managed bookmarks are outside sync scope.
 
 1. Choose **Refresh Safari** in the app and **Read and Send to App** in the Chrome extension. The first read of a new Chrome profile succeeds even if it has no bookmark URLs.
-2. In **Sync** → **Sync Settings**, click **Enable Sync**. Until you do, the app only reads both browsers and shows differences, and writes to neither browser.
-3. To leave out folders, URLs, or domains, add rules under **Exclude from Sync**.
-4. Click **Create Sync Preview** in **Sync Settings**. Check the full paths of the proposed changes for each browser and any reasons the plan is on hold.
+2. On the **Sync** page, click **Enable Sync**. Until you do, the app only reads both browsers and shows differences, and writes to neither browser.
+3. To leave out folders, URLs, or domains, add rules under **Exclude from Sync** on the **Settings** page.
+4. Click **Create Sync Preview** on the **Sync** page. Check the full paths of the proposed changes for each browser and any reasons the plan is on hold.
 5. Click **Approve Plan and Save Backup** after checking the scope. The approved plan will start on the next Chrome read. Click **Check and Apply Sync** in the extension to check immediately.
-6. Open **Operation History** in the app to verify the results for both browsers.
+6. Open **Operation History** on the **History** page to verify the results for both browsers.
 
 **Enable Sync** becomes available once both browsers have been read, the Chrome extension is connected, and each browser has exactly one root of each kind.
-If the app cannot identify the roots, it does not start sync and shows the reason under **Sync Status**. Examples include a root missing in either browser, two or more roots of the same kind, or a Chrome root that cannot be changed.
+If the app cannot identify the roots, it does not start sync and shows the reason under **Sync Status** on the **Sync** page. Examples include a root missing in either browser, two or more roots of the same kind, or a Chrome root that cannot be changed.
 If the roots cannot be identified after sync is enabled, sync is put on hold and the menu shows the reason. In both cases, reading and comparison keep working.
 There is no way to disable sync. To stop it, choose **Pause Sync** from the menu.
 
@@ -157,12 +162,12 @@ Sync pauses after a failed read or while a large drop awaits confirmation. After
 
 Before writing, the app saves snapshots of both browsers and operation IDs in SQLite. In Chrome, it creates an item with a temporary title and reads Chrome again to confirm the item ID before setting the final title. If the connection drops, the app compares the extension’s recorded attempt with a new bookmark tree before continuing. If it cannot verify that the item was created, it stops retries to prevent duplicates.
 
-If that happens, use **Preview** to find the affected item and temporary title in the Chrome profile you sync. The profile key is under **Sync Settings** → **Chrome Connection Details**. If you find an item with the temporary title, check whether it is the intended item. Set the final title in Chrome or clear out duplicates as appropriate. Record what you found and click **Record Findings and Close Plan for Review**. Operation History keeps the operation ID, recorded attempt, findings, and pre-apply backup. Run **Refresh Safari** and **Read and Send to App**, then review and approve a new preview. A mismatch between the planned and actual URL also puts sync on hold.
+If that happens, use the affected item and temporary title shown on the **Sync** page to find the item in the Chrome profile you sync. The profile key is under **Details** in the same section. If you find an item with the temporary title, check whether it is the intended item. Set the final title in Chrome or clear out duplicates as appropriate. Record what you found and click **Record Findings and Close Plan for Review**. Operation History keeps the operation ID, recorded attempt, findings, and pre-apply backup. Run **Refresh Safari** and **Read and Send to App**, then review and approve a new preview. A mismatch between the planned and actual URL also puts sync on hold.
 
 ### Excluding items from sync
 
-After enabling sync, open **Sync** → **Sync Settings** → **Exclude from Sync**. Choose a folder or enter a URL or domain pattern. Click **Add** to save it or **Delete** beside a rule to remove it.
-Complete or cancel the approved plan before editing rules. Create a new preview after editing. Expand **Excluded Items** to see the path and URL for each browser. Approve and complete the new plan to resume automatic sync.
+After enabling sync on the **Sync** page, open **Exclude from Sync** on the **Settings** page. Choose a folder or enter a URL or domain pattern. Click **Add** to save it or **Delete** beside a rule to remove it.
+Complete or cancel the approved plan before editing rules. Create a new preview on the **Sync** page after editing. Expand **Excluded Items** to see the path and URL for each browser. Approve and complete the new plan to resume automatic sync.
 
 A folder rule names a root pair followed by folder names below it. It excludes the matching folders and all their descendants. A rule for `Favorites / Bookmarks Bar / Work / Drafts` excludes the `Drafts` folder within `Work` directly under Favorites and the bookmarks bar in both browsers. Folders with the same names under the Bookmarks Menu and Other bookmarks are not excluded. All folders with the same path are excluded.
 
@@ -182,7 +187,7 @@ Quit Safari before applying changes to it. The app copies the original plist int
 
 ## Running in the background and pausing
 
-**Open at Login** is disabled by default. To enable it, place the app in a fixed location and select **Open at Login** from the menu. The menu shows the `SMAppService.mainApp` registration status, including approval requests and registration failures. Use **Open Login Items Settings** to check approval. Sample Mode leaves the registration alone.
+**Open at Login** is disabled by default. To enable it, place the app in a fixed location and turn on **Open at Login** on the **Settings** page. The switch reflects the `SMAppService.mainApp` registration status. Only when macOS needs your approval, the app cannot be found, or registration fails does an explanation and **Open Login Items Settings** appear below the switch. Use **Open Login Items Settings** to check approval. Sample Mode leaves the registration alone.
 
 **Pause Sync** stays in effect across app restarts. While paused, the app sends no new writes. Choose **Resume and Refresh** to request fresh reads. Commands already sent can finish while paused, so check Operation History and the current Chrome state. Chrome must be open with the extension running to refresh Chrome and resume sync.
 
@@ -192,7 +197,7 @@ After waking the Mac, the app pauses comparison and refreshes Safari. Chrome ref
 
 Backups store the full trees of both browsers before changes are applied. The app normally keeps the last 30 versions. If stored snapshots exceed 100 MiB, the app deletes the oldest completed records first. It can keep more than 30 versions to retain evidence for active plans or unresolved operations. If protected records reach the limit on their own, the app stops approving new plans that require backups. This limit applies to SQLite snapshots. The Safari Writer keeps copies of the original plist in `Safari Backups/`.
 
-Find the right version in **Sync** → **Operation History**. Each record shows the pre-apply observation time and counts by change type. **Operation Details** shows the Chrome profile key.
+Find the right version in **Operation History** on the **History** page. Each record shows the pre-apply observation time and counts by change type. **Details** in each record shows the Chrome profile key.
 
 1. Choose **Pause Sync** from the menu. Before importing a backup, check the results of commands already sent and complete or cancel any running plan. If item creation cannot be verified, record your findings and close the plan for review.
 2. Click **Export Full Trees and Operation History** for the version you want to recover and choose a location. The app creates a folder whose name starts with `BookmarkBridge-backup-` and writes `safari.html` and `chrome.html` with each browser’s full tree. The same folder also holds `journal.json`, `safari.json`, and `chrome.json`. They contain the full trees, item IDs, and plan details.
@@ -205,15 +210,15 @@ Use the HTML import for recovery. Leave Safari’s live `Bookmarks.plist` in pla
 Browsers can assign new IDs during import. Even when a name and URL match, a new ID may appear in the sync preview as a deletion and an addition.
 
 1. Keep sync paused. Run **Refresh Safari** in the app and **Read and Send to App** in the extension. If an acquisition needs confirmation, check the number of missing items. If the removal was intended, click **Confirm Deletion and Save Backup Before Read**.
-2. Click **Create Sync Preview** and review **ID Differences from the Baseline** and the proposed changes to both browsers. Keep sync paused if changed IDs would cause unwanted changes.
-3. **ID Differences from the Baseline** appears in the preview while sync is paused. It lists the browser, title, ID, and URL of each item. Each item is marked either **ID absent from baseline** or **Baseline ID missing from latest read**. An item with the same title and URL under both marks received a new ID during import. The other browser gets a deletion and an addition for that item. There is no way to rebuild the sync baseline and pair items again from a first sync. Check the preview before approving a plan that contains deletions. If it contains deletions you did not intend, do not approve it and keep sync paused.
+2. Click **Create Sync Preview** on the **Sync** page and review **ID Differences from the Baseline** under **Details** and the proposed changes to both browsers. Keep sync paused if changed IDs would cause unwanted changes.
+3. **ID Differences from the Baseline** appears under **Details** in the preview while sync is paused. It lists the browser, title, ID, and URL of each item. Each item is marked either **ID absent from baseline** or **Baseline ID missing from latest read**. An item with the same title and URL under both marks received a new ID during import. The other browser gets a deletion and an addition for that item. There is no way to rebuild the sync baseline and pair items again from a first sync. Check the preview before approving a plan that contains deletions. If it contains deletions you did not intend, do not approve it and keep sync paused.
 4. If the changes look right, choose **Resume and Refresh** to re-enable automatic sync. If you closed a plan for review, create and approve a fresh preview.
 
 ## Sync Log and Operation History
 
-Open **Sync** → **Sync Log** to see timestamped events from newest to oldest. The log covers Safari and Chrome reads, sync previews and approvals, and the application and verification of changes. Hold and error events show reasons such as the conflict count or a wait for Safari to quit. The log records when a command is prepared for Chrome and when another read confirms its result.
+Open **Sync Log** on the **History** page to see timestamped events from newest to oldest. The log covers Safari and Chrome reads, sync previews and approvals, and the application and verification of changes. Hold and error events show reasons such as the conflict count or a wait for Safari to quit. The log records when a command is prepared for Chrome and when another read confirms its result.
 
-**Operation History** shows results and recovery backups for each plan. Compare the plan ID under **Operation Details** with the ID in the Sync Log to trace the events for that plan.
+**Operation History** on the same page shows results and recovery backups for each plan. Compare the plan ID under **Details** in Operation History with the ID in the Sync Log to trace the events for that plan. The Sync Log shows each plan ID under **Details** in its row.
 
 The Sync Log stores the time and type of each event. Depending on the event, it also records the browser and counts, a categorized reason, or a plan ID. It excludes bookmark titles, URLs, domains, and folder paths. It also excludes profile keys, item IDs, raw errors, and manual findings. The latest 5,000 events are kept in SQLite on this Mac and survive app restarts. Operation History and backups contain the titles and URLs needed for recovery.
 
@@ -231,7 +236,7 @@ The Chrome extension sends the tree to the app on the same Mac through the Nativ
 
 ## Uninstall
 
-1. Disable **Open at Login** from the menu and quit BookmarkBridge.
+1. Turn off **Open at Login** on the **Settings** page and quit BookmarkBridge.
 2. Remove the BookmarkBridge extension on `chrome://extensions`.
 3. Delete `com.mjun0812.bookmarkbridge.json` from the registration directory. Standard Chrome uses `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`.
 4. Remove the built app and Native Host. If you granted Full Disk Access, revoke it in System Settings.

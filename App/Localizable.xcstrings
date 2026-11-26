@@ -571,22 +571,22 @@
         }
       }
     },
-    "Bookmark Trees": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "階層一覧"
-          }
-        }
-      }
-    },
     "BookmarkBridge needs Full Disk Access to read Safari bookmarks.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "Safariのブックマークを読むには、BookmarkBridgeへのフルディスクアクセスの許可が要ります。"
+          }
+        }
+      }
+    },
+    "Bookmarks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブックマーク"
           }
         }
       }
@@ -627,16 +627,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期計画を中止"
-          }
-        }
-      }
-    },
-    "Changes Since Last Read": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "前回観測からの変化"
           }
         }
       }
@@ -791,12 +781,12 @@
         }
       }
     },
-    "Chrome Connection Details": {
+    "Chrome Connection": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeの接続設定と詳細"
+            "value": "Chromeとの接続"
           }
         }
       }
@@ -887,16 +877,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期計画を保留終了"
-          }
-        }
-      }
-    },
-    "Compare and Sync Bookmarks": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ブックマーク比較と同期"
           }
         }
       }
@@ -1361,32 +1341,22 @@
         }
       }
     },
+    "Details": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詳細"
+          }
+        }
+      }
+    },
     "Enable Sync": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "同期を有効にする"
-          }
-        }
-      }
-    },
-    "Enable sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期を有効にする"
-          }
-        }
-      }
-    },
-    "Enable sync in Sync Settings to sync all bookmarks in both browsers.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「同期設定」で同期を有効にすると、両ブラウザのブックマーク全体を同期します。"
           }
         }
       }
@@ -1577,6 +1547,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "フォルダの削除とサブツリーの変更の競合"
+          }
+        }
+      }
+    },
+    "History": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "履歴"
           }
         }
       }
@@ -1951,16 +1931,6 @@
         }
       }
     },
-    "Open Sync Settings": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期設定を開く"
-          }
-        }
-      }
-    },
     "Open at Login": {
       "localizations": {
         "ja": {
@@ -2027,16 +1997,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "アプリの「同期」タブで同期を有効にしてください。"
-          }
-        }
-      }
-    },
-    "Operation Details": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "操作の詳細"
           }
         }
       }
@@ -2151,16 +2111,6 @@
         }
       }
     },
-    "Preview": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレビュー"
-          }
-        }
-      }
-    },
     "Previous parent folder  %@": {
       "localizations": {
         "ja": {
@@ -2237,6 +2187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "取得や保留、反映結果を新しい順に表示します。計画の詳細や復旧用バックアップは「操作記録」で確認できます。"
+          }
+        }
+      }
+    },
+    "Recent Changes in Each Browser": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラウザごとの直近の変化"
           }
         }
       }
@@ -2671,6 +2631,16 @@
         }
       }
     },
+    "Settings": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定"
+          }
+        }
+      }
+    },
     "Show Differences Only": {
       "localizations": {
         "ja": {
@@ -2721,6 +2691,16 @@
         }
       }
     },
+    "Startup": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起動"
+          }
+        }
+      }
+    },
     "Subtree conflicts overlap. Choose the same browser for overlapping conflicts.": {
       "localizations": {
         "ja": {
@@ -2761,32 +2741,12 @@
         }
       }
     },
-    "Sync Settings": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期設定"
-          }
-        }
-      }
-    },
     "Sync Status": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "同期の状態"
-          }
-        }
-      }
-    },
-    "Sync View": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期の表示"
           }
         }
       }
@@ -3607,6 +3567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "書き込み結果の確認を待っています。"
+          }
+        }
+      }
+    },
+    "What Syncs": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期するもの"
           }
         }
       }
