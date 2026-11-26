@@ -11,16 +11,6 @@
         }
       }
     },
-    "%@ • %@ • Position %lld": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ • %@ • 位置 %lld"
-          }
-        }
-      }
-    },
     "%lld items · %@": {
       "localizations": {
         "ja": {
@@ -1331,12 +1321,22 @@
         }
       }
     },
-    "Deleted (path from last sync)": {
+    "Delete the folder and its contents": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "削除済み (パスは前回同期時)"
+            "value": "フォルダと中身を削除する"
+          }
+        }
+      }
+    },
+    "Delete the item": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "項目を削除する"
           }
         }
       }
@@ -1381,6 +1381,16 @@
         }
       }
     },
+    "Destination": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移動先"
+          }
+        }
+      }
+    },
     "Destination folder conflict": {
       "localizations": {
         "ja": {
@@ -1397,6 +1407,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "詳細"
+          }
+        }
+      }
+    },
+    "Differences: %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "違い %lld件"
+          }
+        }
+      }
+    },
+    "Different position": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "位置が違う項目"
           }
         }
       }
@@ -1691,12 +1721,12 @@
         }
       }
     },
-    "Keep the current folder and its contents": {
+    "Keep the folder and its contents": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "フォルダと子孫の現在の状態を採用"
+            "value": "フォルダと中身を残す"
           }
         }
       }
@@ -1897,6 +1927,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "「同期」のページで、このブラウザとChrome拡張の組み合わせの同期をオンにしてください。"
+          }
+        }
+      }
+    },
+    "Only in this browser": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このブラウザにだけある項目"
           }
         }
       }
@@ -2371,6 +2411,16 @@
         }
       }
     },
+    "Same order: %lld items": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じ並び %lld件"
+          }
+        }
+      }
+    },
     "Sample Mode": {
       "localizations": {
         "ja": {
@@ -2511,16 +2561,6 @@
         }
       }
     },
-    "Show Both Versions": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "両方の内容を見る"
-          }
-        }
-      }
-    },
     "Show Contents": {
       "localizations": {
         "ja": {
@@ -2547,6 +2587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "差分だけ表示"
+          }
+        }
+      }
+    },
+    "Show Full Order": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "並び全体を見る"
           }
         }
       }
@@ -3281,6 +3331,16 @@
         }
       }
     },
+    "Title": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイトル"
+          }
+        }
+      }
+    },
     "Title conflict": {
       "localizations": {
         "ja": {
@@ -3367,6 +3427,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "オンにすると、最初の同期からやり直します。"
+          }
+        }
+      }
+    },
+    "URL": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URL"
           }
         }
       }
@@ -3477,16 +3547,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chrome拡張で「ブックマークを取得してアプリに送信」を実行してください。"
-          }
-        }
-      }
-    },
-    "Use the folder deletion (path from last sync)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フォルダの削除を採用 (パスは前回同期時)"
           }
         }
       }

@@ -616,8 +616,7 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(first.id.kind, .title)
         XCTAssertEqual(first.safariPath, "BookmarksBar / A / Safari title")
         XCTAssertEqual(first.chromePath, "Bookmarks Bar / A / Chrome title")
-        XCTAssertEqual(first.safariValue, "Safari title")
-        XCTAssertEqual(first.chromeValue, "Chrome title")
+        XCTAssertEqual(first.contents, .title(safari: "Safari title", chrome: "Chrome title"))
         XCTAssertTrue(conflict.sync?.chromeEdits.isEmpty == true)
         await assertApprovalRejected(actor, conflict, large: true, deletes: true)
         let partial = try await preview(actor, chrome: current, choices: [first.id: .chrome])
@@ -677,14 +676,46 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(conflict.id.kind, .order)
         XCTAssertEqual(conflict.safariPath, "BookmarksBar / A")
         XCTAssertEqual(conflict.chromePath, "Bookmarks Bar / A")
-        func titles(_ value: String) -> [Substring] {
-            value.split(separator: "\n").map { $0.prefix { $0 != " " } }
-        }
-        XCTAssertEqual(titles(conflict.safariValue), ["Two", "One", "Three"])
-        XCTAssertEqual(titles(conflict.chromeValue), ["One", "Three", "Two"])
+        guard case let .order(safari, chrome) = conflict.contents else { return XCTFail("An order conflict carries both orders") }
+        XCTAssertEqual(safari.map(\.title), ["Two", "One", "Three"])
+        XCTAssertEqual(chrome.map(\.title), ["One", "Three", "Two"])
         let chosen = try await preview(actor, chrome: reorderedChrome, choices: [conflict.id: .chrome])
         let items = try XCTUnwrap(chosen.sync?.desired.filter { $0.value.url != nil }.sorted { $0.value.position < $1.value.position })
         XCTAssertEqual(items.map(\.value.title), ["One", "Three", "Two"])
+    }
+
+    func testOrderConflictCarriesBothSidesAsItems() async throws {
+        let actor = try coordinator()
+        let children = defaultChildren() + [folderNode("f", "Folder F")]
+        _ = try seedSafari(a: children)
+        try await establishBaseline(actor, chrome: chromeTree(a: children))
+        _ = try seedSafari(a: [children[1], children[0], children[2], children[3]])
+        let result = try await preview(actor, chrome: chromeTree(a: [children[0], children[3], children[2], children[1]]))
+        let conflict = try XCTUnwrap(result.sync?.preview?.conflicts.first)
+        guard case let .order(safari, chrome) = conflict.contents else { return XCTFail("An order conflict carries both orders") }
+        XCTAssertEqual(safari.map(\.title), ["Two", "One", "Three", "Folder F"])
+        XCTAssertEqual(safari.map(\.url), ["https://sync.example/two", "https://sync.example/one", "https://sync.example/three", nil])
+        XCTAssertEqual(chrome.map(\.title), ["One", "Folder F", "Three", "Two"])
+        XCTAssertEqual(chrome.map(\.url), ["https://sync.example/one", nil, "https://sync.example/three", "https://sync.example/two"])
+        // Both browsers' copies of an item carry the same ID, so the two orders can be lined up.
+        XCTAssertEqual(safari.map(\.id), [chrome[3].id, chrome[0].id, chrome[2].id, chrome[1].id])
+        XCTAssertEqual(Set(safari.map(\.id)).count, 4)
+    }
+
+    func testDeletionConflictCarriesTheKeptItem() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        _ = try seedSafari(a: [leaf("one", "Edited in Safari", "one-edited"), leaf("two", "Two", "two"), leaf("three", "Three", "three")])
+        let withoutOne = chromeTree(a: [leaf("two", "Two", "two"), leaf("three", "Three", "three")])
+        let result = try await preview(actor, chrome: withoutOne)
+        let conflict = try XCTUnwrap(result.sync?.preview?.conflicts.first)
+        XCTAssertEqual(conflict.id.kind, .deletion)
+        guard case let .deletion(deletedIn, kept) = conflict.contents else { return XCTFail("A deletion conflict carries the kept item") }
+        XCTAssertEqual(deletedIn, .chrome)
+        XCTAssertEqual(kept.title, "Edited in Safari")
+        XCTAssertEqual(kept.url, "https://sync.example/one-edited")
+        XCTAssertEqual(kept.id, result.sync?.items.first { $0.safariID == "one" }?.id)
     }
 
     func testCancelledRunKeepsTheIDsOfAWriteAlreadyVerifiedInSafari() async throws {
