@@ -182,6 +182,70 @@ enum HistoryRow: Equatable, Identifiable {
     }
 }
 
+/// The two child orders of an order conflict, lined up like a side-by-side diff.
+/// Items keep their row when they belong to the longest run of items both browsers have in the same relative order.
+/// Every other item takes a row of its own, at its position in the browser that has it there. Positions start at 0.
+struct OrderDiff: Equatable {
+    enum Row: Equatable {
+        /// Each browser's own copy of the item, which can differ in title or URL.
+        case same(safari: Int, SyncConflict.Item, chrome: Int, SyncConflict.Item)
+        /// An item both browsers have, between different neighbors.
+        case moved(BrowserSource, position: Int, SyncConflict.Item)
+        case only(BrowserSource, position: Int, SyncConflict.Item)
+        /// Stands for `count` consecutive `same` rows.
+        case sameRun(count: Int)
+    }
+
+    let rows: [Row]
+    /// Moved items, each counted once, plus the items only one browser has.
+    let differences: Int
+
+    /// With `collapsing`, three or more `same` rows in a row become one `sameRun`.
+    init(safari: [SyncConflict.Item], chrome: [SyncConflict.Item], collapsing: Bool) {
+        // common[i][j] is the length of the longest common subsequence of safari[i...] and chrome[j...].
+        var common = Array(repeating: Array(repeating: 0, count: chrome.count + 1), count: safari.count + 1)
+        for i in safari.indices.reversed() {
+            for j in chrome.indices.reversed() {
+                common[i][j] = safari[i].id == chrome[j].id ? common[i + 1][j + 1] + 1 : max(common[i + 1][j], common[i][j + 1])
+            }
+        }
+        let safariIDs = Set(safari.map(\.id)), chromeIDs = Set(chrome.map(\.id))
+        var rows: [Row] = []
+        var i = 0, j = 0
+        while i < safari.count || j < chrome.count {
+            if i < safari.count, j < chrome.count, safari[i].id == chrome[j].id {
+                rows.append(.same(safari: i, safari[i], chrome: j, chrome[j]))
+                i += 1; j += 1
+            } else if j == chrome.count || (i < safari.count && common[i + 1][j] >= common[i][j + 1]) {
+                rows.append(chromeIDs.contains(safari[i].id) ? .moved(.safari, position: i, safari[i]) : .only(.safari, position: i, safari[i]))
+                i += 1
+            } else {
+                rows.append(safariIDs.contains(chrome[j].id) ? .moved(.chrome, position: j, chrome[j]) : .only(.chrome, position: j, chrome[j]))
+                j += 1
+            }
+        }
+        let moved = safariIDs.intersection(chromeIDs).count - common[0][0]
+        differences = moved + safariIDs.symmetricDifference(chromeIDs).count
+        self.rows = collapsing ? Self.collapsed(rows) : rows
+    }
+
+    private static func collapsed(_ rows: [Row]) -> [Row] {
+        var result: [Row] = []
+        var run: [Row] = []
+        func flush() {
+            result += run.count >= 3 ? [.sameRun(count: run.count)] : run
+            run = []
+        }
+        for row in rows {
+            if case .same = row { run.append(row); continue }
+            flush()
+            result.append(row)
+        }
+        flush()
+        return result
+    }
+}
+
 private extension SyncLogEvent {
     /// Older logs still hold read starts, successful reads, and the contents the app made, which History leaves out.
     var isListedInHistory: Bool {

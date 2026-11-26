@@ -894,45 +894,10 @@ private struct AttentionList: View {
         }
     }
 
-    /// Each conflict fits on one line with its choices, and the two versions stay folded away until they are needed.
     private func conflicts(_ conflicts: [SyncConflict]) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(conflicts) { conflict in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(conflict.id.kind.label).fontWeight(.medium)
-                        Text(conflict.safariPath.safariDisplayPath()).foregroundStyle(.secondary)
-                            .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        Spacer()
-                        ForEach(BrowserSource.allCases, id: \.self) { source in
-                            Button { model.chooseConflict(conflict.id, browser: source) } label: {
-                                Label("Use \(source.label)", systemImage: conflict.choice == source ? "checkmark.circle.fill" : "circle")
-                            }
-                            .disabled(conflict.choice == source)
-                        }
-                    }
-                    DisclosureGroup("Show Both Versions") {
-                        HStack(alignment: .top, spacing: 12) {
-                            version(of: conflict, in: .safari)
-                            version(of: conflict, in: .chrome)
-                        }.padding(.top, 4)
-                    }
-                    .font(.callout)
-                }
-            }
+        VStack(alignment: .leading, spacing: 16) {
+            ForEach(conflicts) { ConflictView(model: model, conflict: $0) }
         }
-    }
-
-    private func version(of conflict: SyncConflict, in source: BrowserSource) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(source.label).font(.headline)
-            Text(source == .safari ? conflict.safariPath.safariDisplayPath() : conflict.chromePath).fontWeight(.medium)
-            Text(source == .safari ? conflict.safariValue : conflict.chromeValue).foregroundStyle(.secondary)
-        }
-        .textSelection(.enabled)
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .topLeading)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var approval: some View {
@@ -1201,6 +1166,147 @@ private struct EditList: View {
                 }
             }.font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
         }
+    }
+}
+
+/// One conflict: its kind and location, then what each browser has, in a column under the button that keeps that version.
+private struct ConflictView: View {
+    @ObservedObject var model: PreviewModel
+    let conflict: SyncConflict
+    @State private var showsFullOrder = false
+
+    private static let movedSymbol = "arrow.up.arrow.down"
+    private static let onlySymbol = "plus.circle"
+
+    var body: some View {
+        let collapsed = orderDiff(collapsing: true)
+        let diff = showsFullOrder ? orderDiff(collapsing: false) : collapsed
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(conflict.id.kind.label).fontWeight(.semibold)
+                Spacer()
+                if let diff { Text("Differences: \(diff.differences)").foregroundStyle(.secondary) }
+            }
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 0) {
+                GridRow {
+                    ForEach(BrowserSource.allCases, id: \.self) { source in
+                        cell(source) {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Button { model.chooseConflict(conflict.id, browser: source) } label: {
+                                    Label("Use \(source.label)", systemImage: conflict.choice == source ? "checkmark.circle.fill" : "circle")
+                                }
+                                .disabled(conflict.choice == source)
+                                Text(source.label).font(.headline)
+                                // The two paths differ at least in the root name, and can differ further when only one browser moved or renamed a folder.
+                                let path = (source == .safari ? conflict.safariPath : conflict.chromePath).displayPath(for: source)
+                                Text(path).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(path)
+                            }.padding(.vertical, 4)
+                        }
+                    }
+                }
+                if let diff { orderRows(diff) } else { contentRows }
+            }
+            .font(.callout)
+            .textSelection(.enabled)
+            if let collapsed {
+                HStack(spacing: 16) {
+                    Label("Different position", systemImage: Self.movedSymbol).foregroundStyle(.orange)
+                    Label("Only in this browser", systemImage: Self.onlySymbol).foregroundStyle(.teal)
+                    Spacer()
+                    if collapsed.rows.contains(where: { if case .sameRun = $0 { true } else { false } }) {
+                        Toggle("Show Full Order", isOn: $showsFullOrder).toggleStyle(.checkbox)
+                    }
+                }
+                .font(.caption)
+            }
+        }
+    }
+
+    private func orderDiff(collapsing: Bool) -> OrderDiff? {
+        guard case let .order(safari, chrome) = conflict.contents else { return nil }
+        return OrderDiff(safari: safari, chrome: chrome, collapsing: collapsing)
+    }
+
+    private func orderRows(_ diff: OrderDiff) -> some View {
+        ForEach(Array(diff.rows.enumerated()), id: \.offset) { _, row in
+            GridRow {
+                ForEach(BrowserSource.allCases, id: \.self) { source in
+                    switch row {
+                    case let .same(safariPosition, safariItem, chromePosition, chromeItem):
+                        cell(source) {
+                            source == .safari ? orderItem(safariItem, position: safariPosition) : orderItem(chromeItem, position: chromePosition)
+                        }
+                    case let .moved(side, position, item) where side == source:
+                        cell(source, tint: .orange) { orderItem(item, position: position, mark: Self.movedSymbol, tint: .orange) }
+                    case let .only(side, position, item) where side == source:
+                        cell(source, tint: .teal) { orderItem(item, position: position, mark: Self.onlySymbol, tint: .teal) }
+                    case .moved, .only:
+                        cell(source) { Text(verbatim: "—").foregroundStyle(.tertiary) }
+                    case .sameRun(let count):
+                        cell(source) { Label("Same order: \(count) items", systemImage: "ellipsis").foregroundStyle(.secondary) }
+                    }
+                }
+            }
+        }
+    }
+
+    /// URLs are left to the tooltip so that a long URL does not widen the row.
+    private func orderItem(_ item: SyncConflict.Item, position: Int, mark: String? = nil, tint: Color = .primary) -> some View {
+        HStack(spacing: 6) {
+            Text(verbatim: "\(position + 1)").monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 22, alignment: .trailing)
+            Label(item.title, systemImage: item.url == nil ? "folder" : "bookmark").lineLimit(1)
+            Spacer(minLength: 0)
+            if let mark { Image(systemName: mark).foregroundStyle(tint) }
+        }
+        .help(item.url ?? "")
+    }
+
+    @ViewBuilder private var contentRows: some View {
+        GridRow {
+            ForEach(BrowserSource.allCases, id: \.self) { source in
+                cell(source) { content(in: source).padding(.vertical, 4) }
+            }
+        }
+    }
+
+    @ViewBuilder private func content(in source: BrowserSource) -> some View {
+        switch conflict.contents {
+        case let .title(safari, chrome):
+            value("Title", source == .safari ? safari : chrome)
+        case let .url(safari, chrome):
+            value("URL", source == .safari ? safari : chrome)
+        case let .parent(safari, chrome):
+            value("Destination", source == .safari ? safari.safariDisplayPath() : chrome)
+        case let .deletion(deletedIn, _) where deletedIn == source:
+            Label("Delete the item", systemImage: "trash")
+        case let .deletion(_, kept):
+            VStack(alignment: .leading, spacing: 2) {
+                Label(kept.title, systemImage: kept.url == nil ? "folder" : "bookmark")
+                if let url = kept.url { Text(url).font(.caption).foregroundStyle(.secondary) }
+            }
+        case let .subtree(deletedIn) where deletedIn == source:
+            Label("Delete the folder and its contents", systemImage: "trash")
+        case .subtree:
+            Label("Keep the folder and its contents", systemImage: "folder")
+        case .order:
+            EmptyView()
+        }
+    }
+
+    private func value(_ heading: LocalizedStringKey, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(heading).font(.caption).foregroundStyle(.secondary)
+            Text(value)
+        }
+    }
+
+    /// Each cell carries its column's background, so the chosen version reads as one column. `tint` marks a differing row.
+    private func cell(_ source: BrowserSource, tint: Color? = nil, @ViewBuilder content: () -> some View) -> some View {
+        content()
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(tint?.opacity(0.12) ?? .clear)
+            .background(conflict.choice == source ? Color.accentColor.opacity(0.12) : Color(nsColor: .controlBackgroundColor))
     }
 }
 

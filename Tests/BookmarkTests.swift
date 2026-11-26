@@ -18,6 +18,84 @@ final class BookmarkTests: XCTestCase {
     private func store() throws -> SnapshotStore { try SnapshotStore(url: directory.appendingPathComponent("observations.sqlite")) }
     private func tree() throws -> ParsedTree { try ChromeReader.parse(fixture("chrome-get-tree", "json")) }
 
+    func testOrderDiffAlignsCommonItemsAndMarksMovedOnes() {
+        let (a, b, c, d, e) = (orderItem("A"), orderItem("B"), orderItem("C"), orderItem("D"), orderItem("E"))
+        let diff = OrderDiff(safari: [a, b, c, d, e], chrome: [a, c, d, b, e], collapsing: false)
+        XCTAssertEqual(diff.rows, [
+            .same(safari: 0, a, chrome: 0, a),
+            .moved(.safari, position: 1, b),
+            .same(safari: 2, c, chrome: 1, c),
+            .same(safari: 3, d, chrome: 2, d),
+            .moved(.chrome, position: 3, b),
+            .same(safari: 4, e, chrome: 4, e),
+        ])
+        XCTAssertEqual(diff.differences, 1)
+    }
+
+    func testOrderDiffMarksItemsOnOneSide() {
+        let (a, b, c, d) = (orderItem("A"), orderItem("B"), orderItem("C"), orderItem("D"))
+        // Items are told apart by their sync IDs, so the same title on both sides is still two different items.
+        let safariOnly = orderItem("Same title"), chromeOnly = orderItem("Same title")
+        let diff = OrderDiff(safari: [a, safariOnly, b, c, d], chrome: [a, c, d, b, chromeOnly], collapsing: false)
+        XCTAssertEqual(diff.rows, [
+            .same(safari: 0, a, chrome: 0, a),
+            .only(.safari, position: 1, safariOnly),
+            .moved(.safari, position: 2, b),
+            .same(safari: 3, c, chrome: 1, c),
+            .same(safari: 4, d, chrome: 2, d),
+            .moved(.chrome, position: 3, b),
+            .only(.chrome, position: 4, chromeOnly),
+        ])
+        XCTAssertEqual(diff.differences, 3)
+    }
+
+    func testOrderDiffCollapsesLongCommonRuns() {
+        let items = (0..<6).map { orderItem("Item \($0)") }
+        let added = orderItem("Added")
+        let safari = Array(items[0..<3]) + [added] + Array(items[3...])
+        let collapsed = OrderDiff(safari: safari, chrome: items, collapsing: true)
+        XCTAssertEqual(collapsed.rows, [
+            .sameRun(count: 3),
+            .only(.safari, position: 3, added),
+            .sameRun(count: 3),
+        ])
+        XCTAssertEqual(collapsed.differences, 1)
+        let short = OrderDiff(safari: Array(safari.dropFirst()), chrome: Array(items.dropFirst()), collapsing: true)
+        XCTAssertEqual(short.rows, [
+            .same(safari: 0, items[1], chrome: 0, items[1]),
+            .same(safari: 1, items[2], chrome: 1, items[2]),
+            .only(.safari, position: 2, added),
+            .sameRun(count: 3),
+        ])
+        let full = OrderDiff(safari: safari, chrome: items, collapsing: false)
+        XCTAssertEqual(full.rows, [
+            .same(safari: 0, items[0], chrome: 0, items[0]),
+            .same(safari: 1, items[1], chrome: 1, items[1]),
+            .same(safari: 2, items[2], chrome: 2, items[2]),
+            .only(.safari, position: 3, added),
+            .same(safari: 4, items[3], chrome: 3, items[3]),
+            .same(safari: 5, items[4], chrome: 4, items[4]),
+            .same(safari: 6, items[5], chrome: 5, items[5]),
+        ])
+    }
+
+    func testOrderDiffShowsEachSidesOwnItem() {
+        let (a, b, c) = (orderItem("A"), orderItem("B"), orderItem("C"))
+        let chromeA = SyncConflict.Item(id: a.id, title: "A renamed in Chrome", url: "https://a-in-chrome.test")
+        let chromeB = SyncConflict.Item(id: b.id, title: "B renamed in Chrome", url: "https://b-in-chrome.test")
+        let diff = OrderDiff(safari: [a, b, c], chrome: [chromeA, c, chromeB], collapsing: false)
+        XCTAssertEqual(diff.rows, [
+            .same(safari: 0, a, chrome: 0, chromeA),
+            .moved(.safari, position: 1, b),
+            .same(safari: 2, c, chrome: 1, c),
+            .moved(.chrome, position: 2, chromeB),
+        ])
+    }
+
+    private func orderItem(_ title: String) -> SyncConflict.Item {
+        SyncConflict.Item(id: UUID(), title: title, url: "https://\(title.lowercased().replacingOccurrences(of: " ", with: "-")).test")
+    }
+
     func testParsersPreserveHierarchyOrderAndDuplicateURLs() throws {
         let chrome = try tree().nodes
         XCTAssertEqual(chrome.map(\.externalID), ["0", "1", "5", "6", "7", "8", "9", "2"])

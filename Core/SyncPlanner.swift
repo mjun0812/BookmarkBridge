@@ -58,11 +58,43 @@ struct SyncConflict: Identifiable, Sendable {
         let chrome: String?
     }
 
+    /// A bookmark or folder as one browser has it. `id` is the item's ID in sync, shared by both browsers' copies.
+    struct Item: Equatable, Sendable {
+        let id: UUID
+        let title: String
+        /// Nil for a folder.
+        let url: String?
+    }
+
+    /// What each browser has, so the page can show the two versions side by side.
+    enum Contents: Equatable, Sendable {
+        case title(safari: String, chrome: String)
+        case url(safari: String, chrome: String)
+        /// The paths of the destination folders.
+        case parent(safari: String, chrome: String)
+        /// The folder's children in each browser, in order.
+        case order(safari: [Item], chrome: [Item])
+        /// One browser deleted the item and the other edited it into `kept`.
+        case deletion(deletedIn: BrowserSource, kept: Item)
+        /// One browser deleted the folder and the other edited something inside it.
+        case subtree(deletedIn: BrowserSource)
+
+        var kind: Kind {
+            switch self {
+            case .title: .title
+            case .url: .url
+            case .parent: .parent
+            case .order: .order
+            case .deletion: .deletion
+            case .subtree: .subtree
+            }
+        }
+    }
+
     let id: ID
     let safariPath: String
     let chromePath: String
-    let safariValue: String
-    let chromeValue: String
+    let contents: Contents
     let choice: BrowserSource?
 }
 
@@ -301,11 +333,11 @@ enum SyncPlanner {
             return baseChildren[id] != orders[id] || (baseChildren[id] ?? []).contains { edited($0, on: side, orders: orders) }
         }
 
-        func conflict(_ kind: SyncConflict.Kind, at id: UUID, safariValue: String, chromeValue: String) -> BrowserSource {
-            let key = SyncConflict.ID(kind: kind, safari: lExternal[id], chrome: rExternal[id])
+        func conflict(_ contents: SyncConflict.Contents, at id: UUID) -> BrowserSource {
+            let key = SyncConflict.ID(kind: contents.kind, safari: lExternal[id], chrome: rExternal[id])
             conflicts.append(SyncConflict(id: key, safariPath: path(id, tree: l[id] == nil ? base : l, roots: safariRootNames),
                                           chromePath: path(id, tree: r[id] == nil ? base : r, roots: chromeRootNames),
-                                          safariValue: safariValue, chromeValue: chromeValue, choice: choices[key]))
+                                          contents: contents, choice: choices[key]))
             return choices[key] ?? .safari
         }
 
@@ -333,11 +365,7 @@ enum SyncPlanner {
         }
         var overlappingChoices = false
         for id in subtreeRoots {
-            let deletedOn = deletedFolders[id]!
-            let deleted = String(localized: "Use the folder deletion (path from last sync)")
-            let kept = String(localized: "Keep the current folder and its contents")
-            let choice = conflict(.subtree, at: id, safariValue: deletedOn == .safari ? deleted : kept,
-                                  chromeValue: deletedOn == .chrome ? deleted : kept)
+            let choice = conflict(.subtree(deletedIn: deletedFolders[id]!), at: id)
             // Nodes moved into or out of the folder belong to the choice as well.
             for groups in [baseChildren, lChildren, rChildren] {
                 var pending = [id]
@@ -366,14 +394,15 @@ enum SyncPlanner {
                 }
                 desired[id] = SyncValue(
                     title: merge(previous?.title, first.title, second.title) {
-                        conflict(.title, at: id, safariValue: first.title, chromeValue: second.title)
+                        conflict(.title(safari: first.title, chrome: second.title), at: id)
                     },
+                    // Both are bookmarks here: the guard above holds mixed types, and two folders have the same nil URL.
                     url: merge(previous.map(\.url), first.url, second.url) {
-                        conflict(.url, at: id, safariValue: first.url ?? String(localized: "Folder"), chromeValue: second.url ?? String(localized: "Folder"))
+                        conflict(.url(safari: first.url!, chrome: second.url!), at: id)
                     },
                     parent: merge(previous?.parent, first.parent, second.parent) {
-                        conflict(.parent, at: id, safariValue: path(first.parent, tree: l, roots: safariRootNames),
-                                 chromeValue: path(second.parent, tree: r, roots: chromeRootNames))
+                        conflict(.parent(safari: path(first.parent, tree: l, roots: safariRootNames),
+                                         chrome: path(second.parent, tree: r, roots: chromeRootNames)), at: id)
                     },
                     position: 0)
             case let (first?, nil):
@@ -383,7 +412,7 @@ enum SyncPlanner {
                     }
                     desired[id] = first
                 } else if edited(id, on: l, orders: lChildren),
-                          conflict(.deletion, at: id, safariValue: conflictValue(first), chromeValue: String(localized: "Deleted (path from last sync)")) == .safari {
+                          conflict(.deletion(deletedIn: .chrome, kept: item(id, in: l)), at: id) == .safari {
                     desired[id] = first
                 }
             case let (nil, second?):
@@ -393,7 +422,7 @@ enum SyncPlanner {
                     }
                     desired[id] = second
                 } else if edited(id, on: r, orders: rChildren),
-                          conflict(.deletion, at: id, safariValue: String(localized: "Deleted (path from last sync)"), chromeValue: conflictValue(second)) == .chrome {
+                          conflict(.deletion(deletedIn: .safari, kept: item(id, in: r)), at: id) == .chrome {
                     desired[id] = second
                 }
             case (nil, nil): break
@@ -418,8 +447,8 @@ enum SyncPlanner {
             } else if !stableConflict, let merged = order(members, stable: stableOrder, left: leftOrder, right: rightOrder) {
                 ordered = merged
             } else {
-                let choice = conflict(.order, at: parent, safariValue: orderValue(lChildren[parent] ?? [], tree: l),
-                                      chromeValue: orderValue(rChildren[parent] ?? [], tree: r))
+                let choice = conflict(.order(safari: (lChildren[parent] ?? []).map { item($0, in: l) },
+                                             chrome: (rChildren[parent] ?? []).map { item($0, in: r) }), at: parent)
                 let preferred = choice == .safari ? leftOrder : rightOrder
                 let other = choice == .safari ? rightOrder : leftOrder
                 ordered = order(members, stable: preferred, left: [], right: other)
@@ -524,12 +553,9 @@ enum SyncPlanner {
         return parts.reversed().joined(separator: " / ")
     }
 
-    private static func conflictValue(_ value: SyncValue) -> String {
-        String(localized: "\(value.title) • \(value.url ?? String(localized: "Folder")) • Position \(value.position + 1)")
-    }
-
-    private static func orderValue(_ ids: [UUID], tree: [UUID: SyncValue]) -> String {
-        ids.map { conflictValue(tree[$0]!) }.joined(separator: "\n")
+    private static func item(_ id: UUID, in tree: [UUID: SyncValue]) -> SyncConflict.Item {
+        let value = tree[id]!
+        return SyncConflict.Item(id: id, title: value.title, url: value.url)
     }
 
     private static func resembles(_ first: BookmarkNode, _ second: BookmarkNode) -> Bool {
