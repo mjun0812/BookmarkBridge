@@ -12,14 +12,13 @@ struct SourceViewState {
     var pendingDrop: (drop: AcquisitionDrop, installationID: UUID?)?
     var needsFullDiskAccess = false
     var canPreview: Bool { phase == .fresh }
-    var status: String {
-        switch phase {
-        case .waiting: return String(localized: "Not acquired")
-        case .saved: return String(localized: "Saved, awaiting refresh")
-        case .loading: return String(localized: "Reading")
-        case .fresh: return String(localized: "Last read succeeded")
-        case .failed: return pendingDrop == nil ? String(localized: "Read failed, comparison paused") : String(localized: "Awaiting confirmation")
+    /// The read state in a few words: the item count and time of the latest read, or why there is none.
+    var summary: String {
+        if phase == .failed { return pendingDrop == nil ? String(localized: "Can’t read") : String(localized: "Waiting for confirmation") }
+        guard let snapshot = observation?.current else {
+            return phase == .loading ? String(localized: "Reading") : String(localized: "Not read yet")
         }
+        return String(localized: "\(snapshot.nodes.count) items · \(snapshot.observedAt.shortDisplay)")
     }
 
     mutating func fail(_ error: Error, installationID: UUID? = nil) {
@@ -28,6 +27,90 @@ struct SourceViewState {
         pendingDrop = (error as? AcquisitionDrop).map { ($0, installationID) }
         needsFullDiskAccess = error as? AcquisitionError == .permissionDenied
     }
+}
+
+extension Date {
+    /// The time alone for today, otherwise the date and time.
+    var shortDisplay: String {
+        Calendar.current.isDateInToday(self) ? formatted(date: .omitted, time: .shortened) : formatted(date: .abbreviated, time: .shortened)
+    }
+}
+
+enum WindowPage: CaseIterable, Hashable {
+    case sync, bookmarks, history, settings
+}
+
+/// Something the person should look at or act on. The model lists these in the order the menu bar picks its first line from.
+enum SyncAttention: Equatable {
+    case startupFailed(reason: String)
+    case safariAccess
+    case safariUnreadable(reason: String)
+    case checkExtension(reason: String)
+    case acquisitionReview(BrowserSource, removed: Int, synced: Int?, folders: [String])
+    case uncertainCreate
+    case syncStopped(reason: String)
+    case quitSafari
+    case foldersUnavailable(reason: String)
+    case conflicts(Int)
+    case heldChanges
+    /// The count is nil when only the latest sync check reported the deletions and no sync preview holds them.
+    case deletions(Int?)
+    case firstSync
+    case reviewChanges
+    case unmatched(Int)
+
+    /// Unmatched items are set aside while the rest keeps syncing, so they never mark the menu bar.
+    var needsAction: Bool {
+        if case .unmatched = self { return false }
+        return true
+    }
+
+    var title: String {
+        switch self {
+        case .startupFailed: String(localized: "BookmarkBridge could not start")
+        case .safariAccess: String(localized: "Allow access to Safari")
+        case .safariUnreadable: String(localized: "Can’t read Safari")
+        case .checkExtension: String(localized: "Check the Chrome extension")
+        case .acquisitionReview(let browser, _, _, _): String(localized: "Many bookmarks disappeared from \(browser.label)")
+        case .uncertainCreate: String(localized: "Check the item created in Chrome")
+        case .syncStopped: String(localized: "Sync stopped. Review the details.")
+        case .quitSafari: String(localized: "Quit Safari to continue syncing")
+        case .foldersUnavailable: String(localized: "Check your bookmark folders")
+        case .conflicts(let count): String(localized: "Conflicts need your choice: \(count)")
+        case .heldChanges: String(localized: "Some changes need fixing before sync")
+        case .deletions(let count?): String(localized: "Deletions need your review: \(count)")
+        case .deletions(nil): String(localized: "Deletions need your review")
+        case .firstSync: String(localized: "Review the first sync")
+        case .reviewChanges: String(localized: "Review changes before syncing")
+        case .unmatched(let count): String(localized: "Items that can’t be matched: \(count)")
+        }
+    }
+
+    var detail: String? {
+        switch self {
+        case .startupFailed(let reason), .safariUnreadable(let reason), .checkExtension(let reason),
+             .syncStopped(let reason), .foldersUnavailable(let reason):
+            reason
+        case .safariAccess: String(localized: "BookmarkBridge needs Full Disk Access to read Safari bookmarks.")
+        case .acquisitionReview(_, let removed, let synced, let folders):
+            [String(localized: "Items missing since the last read: \(removed)."),
+             folders.isEmpty ? nil : String(localized: "Top-level folders missing since the last read: \(folders.formatted(.list(type: .and)))."),
+             synced.map { String(localized: "Missing items in the synced bookmarks: \($0).") } ?? String(localized: "Sync is not on for these bookmarks.")]
+                .compactMap { $0 }.joined(separator: " ")
+        case .uncertainCreate: nil
+        case .quitSafari: String(localized: "After you quit Safari, sync continues at Chrome’s next check, within about 2 minutes.")
+        case .conflicts, .heldChanges, .deletions, .firstSync, .reviewChanges:
+            String(localized: "Review them in Sync Preview below.")
+        case .unmatched:
+            String(localized: "These items are not synced because they cannot be paired one-to-one with items in the other browser. Delete the duplicates or make both the title and the URL the same, then refresh bookmarks to pair them on the next sync. Changing both the title and the URL adds each item to the other browser, and keeping only one of them the same does not resolve it.")
+        }
+    }
+}
+
+/// A failure that stops sync itself, such as a synced item moved outside the synced folders, apart from a failed read.
+struct SyncFailure: Equatable {
+    let reason: SyncLogReason
+    let message: String
 }
 
 @MainActor
@@ -41,9 +124,16 @@ final class PreviewModel: ObservableObject {
     @Published var applyPlan: ApplyPlan?
     @Published private(set) var recoveryIDChanges: [RecoveryIDChange]?
     @Published var applyHistory: [ApplyPlan] = []
-    @Published var applyMessage: String?
+    /// Why the person's last action failed. Success is not announced; the page itself shows the new state.
+    @Published var actionError: String?
+    @Published private(set) var syncFailure: SyncFailure?
+    @Published var page = WindowPage.sync
     @Published private var pollStatus: SyncPollStatus?
     @Published private var scopeSyncedAt: Date?
+    /// When a sync check last found both browsers already matching. Kept in memory only, beside the scope it was checked for.
+    @Published private var matchConfirmed: (scope: UUID, date: Date)?
+    /// A plan closed for review needs a newly approved preview before sync continues.
+    @Published private var reviewRequired = false
     @Published var largeApproved = false
     @Published var deletesApproved = false
     @Published var busyApplying = false
@@ -79,7 +169,8 @@ final class PreviewModel: ObservableObject {
     private var safariKey: SourceKey { SourceKey(source: .safari, profile: sample ? "sample" : "default") }
     private var chromeKey: SourceKey { SourceKey(source: .chrome, profile: sample ? "sample" : profile) }
 
-    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = .standard, safariURL: URL? = nil, sample: Bool = CommandLine.arguments.contains("--sample")) {
+    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = .standard, safariURL: URL? = nil, sample: Bool = CommandLine.arguments.contains("--sample"),
+         isSafariRunning: @escaping @Sendable (URL) -> Bool = { SafariWriter.isSafariRunningForLivePlist($0) }) {
         umask(0o077)
         self.sample = sample
         self.defaults = defaults
@@ -94,7 +185,7 @@ final class PreviewModel: ObservableObject {
         else {
             do {
                 let target = safariWritebackEnabled ? SafariSyncTarget(url: self.safariURL,
-                    backupDirectory: directory.appendingPathComponent("Safari Backups", isDirectory: true)) : nil
+                    backupDirectory: directory.appendingPathComponent("Safari Backups", isDirectory: true), isSafariRunning: isSafariRunning) : nil
                 let actor = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"), paused: monitoringPaused, safariTarget: target)
                 coordinator = actor
                 applyCoordinator = actor
@@ -183,6 +274,8 @@ final class PreviewModel: ObservableObject {
                 safariReadTask = nil
                 if sourceEpoch == epoch, !stopped {
                     safari.fail(error)
+                    // The last sync check no longer describes the browsers, and no new check can replace it until a read succeeds.
+                    pollStatus = nil
                     if safari.needsFullDiskAccess, !openedAccessGuideAutomatically {
                         openedAccessGuideAutomatically = true
                         requestAccessGuide()
@@ -215,35 +308,125 @@ final class PreviewModel: ObservableObject {
     }
 
     var canPause: Bool { !sample }
+    /// Sync Now reads Safari again; Chrome syncs at the extension's next check.
+    var canSyncNow: Bool { syncScopeMatches && !paused }
+
+    /// When the app last made sure both browsers match: a finished sync, or a sync check that found nothing to change.
     var lastSyncedAt: Date? {
-        guard scope?.chromeKey == chromeKey, installationID == nil || scope?.installationID == installationID else { return nil }
-        return scopeSyncedAt
+        guard let id = connectedScope?.id else { return nil }
+        let confirmed = matchConfirmed.flatMap { $0.scope == id ? $0.date : nil }
+        return [scopeSyncedAt, confirmed].compactMap { $0 }.max()
     }
 
-    var syncStatus: String {
+    /// The extension shows this as the time changes were last applied, so a check that found nothing to change does not move it.
+    private var lastAppliedAt: Date? { connectedScope == nil ? nil : scopeSyncedAt }
+
+    private var connectedScope: SyncScope? {
+        guard let scope, scope.chromeKey == chromeKey, installationID == nil || scope.installationID == installationID else { return nil }
+        return scope
+    }
+
+    private var approvedRun: ApplyPlan? { applyHistory.first { $0.status == "prepared" } }
+
+    /// Everything that needs the person, highest priority first. Derived from the current state each time, never stored.
+    var attention: [SyncAttention] {
+        var items: [SyncAttention] = []
+        if let startupError { items.append(.startupFailed(reason: startupError)) }
+        if canShowAccessGuide {
+            items.append(.safariAccess)
+        } else if safari.phase == .failed, safari.pendingDrop == nil {
+            items.append(.safariUnreadable(reason: safari.error ?? ""))
+        }
+        if chrome.phase == .failed, chrome.pendingDrop == nil {
+            items.append(.checkExtension(reason: chrome.error ?? ""))
+        } else if let pollStatus, pollStatus.phase == .reloadExtension {
+            items.append(.checkExtension(reason: pollStatus.message))
+        }
+        for browser in BrowserSource.allCases {
+            guard let pending = pendingDrop(for: browser) else { continue }
+            items.append(.acquisitionReview(browser, removed: pending.drop.removedIDs.count,
+                                            synced: pending.drop.syncedRemovalCount(scope: scope, installationID: pending.installationID),
+                                            folders: pending.drop.removedTopLevelFolders))
+        }
+        let uncertainCreate = approvedRun?.sync.map { $0.uncertainCreateAttempt != nil && $0.chromePending != nil } == true
+        if uncertainCreate { items.append(.uncertainCreate) }
+        if let syncFailure {
+            items.append(.syncStopped(reason: syncFailure.message))
+        } else if let pollStatus, pollStatus.phase == .review, !uncertainCreate {
+            items.append(.syncStopped(reason: pollStatus.message))
+        }
+        if pollStatus?.phase == .waitingForSafari { items.append(.quitSafari) }
+        if let syncRootIssue { items.append(.foldersUnavailable(reason: syncRootIssue)) }
+        if syncScopeMatches, !paused, approvedRun == nil { items += approvalAttention }
+        if let unmatched = applyPlan?.sync?.preview?.unmatched, !unmatched.isEmpty { items.append(.unmatched(unmatched.count)) }
+        return items
+    }
+
+    /// What must be approved before sync continues: from the sync preview when there is one, otherwise from the last sync check.
+    private var approvalAttention: [SyncAttention] {
+        var items: [SyncAttention] = []
+        var firstSync = false
+        var review = reviewRequired || scope?.ignore?.needsApproval == true
+        if let plan = applyPlan, plan.scope.id == scope?.id, let batch = plan.sync, let preview = batch.preview {
+            let unresolved = preview.conflicts.count { $0.choice == nil }
+            if unresolved > 0 { items.append(.conflicts(unresolved)) }
+            if !plan.held.isEmpty { items.append(.heldChanges) }
+            let deletions = (batch.safariEdits + batch.chromeEdits).count { $0.kind == .deleted }
+            if deletions > 0 { items.append(.deletions(deletions)) }
+            firstSync = batch.initial
+            review = review || plan.requiresLargeApproval
+        } else if let pollStatus, pollStatus.phase == .waitingForApproval {
+            switch pollStatus.logEvent {
+            case .conflict(let unresolved, let held):
+                if unresolved > 0 { items.append(.conflicts(unresolved)) }
+                if held > 0 { items.append(.heldChanges) }
+            case .held(.deleteApproval): items.append(.deletions(nil))
+            case .held(.firstApproval): firstSync = true
+            case .held(.largeApproval), .held(.rulesChanged), .held(.reviewClosed): review = true
+            default: break
+            }
+        }
+        if firstSync { items.append(.firstSync) }
+        else if review { items.append(.reviewChanges) }
+        return items
+    }
+
+    var needsAttention: Bool { attention.contains(where: \.needsAction) }
+
+    /// Sync is on and the latest sync check found both browsers matching, with nothing approved still waiting to apply.
+    var bothBrowsersMatch: Bool {
+        guard !sample, !paused, syncScopeMatches, chrome.canPreview, approvedRun == nil, let phase = pollStatus?.phase else { return false }
+        return phase == .upToDate || phase == .synced
+    }
+
+    /// The menu bar's first line: the most urgent item that needs the person, otherwise how sync is doing.
+    var statusLine: String {
+        if let item = attention.first(where: \.needsAction) { return item.title }
         if sample { return String(localized: "Sample Mode") }
-        if paused { return SyncPollStatus.paused.message }
-        if startupError != nil { return String(localized: "Could not start the sync service.") }
-        if let browser = BrowserSource.allCases.first(where: { pendingDrop(for: $0) != nil }) {
-            return String(localized: "Review the \(browser.label) acquisition in the Sync tab to see how many items disappeared.")
+        if paused { return String(localized: "Sync is paused") }
+        if !syncScopeMatches { return String(localized: "Sync is off") }
+        if bothBrowsersMatch {
+            return lastSyncedAt.map { String(localized: "Synced · Last sync \($0.shortDisplay)") } ?? String(localized: "Synced")
         }
-        if safari.phase == .failed { return String(localized: "Sync is paused because Safari could not be read. Open Comparison to see the error.") }
-        if chrome.phase == .failed { return String(localized: "Chrome could not be read or synced. Open Comparison to see the error.") }
-        if let pollStatus, chrome.canPreview || pollStatus.phase == .waitingForSafari { return pollStatus.message }
-        if chrome.canPreview, !syncEnabled {
-            return String(localized: "Open the Sync tab to enable sync.")
-        }
-        return SyncPollStatus.waitingForChrome.message
+        if chrome.canPreview, approvedRun != nil { return String(localized: "Syncing…") }
+        return String(localized: "Waiting for Chrome")
+    }
+
+    /// Opens the access guide when Safari access comes first; otherwise selects the Sync page for the window to show.
+    func performStatusLineAction() {
+        if attention.first(where: \.needsAction) == .safariAccess { requestAccessGuide() }
+        else { page = .sync }
     }
 
     func setPaused(_ value: Bool) async {
         guard !sample else { return }
         paused = value
         invalidateSyncInputs()
+        if value { syncFailure = nil }
         defaults.set(value, forKey: "monitorPaused")
         await applyCoordinator?.setPaused(value)
         guard paused == value else { return }
-        applyMessage = value ? String(localized: "Sync is paused. Operations already sent may still finish.") : String(localized: "Sync resumed. Both browsers will be read again.")
+        actionError = nil
         log.notice("Monitoring paused=\(value)")
         guard !value else { return }
         await refreshSafari()
@@ -272,9 +455,12 @@ final class PreviewModel: ObservableObject {
         await refreshSafari()
     }
 
-    private func expireChrome() {
-        guard chrome.phase == .fresh, let lastChromeSuccess, Date().timeIntervalSince(lastChromeSuccess) > 300 else { return }
+    /// `now` lets a test reach the deadline without waiting five minutes.
+    func expireChrome(now: Date = Date()) {
+        guard chrome.phase == .fresh, let lastChromeSuccess, now.timeIntervalSince(lastChromeSuccess) > 300 else { return }
         chrome.phase = .saved
+        // Until Chrome checks in again, the last sync check no longer describes the browsers.
+        pollStatus = nil
         chrome.error = String(localized: "Waiting for the next scheduled Chrome read. Check that Chrome is open and the extension is connected.")
         syncEvents?.record(.held(.waitingForChrome))
         applyPlan = nil
@@ -394,6 +580,7 @@ final class PreviewModel: ObservableObject {
             chromeGeneration = UUID()
             logAcquisitionError(error, browser: .chrome)
             chrome.fail(error)
+            pollStatus = nil
             applyPlan = nil
             return encodeResponse(UUID(), type: "rejected", accepted: false, error: error.localizedDescription)
         }
@@ -408,6 +595,7 @@ final class PreviewModel: ObservableObject {
         let key = chromeKey
         chrome.pendingDrop = nil
         var processingApply = false
+        var planning = false
         do {
             try message.validate()
             guard let coordinator else { throw AcquisitionError.transport }
@@ -419,6 +607,7 @@ final class PreviewModel: ObservableObject {
                 return encodeResponse(message.requestId, type: "pong", accepted: true)
             case .readError:
                 chrome.phase = .failed
+                pollStatus = nil
                 applyPlan = nil
                 chrome.error = String(localized: "Could not read Chrome bookmarks. Check the connection and try again.")
                 syncEvents?.record(.error(.chromeAcquisition, .browserRead))
@@ -449,14 +638,13 @@ final class PreviewModel: ObservableObject {
                     let status = error is AcquisitionDrop
                         ? SyncPollStatus(.acquisitionReview, error.localizedDescription)
                         : SyncPollStatus(.safariUnavailable, String(localized: "Changes are on hold because Safari could not be read. The app will check again on the next scheduled read."))
-                    applyMessage = status.message
                     return encodeSyncResponse(message.requestId, count: tree.nodes.count,
                         status: status, error: error.localizedDescription)
                 }
                 guard chromeGeneration == generation, !paused, !stopped else {
                     return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: paused ? .paused : .waitingForChrome)
                 }
-                processingApply = true
+                planning = true
                 let (command, status) = try await applyCoordinator.poll(safari: source.current, chrome: observation.current,
                     installationID: identity, receipt: message.receipt,
                     executionProtocol: message.executionProtocol, attempt: message.attempt)
@@ -465,7 +653,8 @@ final class PreviewModel: ObservableObject {
                     return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: paused ? .paused : .waitingForChrome)
                 }
                 pollStatus = status
-                applyMessage = status.message
+                syncFailure = nil
+                if status.phase == .upToDate, let id = scope?.id { matchConfirmed = (id, Date()) }
                 if let command {
                     syncEvents?.record(.chromeCommand(SyncLogPhase(rawValue: command.phase)), planID: status.planID)
                 }
@@ -485,6 +674,19 @@ final class PreviewModel: ObservableObject {
                 return encodeResponse(message.requestId, type: "snapshotReceived", accepted: true, count: tree.nodes.count)
             }
         } catch {
+            // The check failed while planning from reads that both succeeded, so the cause lies in the bookmarks, not in reading Chrome.
+            if planning {
+                if chromeGeneration == generation, !stopped {
+                    // Approvals and waits reported by the previous check would otherwise stay listed beside the failure.
+                    pollStatus = nil
+                    reportSyncFailure(error)
+                    clearSyncPreview()
+                } else {
+                    syncEvents?.record(.error(.sync, SyncLogReason(error)))
+                }
+                log.error("Sync check failed while planning")
+                return encodeResponse(message.requestId, type: "rejected", accepted: false, error: error.localizedDescription)
+            }
             let drop = error as? AcquisitionDrop
             if processingApply {
                 syncEvents?.record(.error(.sync, SyncLogReason(error)))
@@ -495,6 +697,7 @@ final class PreviewModel: ObservableObject {
             }
             if chromeGeneration == generation {
                 chrome.fail(error, installationID: message.installationID)
+                pollStatus = nil
                 clearSyncPreview()
                 if drop != nil, message.attempt != nil || message.receipt != nil {
                     await restoreApplyState()
@@ -509,11 +712,18 @@ final class PreviewModel: ObservableObject {
         }
     }
 
+    /// Records the failure in the sync log only when its reason changed, so repeated checks failing the same way leave one entry.
+    private func reportSyncFailure(_ error: Error) {
+        let failure = SyncFailure(reason: SyncLogReason(error), message: error.localizedDescription)
+        if failure.reason != syncFailure?.reason { syncEvents?.record(.error(.sync, failure.reason)) }
+        syncFailure = failure
+    }
+
     private func encodeSyncResponse(_ id: UUID, count: Int? = nil, status: SyncPollStatus, command: ChromeCommand? = nil, error: String? = nil) -> Data {
         try! JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: id,
             type: error == nil ? "applyCommand" : "rejected", accepted: error == nil, nodeCount: count, error: error,
             command: command, syncPhase: status.phase,
-            lastSyncedAt: lastSyncedAt.map { Int64($0.timeIntervalSince1970 * 1000) }))
+            lastSyncedAt: lastAppliedAt.map { Int64($0.timeIntervalSince1970 * 1000) }))
     }
 
     private func acceptChrome(_ observation: Observation, identity: UUID?) {
@@ -563,11 +773,18 @@ final class PreviewModel: ObservableObject {
             case .chrome: acceptChrome(observation, identity: pending.installationID)
             }
             pollStatus = nil
-            applyMessage = String(localized: "Saved a backup from before the \(browser.label) read. Check the proposed changes in the sync preview.")
+            actionError = nil
         } catch {
             syncEvents?.record(.error(.acquisitionConfirmation, SyncLogReason(error)))
-            applyMessage = error.localizedDescription
+            actionError = error.localizedDescription
         }
+    }
+
+    /// The saved scope belongs to this Safari data and Chrome profile. Until the extension first connects after launch, its
+    /// installation is unknown and is not compared, so sync that is on is not shown as off in the meantime.
+    var syncScopeMatches: Bool {
+        guard let scope else { return false }
+        return scope.safariKey == safariKey && scope.chromeKey == chromeKey && (installationID == nil || scope.installationID == installationID)
     }
 
     /// The saved scope belongs to this Safari data, Chrome profile, and extension installation.
@@ -619,7 +836,7 @@ final class PreviewModel: ObservableObject {
 
     func addIgnorePattern(_ pattern: String) async -> Bool {
         do { return await editIgnoreRule(try SyncIgnoreRule(pattern: pattern), adding: true) }
-        catch { applyMessage = error.localizedDescription; return false }
+        catch { actionError = error.localizedDescription; return false }
     }
 
     @discardableResult
@@ -627,7 +844,7 @@ final class PreviewModel: ObservableObject {
         guard canEditIgnoreRules, let scope, let actor = applyCoordinator else { return false }
         var rules = scope.ignore?.rules ?? []
         if adding {
-            guard !rules.contains(rule) else { applyMessage = String(localized: "This exclusion rule already exists."); return false }
+            guard !rules.contains(rule) else { actionError = String(localized: "This exclusion rule already exists."); return false }
             rules.append(rule)
         } else {
             rules.removeAll { $0 == rule }
@@ -638,9 +855,9 @@ final class PreviewModel: ObservableObject {
             self.scope = try await actor.updateIgnoreRules(rules, for: scope)
             clearSyncPreview()
             pollStatus = nil
-            applyMessage = String(localized: "Exclusion rules saved. Create a new sync preview.")
+            actionError = nil
             return true
-        } catch { applyMessage = error.localizedDescription; return false }
+        } catch { actionError = error.localizedDescription; return false }
     }
 
     var canApproveSync: Bool {
@@ -657,12 +874,14 @@ final class PreviewModel: ObservableObject {
                 let changedScope = scope?.id != state.scope?.id
                 scope = state.scope
                 if let plan = applyPlan, changedScope || plan.scope.ignore != state.scope?.ignore { clearSyncPreview() }
+                if changedScope { syncFailure = nil }
                 scopeSyncedAt = state.lastSyncedAt
+                reviewRequired = state.reviewRequired
                 applyHistory = state.history
             }
         } catch {
             syncEvents?.record(.error(.history, SyncLogReason(error)))
-            applyMessage = error.localizedDescription
+            actionError = error.localizedDescription
         }
     }
 
@@ -675,14 +894,16 @@ final class PreviewModel: ObservableObject {
             let enabled = try await actor.enableSync(safari: source, chrome: target, installationID: identity)
             if scope?.id != enabled.id {
                 scopeSyncedAt = nil
+                reviewRequired = false
+                syncFailure = nil
                 pollStatus = .initialApproval
             }
             scope = enabled
             clearSyncPreview()
-            applyMessage = String(localized: "Sync enabled. Add exclusion rules if needed, then create a sync preview.")
+            actionError = nil
         } catch {
             syncEvents?.record(.error(.syncEnablement, SyncLogReason(error)))
-            applyMessage = error.localizedDescription
+            actionError = error.localizedDescription
         }
     }
 
@@ -717,7 +938,8 @@ final class PreviewModel: ObservableObject {
             clearSyncPreview()
             recoveryIDChanges = idChanges
             applyPlan = plan
-            applyMessage = nil
+            syncFailure = nil
+            actionError = nil
             if let batch = plan.sync, let preview = batch.preview {
                 syncEvents?.record(.preview(safari: batch.safariEdits.count, chrome: batch.chromeEdits.count), planID: plan.id)
                 let unresolved = preview.conflicts.count { $0.choice == nil }
@@ -728,7 +950,7 @@ final class PreviewModel: ObservableObject {
         } catch {
             syncEvents?.record(.error(.preview, SyncLogReason(error)))
             clearSyncPreview()
-            applyMessage = error.localizedDescription
+            actionError = error.localizedDescription
         }
     }
 
@@ -747,11 +969,11 @@ final class PreviewModel: ObservableObject {
             try await actor.approveSync(plan, largeApproved: largeApproved, deletesApproved: deletesApproved)
             clearSyncPreview()
             pollStatus = .waitingForChrome
-            applyMessage = String(localized: "The backup and operation history were saved. Changes will be verified and applied on the next Chrome read.")
+            actionError = nil
             await restoreApplyState()
         } catch {
             syncEvents?.record(.error(.approval, SyncLogReason(error)), planID: plan.id)
-            applyMessage = error.localizedDescription
+            actionError = error.localizedDescription
         }
     }
 
@@ -760,11 +982,11 @@ final class PreviewModel: ObservableObject {
         do {
             try await applyCoordinator?.cancelApply()
             pollStatus = nil
-            applyMessage = nil
+            actionError = nil
             await restoreApplyState()
         } catch {
             syncEvents?.record(.error(.cancel, SyncLogReason(error)))
-            applyMessage = error.localizedDescription
+            actionError = error.localizedDescription
         }
     }
 
@@ -775,11 +997,11 @@ final class PreviewModel: ObservableObject {
         do {
             try await actor.closeUncertainCreate(runID: runID, operationID: operationID, finding: finding)
             invalidateSyncInputs()
-            applyMessage = String(localized: "The plan was closed for review. Use “Refresh Safari” and manually send bookmarks from the Chrome extension, then create a new preview.")
+            actionError = nil
             await restoreApplyState()
         } catch {
             syncEvents?.record(.error(.closeReview, SyncLogReason(error)), planID: runID)
-            applyMessage = error.localizedDescription
+            actionError = error.localizedDescription
         }
     }
 
@@ -795,8 +1017,8 @@ final class PreviewModel: ObservableObject {
         do {
             let directory = try await actor.exportBackup(id, to: parent)
             NSWorkspace.shared.activateFileViewerSelecting([directory])
-            applyMessage = String(localized: "Backup exported. See the README for manual recovery steps.")
-        } catch { applyMessage = error.localizedDescription }
+            actionError = nil
+        } catch { actionError = error.localizedDescription }
     }
 
     func stop() {

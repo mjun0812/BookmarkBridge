@@ -13,7 +13,7 @@ struct AcquisitionDrop: LocalizedError {
     }
 
     var errorDescription: String? {
-        String(localized: "Items missing from \(previous.key.source.label) since the last read: \(removedIDs.count). If the deletions were intentional, confirm them in the BookmarkBridge Sync tab.")
+        String(localized: "Items missing from \(previous.key.source.label) since the last read: \(removedIDs.count). If the deletions were intentional, confirm them on the Sync page in BookmarkBridge.")
     }
 
     /// Missing items among both root pairs and everything under them, or nil when sync is not enabled for this browser.

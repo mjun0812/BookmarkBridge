@@ -63,7 +63,7 @@ struct ApplyHold: Codable, Equatable, Sendable {
         case .invalidHierarchy:
             String(localized: "The selected changes would create a missing parent or a folder cycle. Check the hierarchy in both browsers.")
         case .unresolvedCreate:
-            String(localized: "An item creation is unresolved. Check Operation History and the temporary title.")
+            String(localized: "An item creation is unresolved. Check History and the temporary title.")
         case .excludedDescendant(let browser, let path):
             String(localized: "A change in \(browser.label) was put on hold because the folder contains excluded items. \(path)")
         case .returningDeletion(let browser, let path):
@@ -319,11 +319,13 @@ enum ChromePlanner {
 }
 
 extension SyncCoordinator {
-    func applyState() throws -> (scope: SyncScope?, history: [ApplyPlan], lastSyncedAt: Date?) {
+    /// `reviewRequired` is true after a plan was closed for review, until a new preview is approved for the scope.
+    func applyState() throws -> (scope: SyncScope?, history: [ApplyPlan], lastSyncedAt: Date?, reviewRequired: Bool) {
         try store.prepareApplyStorage()
         let scope = try store.savedScope()
         let lastSyncedAt = try scope.flatMap { try store.lastSyncedAt(for: $0) }
-        return (scope, try store.applyHistory(), lastSyncedAt)
+        let reviewRequired = try scope.map { try store.requiresSyncReview(for: $0) } ?? false
+        return (scope, try store.applyHistory(), lastSyncedAt, reviewRequired)
     }
 
     /// Saves both root pairs of these browsers as the sync scope. The same connection keeps its scope, baseline, and exclusion rules;
@@ -367,7 +369,7 @@ extension SyncCoordinator {
         guard var run = try store.activeRun() else { return }
 
         if let batch = run.sync, batch.chromePending != nil || batch.staged || batch.expectedSafari != nil {
-            throw ApplyError.stopped(String(localized: "The write result is awaiting verification. Refresh bookmarks and check Operation History and the backup."), reason: .resultPending)
+            throw ApplyError.stopped(String(localized: "The write result is awaiting verification. Refresh bookmarks and check History and the backup."), reason: .resultPending)
         }
         if let batch = run.sync { run.links = batch.links(in: run) }
         run.status = "held"
