@@ -276,12 +276,14 @@ private extension DiffMark {
 
 private struct HistoryPage: View {
     @ObservedObject var model: PreviewModel
+    @State private var entries: [SyncLogEntry]?
+    @State private var loadFailed = false
+    @State private var retry = 0
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 32) {
-                operationHistory
-                SyncLogSection(log: model.syncEvents)
+            VStack(alignment: .leading, spacing: 24) {
+                list
                 DisclosureGroup {
                     HStack(alignment: .top, spacing: 20) {
                         ChangesPane(source: .safari, state: model.safari)
@@ -290,159 +292,212 @@ private struct HistoryPage: View {
                 } label: {
                     Text("Recent Changes in Each Browser").font(.headline)
                 }
-            }.padding(20)
-        }
-    }
-
-    private var operationHistory: some View {
-        LazyVStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Operation History").font(.title2.weight(.semibold))
-                Text("See the results and recovery backups for each plan. The Sync Log shows the events leading up to each result.")
-                    .foregroundStyle(.secondary)
                 DisclosureGroup("Details") {
                     Text("Backups normally retain up to 30 versions and 100 MiB of snapshots. Evidence for unresolved operations is kept.")
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 4)
                 }
-            }
-            if model.applyHistory.isEmpty {
-                ContentUnavailableView("No operation history yet", systemImage: "clock",
-                                       description: Text("Approved sync plans and their pre-apply backups will appear here."))
-                    .frame(maxWidth: .infinity, minHeight: 200)
-            }
-            ForEach(model.applyHistory) { run in
-                GroupBox {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if let batch = run.sync {
-                            changeCounts(batch.safariEdits.map(\.kind), destination: .safari)
-                            changeCounts(batch.chromeEdits.map(\.kind), destination: .chrome)
-                        }
-                        if let message = run.statusDetail { Text(message).foregroundStyle(.secondary) }
-                        Button("Export Full Trees and Operation History") { Task { await model.exportBackup(run.id) } }
-                        DisclosureGroup("Details") {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(Array(run.held.enumerated()), id: \.offset) { _, reason in Text(reason.label).foregroundStyle(.orange) }
-                                if let batch = run.sync {
-                                    if let review = run.createReview, let command = batch.chromePending {
-                                        UncertainCreateEvidence(path: batch.chromeEdits[batch.chromeIndex].path, command: command)
-                                        Text("Operation ID  \(command.operationID.uuidString)").font(.caption).textSelection(.enabled)
-                                        Text("Reviewed at \(review.recordedAt.formatted(date: .numeric, time: .standard))").font(.caption)
-                                        Text(review.finding).textSelection(.enabled)
-                                    }
-                                    let safariStatus = batch.safariEdits.isEmpty || batch.safariVerified ? String(localized: "Verified") : String(localized: "Awaiting verification")
-                                    Text("Safari: \(batch.safariEdits.count) (\(safariStatus)) / Chrome: \(batch.chromeIndex)/\(batch.chromeEdits.count)")
-                                        .font(.caption)
-                                    if !batch.safariEdits.isEmpty {
-                                        Text("Changes to Safari").font(.headline)
-                                        EditList(changes: batch.safariEdits, destination: .safari)
-                                    }
-                                    if !batch.chromeEdits.isEmpty {
-                                        Text("Changes to Chrome").font(.headline)
-                                        EditList(changes: batch.chromeEdits, destination: .chrome)
-                                    }
-                                }
-                                Text("Chrome profile key  \(run.scope.chromeKey.profile)").font(.caption).textSelection(.enabled)
-                                Text("Plan ID  \(run.id.uuidString)").font(.caption).textSelection(.enabled)
-                            }.padding(.top, 8)
-                        }.padding(.leading, 24)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                } label: {
-                    HStack {
-                        historyStatus(run.status)
-                        Text(run.backupObservedAt.map { String(localized: "Before apply  \($0.formatted(date: .numeric, time: .standard))") } ?? String(localized: "Pre-Apply Backup"))
-                            .font(.headline)
-                    }
-                }
-            }
+            }.padding(20)
         }
-    }
-
-    @ViewBuilder private func historyStatus(_ status: String) -> some View {
-        switch status {
-        case "complete": StatusBadge(String(localized: "Verified"), icon: "checkmark.circle", color: .green)
-        case "prepared": StatusBadge(String(localized: "Awaiting apply"), icon: "clock", color: .blue)
-        case "reviewed": StatusBadge(String(localized: "Closed for review"), icon: "checkmark.circle", color: .secondary)
-        case "partial": StatusBadge(String(localized: "Partially applied"), icon: "exclamationmark.triangle", color: .orange)
-        default: StatusBadge(String(localized: "On hold"), icon: "exclamationmark.triangle", color: .orange)
-        }
-    }
-
-    private func changeCounts(_ kinds: [ChangeKind], destination: BrowserSource) -> some View {
-        HStack {
-            Text(destination.label).font(.callout.weight(.semibold)).frame(width: 58, alignment: .leading)
-            if kinds.isEmpty { Text("No changes").font(.callout).foregroundStyle(.secondary) }
-            else { ChangeSummary(kinds: kinds) }
-        }
-    }
-}
-
-private struct SyncLogSection: View {
-    let log: SyncEventLog?
-    @State private var entries: [SyncLogEntry]?
-    @State private var loadFailed = false
-    @State private var retry = 0
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Sync Log").font(.title2.weight(.semibold))
-                Text("Reads, holds, and results are shown newest first. See Operation History for plan details and recovery backups.")
-                    .foregroundStyle(.secondary)
-            }
-            if log == nil {
-                ContentUnavailableView("Could not open the sync log", systemImage: "exclamationmark.circle",
-                                       description: Text("Check the app storage location."))
-                    .frame(maxWidth: .infinity, minHeight: 200)
-            } else if loadFailed {
-                ContentUnavailableView {
-                    Label("Could not load the sync log", systemImage: "exclamationmark.circle")
-                } actions: {
-                    Button("Reload") { retry += 1 }
-                }
-                .frame(maxWidth: .infinity, minHeight: 200)
-            } else if let entries {
-                if entries.isEmpty {
-                    ContentUnavailableView("No sync events yet", systemImage: "clock",
-                                           description: Text("Events will appear here after a browser is read."))
-                        .frame(maxWidth: .infinity, minHeight: 200)
-                } else {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(entries) { entry in
-                            let text = entry.event.text
-                            HStack(alignment: .top, spacing: 16) {
-                                Text(entry.date, format: .dateTime.year().month().day().hour().minute().second())
-                                    .monospacedDigit().foregroundStyle(.secondary)
-                                    .frame(width: 180, alignment: .leading)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(text.title).fontWeight(.medium)
-                                    if let detail = text.detail { Text(detail).foregroundStyle(.secondary) }
-                                    if let planID = entry.planID {
-                                        DisclosureGroup("Details") {
-                                            Text("Plan ID  \(planID.uuidString)").font(.caption).foregroundStyle(.secondary)
-                                                .textSelection(.enabled)
-                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                        }
-                                        .font(.caption)
-                                    }
-                                }
-                            }.padding(.vertical, 8)
-                            Divider()
-                        }
-                    }
-                }
-            } else {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 200)
-            }
-        }.task(id: retry) {
-            guard let log else { return }
+        .task(id: retry) {
+            guard let log = model.syncEvents else { return }
             loadFailed = false
             do {
                 for try await value in log.updates() { entries = value }
             } catch {
                 if !Task.isCancelled { loadFailed = true }
             }
+        }
+    }
+
+    /// Syncs stay listed from the saved plans when the event log cannot be read, only without their steps.
+    @ViewBuilder private var list: some View {
+        if model.syncEvents == nil {
+            Label("Could not open History. Check the app storage location.", systemImage: "exclamationmark.circle").foregroundStyle(.red)
+        } else if loadFailed {
+            HStack {
+                Label("Could not load History", systemImage: "exclamationmark.circle").foregroundStyle(.red)
+                Button("Reload") { retry += 1 }
+            }
+        }
+        if entries == nil, model.syncEvents != nil, !loadFailed {
+            ProgressView().frame(maxWidth: .infinity, minHeight: 120)
+        } else {
+            let rows = model.historyRows(entries ?? [])
+            // With the log unreadable, an empty list does not mean nothing has synced.
+            if rows.isEmpty, model.syncEvents != nil, !loadFailed {
+                Text("No syncs yet.").foregroundStyle(.secondary)
+            }
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(days(rows), id: \.day) { day in
+                    Text(title(of: day.day)).font(.headline).foregroundStyle(.secondary).padding(.top, 12).padding(.bottom, 4)
+                    ForEach(day.rows) { row in
+                        switch row {
+                        case .sync(let planID, let date, let status, let events):
+                            if let run = model.applyHistory.first(where: { $0.id == planID }) {
+                                SyncHistoryRowView(model: model, run: run, date: date, status: status, events: events)
+                            }
+                        case .event(let entry, let count, let firstAt): HistoryEventRow(entry: entry, count: count, firstAt: firstAt)
+                        }
+                        Divider()
+                    }
+                }
+            }
+        }
+    }
+
+    /// Rows are already newest first, so each day's rows follow one another.
+    private func days(_ rows: [HistoryRow]) -> [(day: Date, rows: [HistoryRow])] {
+        var days: [(day: Date, rows: [HistoryRow])] = []
+        for row in rows {
+            let day = Calendar.current.startOfDay(for: row.date)
+            if days.last?.day == day { days[days.count - 1].rows.append(row) }
+            else { days.append((day, [row])) }
+        }
+        return days
+    }
+
+    private func title(of day: Date) -> String {
+        if Calendar.current.isDateInToday(day) { return String(localized: "Today") }
+        if Calendar.current.isDateInYesterday(day) { return String(localized: "Yesterday") }
+        return day.formatted(date: .complete, time: .omitted)
+    }
+}
+
+private extension SyncHistoryStatus {
+    var badge: StatusBadge {
+        switch self {
+        case .synced: StatusBadge(String(localized: "Sync finished"), icon: "checkmark.circle", color: .green)
+        case .waiting: StatusBadge(String(localized: "Waiting to sync"), icon: "clock", color: .blue)
+        case .stopped: StatusBadge(String(localized: "Stopped"), icon: "exclamationmark.triangle", color: .orange)
+        case .cancelled: StatusBadge(String(localized: "Cancelled"), icon: "xmark.circle", color: .secondary)
+        case .closedForReview: StatusBadge(String(localized: "Checked and closed"), icon: "checkmark.circle", color: .secondary)
+        }
+    }
+}
+
+private struct SyncHistoryRowView: View {
+    @ObservedObject var model: PreviewModel
+    let run: ApplyPlan
+    let date: Date
+    let status: SyncHistoryStatus
+    let events: [SyncLogEntry]
+
+    var body: some View {
+        DisclosureGroup {
+            VStack(alignment: .leading, spacing: 10) {
+                if let message = run.statusDetail { Text(message).foregroundStyle(.secondary) }
+                if let batch = run.sync {
+                    ForEach(BrowserSource.allCases, id: \.self) { destination in
+                        let edits = destination == .safari ? batch.safariEdits : batch.chromeEdits
+                        if !edits.isEmpty {
+                            Text("To \(destination.label)").font(.headline)
+                            EditList(changes: edits, destination: destination)
+                        }
+                    }
+                }
+                if !events.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(events) { entry in
+                            let text = entry.event.text
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                Text(entry.date.formatted(date: .omitted, time: .shortened)).monospacedDigit().foregroundStyle(.secondary)
+                                Text(text.title)
+                                if let detail = text.detail { Text(detail).foregroundStyle(.secondary) }
+                            }
+                        }
+                    }.font(.callout)
+                }
+                Button("Export Backup") { Task { await model.exportBackup(run.id) } }
+                DisclosureGroup("Details") { details.padding(.top, 8) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+        } label: {
+            HStack(spacing: 12) {
+                Text(date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+                status.badge
+                if let batch = run.sync {
+                    destinationSummary(batch.safariEdits, .safari)
+                    destinationSummary(batch.chromeEdits, .chrome)
+                    if batch.safariEdits.isEmpty && batch.chromeEdits.isEmpty { Text("No changes").foregroundStyle(.secondary) }
+                }
+            }
+        }
+        .padding(.vertical, 6)
+    }
+
+    @ViewBuilder private func destinationSummary(_ edits: [SyncEdit], _ destination: BrowserSource) -> some View {
+        if !edits.isEmpty {
+            HStack(spacing: 5) {
+                Text("To \(destination.label)").foregroundStyle(.secondary)
+                ChangeSummary(kinds: edits.map(\.kind))
+            }
+        }
+    }
+
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(run.held.enumerated()), id: \.offset) { _, reason in Text(reason.label).foregroundStyle(.orange) }
+            if let batch = run.sync {
+                if let review = run.createReview, let command = batch.chromePending {
+                    UncertainCreateEvidence(path: batch.chromeEdits[batch.chromeIndex].path, command: command)
+                    Text("Operation ID  \(command.operationID.uuidString)").font(.caption).textSelection(.enabled)
+                    Text("Reviewed at \(review.recordedAt.formatted(date: .numeric, time: .standard))").font(.caption)
+                    Text(review.finding).textSelection(.enabled)
+                }
+                let safariStatus = batch.safariEdits.isEmpty || batch.safariVerified ? String(localized: "Verified") : String(localized: "Awaiting verification")
+                Text("Safari: \(batch.safariEdits.count) (\(safariStatus)) / Chrome: \(batch.chromeIndex)/\(batch.chromeEdits.count)")
+                    .font(.caption)
+            }
+            if let backup = run.backupObservedAt {
+                Text("Before apply  \(backup.formatted(date: .numeric, time: .standard))").font(.caption)
+            }
+            Text("Chrome profile key  \(run.scope.chromeKey.profile)").font(.caption).textSelection(.enabled)
+            Text("Plan ID  \(run.id.uuidString)").font(.caption).textSelection(.enabled)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private struct HistoryEventRow: View {
+    let entry: SyncLogEntry
+    let count: Int
+    let firstAt: Date
+
+    var body: some View {
+        let text = entry.event.text
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(entry.date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+            if let mark { Image(systemName: mark.icon).foregroundStyle(mark.color) }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(text.title)
+                    if count > 1 {
+                        Text("\(count) times · first at \(firstAt.formatted(date: .omitted, time: .shortened))").font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                if let detail = text.detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
+                // An event of a sync that was never kept, such as a failed approval, still shows which plan it was for.
+                if let planID = entry.planID {
+                    DisclosureGroup("Details") {
+                        Text("Plan ID  \(planID.uuidString)").font(.caption).foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .font(.caption)
+                }
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    private var mark: (icon: String, color: Color)? {
+        switch entry.event {
+        case .error, .applyFailed: ("exclamationmark.circle", .red)
+        case .held, .acquisitionReview, .conflict: ("exclamationmark.triangle", .orange)
+        default: nil
         }
     }
 }

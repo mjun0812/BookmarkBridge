@@ -53,7 +53,12 @@ final class BidirectionalSyncTests: XCTestCase {
 
         let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: plist, sample: false)
         let entries = try XCTUnwrap(reopened.syncEvents).entries()
-        XCTAssertTrue(entries.contains { $0.event == .acquired(.safari, count: 10) })
+        XCTAssertFalse(entries.contains { entry in
+            switch entry.event {
+            case .acquiring, .acquired: true
+            default: false
+            }
+        })
         XCTAssertTrue(entries.contains { $0.event == .syncEnabled })
         let planEvents = entries.filter { $0.planID == plan.id }.reversed().map(\.event)
         XCTAssertEqual(planEvents, [.approved, .chromeCommand(.create),
