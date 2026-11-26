@@ -25,7 +25,7 @@ struct SyncPollStatus: Sendable {
 
     static let paused = Self(.paused, String(localized: "Sync is paused. Resume it from the menu."))
     static let waitingForChrome = Self(.waitingForChrome, String(localized: "Waiting for the next Chrome read. Keep Chrome open with the extension running."))
-    static let initialApproval = Self(.waitingForApproval, String(localized: "Open the Sync tab to approve the first sync preview."),
+    static let initialApproval = Self(.waitingForApproval, String(localized: "Approve the first sync preview on the Sync page."),
                                       logEvent: .held(.firstApproval))
 }
 
@@ -134,7 +134,7 @@ extension SyncCoordinator {
         guard var run = try store.activeRun(), run.id == runID, let batch = run.sync,
               batch.uncertainCreateAttempt?.operationID == operationID,
               batch.chromePending?.operationID == operationID else {
-            throw ApplyError.stopped(String(localized: "The item creation awaiting review changed. Check Operation History again."))
+            throw ApplyError.stopped(String(localized: "The item creation awaiting review changed. Check History again."))
         }
         run.links = batch.links(in: run)
         run.status = "reviewed"
@@ -303,7 +303,7 @@ extension SyncCoordinator {
     private func syncScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> SyncScope {
         guard let scope = try store.savedScope(), scope.installationID == installationID,
               safari.key == scope.safariKey, chrome.key == scope.chromeKey else {
-            throw ApplyError.stopped(String(localized: "Open the Sync tab and enable sync for these browsers and the Chrome extension."), reason: .scopeApproval)
+            throw ApplyError.stopped(String(localized: "On the Sync page, enable sync for these browsers and the Chrome extension."), reason: .scopeApproval)
         }
         _ = try SyncRoot.nodes(in: safari)
         _ = try SyncRoot.nodes(in: chrome)
@@ -325,7 +325,7 @@ extension SyncCoordinator {
             }
         }
         guard safari.nodes == run.safari.nodes || (!batch.safariVerified && batch.expectedSafari == safari.externalNodes) else {
-            throw ApplyError.stopped(String(localized: "Safari changed after the plan was created. Check Operation History."), reason: .safariChanged)
+            throw ApplyError.stopped(String(localized: "Safari changed after the plan was created. Check History."), reason: .safariChanged)
         }
         if let command = batch.chromePending {
             if let target = matchedChromeID {
@@ -345,7 +345,7 @@ extension SyncCoordinator {
                 events.record(.chromeVerified(SyncLogPhase(rawValue: command.phase)), planID: run.id)
             } else {
                 guard chrome.nodes == run.chrome.nodes else {
-                    throw ApplyError.stopped(String(localized: "The latest Chrome read does not match the plan. Check Operation History."), reason: .resultMismatch(.chrome))
+                    throw ApplyError.stopped(String(localized: "The latest Chrome read does not match the plan. Check History."), reason: .resultMismatch(.chrome))
                 }
                 if let receipt, receipt.operationID == command.operationID, receipt.phase == command.phase {
                     let error = receipt.error == nil
@@ -406,7 +406,7 @@ extension SyncCoordinator {
                 }
                 let observed = try writer.read().tree
                 guard observed.nodes == plan.tree.nodes, observed.warnings.isEmpty else {
-                    throw ApplyError.stopped(String(localized: "The latest Safari read does not match the plan. Check Operation History and the backup."), reason: .resultMismatch(.safari))
+                    throw ApplyError.stopped(String(localized: "The latest Safari read does not match the plan. Check History and the backup."), reason: .resultMismatch(.safari))
                 }
                 let verified = try store.accept(observed, for: safari.key, confirmedChange: true).current
                 try verifySafari(verified, run: &run, batch: &batch)

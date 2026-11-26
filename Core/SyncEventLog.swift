@@ -40,7 +40,7 @@ enum SyncLogReason: Codable, Equatable, Sendable {
         case .acquisition(let error): return error.localizedDescription
         case .safariWrite(let error): return error.localizedDescription
         case .activePlan: return String(localized: "An approved plan is still pending.")
-        case .scopeApproval: return String(localized: "Enable sync in the Sync tab.")
+        case .scopeApproval: return String(localized: "Enable sync on the Sync page.")
         case .scopeChanged: return String(localized: "The sync settings, exclusion rules, or plan changed.")
         case .browserRead: return String(localized: "The Chrome extension could not read bookmarks.")
         case .chromeRejected: return String(localized: "The Chrome extension reported an error while applying changes.")
@@ -71,7 +71,7 @@ enum SyncLogReason: Codable, Equatable, Sendable {
         case .diskFull: return String(localized: "There is not enough free disk space.")
         case .database: return String(localized: "Could not read from or write to the local database.")
         case .service: return String(localized: "Could not start the service that accepts connections from Chrome.")
-        case .other: return String(localized: "The operation failed. Check Comparison or Operation History.")
+        case .other: return String(localized: "The operation failed. Check the Sync page or History.")
         }
     }
 }
@@ -156,7 +156,7 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
         case .paused: return (String(localized: "Paused sync"), nil)
         case .resumed: return (String(localized: "Resumed sync"), nil)
         case .cancelled: return (String(localized: "Cancelled sync plan"), nil)
-        case .reviewClosed: return (String(localized: "Closed sync plan for review"), String(localized: "Saved the Chrome findings in Operation History."))
+        case .reviewClosed: return (String(localized: "Closed sync plan for review"), String(localized: "Saved the Chrome findings in History."))
         case .error(let activity, let reason): return (activity.label, reason.label)
         }
     }

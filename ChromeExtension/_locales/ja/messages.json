@@ -66,7 +66,7 @@
     "message": "同期の確認を待っています。アプリを起動し、Chromeを開いたままにしてください。"
   },
   "sync_waitingForApproval": {
-    "message": "アプリの「同期」タブで、同期を有効にするか、変更プレビューを確認して承認してください。"
+    "message": "BookmarkBridgeの「同期」のページで、確認が必要なことを確かめてください。"
   },
   "sync_waitingForSafari": {
     "message": "Safariを終了し、Chromeを開いたまま次の確認を待つか、「同期を確認して反映」を押してください。"
@@ -81,7 +81,7 @@
     "message": "Safariのブックマークを取得できませんでした。アプリでエラーを確認してから、やり直してください。"
   },
   "sync_acquisitionReview": {
-    "message": "前回の取得からブックマークの項目が減りました。アプリの「同期」タブで取得内容を確認してください。"
+    "message": "前回の読み取りからブックマークの項目が減りました。BookmarkBridgeの「同期」のページで、確認が必要なことを確かめてください。"
   },
   "sync_applying": {
     "message": "承認済みの変更を反映中です。次の確認までChromeを開いたままにしてください。"
@@ -93,7 +93,7 @@
     "message": "ブックマークは最新の状態です。"
   },
   "sync_review": {
-    "message": "同期を確認する必要があります。アプリの「同期」タブで「操作記録」を確認してください。"
+    "message": "同期を止めています。BookmarkBridgeの「同期」のページで、確認が必要なことを確かめてください。"
   },
   "sync_reloadExtension": {
     "message": "chrome://extensions でBookmarkBridge拡張を再読み込みし、やり直してください。"

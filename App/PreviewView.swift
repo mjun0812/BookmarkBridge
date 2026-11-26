@@ -1,73 +1,93 @@
 import ServiceManagement
 import SwiftUI
 
-struct PreviewView: View {
-    private enum Page: CaseIterable, Hashable {
-        case sync, bookmarks, history, settings
-
-        var title: LocalizedStringKey {
-            switch self {
-            case .sync: "Sync"
-            case .bookmarks: "Bookmarks"
-            case .history: "History"
-            case .settings: "Settings"
-            }
-        }
-
-        var icon: String {
-            switch self {
-            case .sync: "arrow.triangle.2.circlepath"
-            case .bookmarks: "book"
-            case .history: "clock"
-            case .settings: "gearshape"
-            }
+private extension WindowPage {
+    var title: LocalizedStringKey {
+        switch self {
+        case .sync: "Sync"
+        case .bookmarks: "Bookmarks"
+        case .history: "History"
+        case .settings: "Settings"
         }
     }
 
+    var icon: String {
+        switch self {
+        case .sync: "arrow.triangle.2.circlepath"
+        case .bookmarks: "book"
+        case .history: "clock"
+        case .settings: "gearshape"
+        }
+    }
+}
+
+struct PreviewView: View {
     @ObservedObject var model: PreviewModel
-    @State private var page = Page.sync
     // Kept here so the comparison settings survive switching to another page and back.
     @State private var differencesOnly = false
     @State private var base = BrowserSource.safari
 
     var body: some View {
         NavigationSplitView {
-            List(Page.allCases, id: \.self, selection: $page) { page in
+            List(WindowPage.allCases, id: \.self, selection: $model.page) { page in
                 Label(page.title, systemImage: page.icon)
             }
             .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 240)
         } detail: {
-            switch page {
-            case .sync: SyncPage(model: model)
-            case .bookmarks: BookmarksPage(model: model, differencesOnly: $differencesOnly, base: $base)
-            case .history: HistoryPage(model: model)
-            case .settings: SettingsPage(model: model)
+            VStack(spacing: 0) {
+                ActionErrorBar(model: model)
+                switch model.page {
+                case .sync: SyncPage(model: model)
+                case .bookmarks: BookmarksPage(model: model, differencesOnly: $differencesOnly, base: $base)
+                case .history: HistoryPage(model: model)
+                case .settings: SettingsPage(model: model)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
         // The sync, history, and settings pages show the saved plans and scope, so reload them whenever one of them opens.
-        .task(id: page) {
-            guard page != .bookmarks else { return }
+        .task(id: model.page) {
+            guard model.page != .bookmarks else { return }
             await model.restoreApplyState()
         }
     }
 }
 
-private extension PreviewModel {
-    var safariAccessGuide: (@MainActor () -> Void)? {
-        canShowAccessGuide ? requestAccessGuide : nil
-    }
-}
-
-private struct ApplyMessageBar: View {
+private struct ActionErrorBar: View {
     @ObservedObject var model: PreviewModel
 
     var body: some View {
-        if let message = model.applyMessage {
-            Label(message, systemImage: "info.circle")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20).padding(.vertical, 10)
-                .font(.callout).textSelection(.enabled)
+        if let error = model.actionError {
+            HStack(alignment: .firstTextBaseline) {
+                Label(error, systemImage: "exclamationmark.circle")
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+                Spacer()
+                Button { model.actionError = nil } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel(String(localized: "Dismiss"))
+            }
+            .font(.callout)
+            .padding(.horizontal, 20).padding(.vertical, 10)
             Divider()
+        }
+    }
+}
+
+private extension SourceViewState {
+    var summaryIcon: String {
+        switch phase {
+        case .fresh: return "checkmark.circle"
+        case .waiting, .saved, .loading: return "clock"
+        case .failed: return "exclamationmark.triangle"
+        }
+    }
+
+    var summaryColor: Color {
+        switch phase {
+        case .fresh: return .green
+        case .waiting, .saved, .loading: return .secondary
+        case .failed: return pendingDrop == nil ? .red : .orange
         }
     }
 }
@@ -96,52 +116,35 @@ private struct BookmarksPage: View {
                     ContentUnavailableView("No differences", systemImage: "checkmark.circle")
                 } else {
                     HSplitView {
-                        BrowserPane(source: .safari, state: model.safari, diff: diff, base: base, openAccessGuide: model.safariAccessGuide)
+                        BrowserPane(source: .safari, state: model.safari, diff: diff, base: base)
                         BrowserPane(source: .chrome, state: model.chrome, diff: diff, base: base)
                     }
                 }
             } else {
                 HSplitView {
-                    BrowserPane(source: .safari, state: model.safari, diff: nil, base: base, openAccessGuide: model.safariAccessGuide)
+                    BrowserPane(source: .safari, state: model.safari, diff: nil, base: base)
                     BrowserPane(source: .chrome, state: model.chrome, diff: nil, base: base)
                 }
             }
         }
         .toolbar {
             Button { Task { await model.refreshSafari() } } label: {
-                Label("Refresh Safari", systemImage: "arrow.clockwise")
+                Label("Read Safari Again", systemImage: "arrow.clockwise")
             }
         }
     }
 }
 
+/// Read failures and what to do about them appear on the Sync page, so the header only states the read itself.
 private struct SourceHeader: View {
     let source: BrowserSource
     let state: SourceViewState
-    let openAccessGuide: (@MainActor () -> Void)?
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(source.label).font(.title2.weight(.semibold))
-            HStack(spacing: 10) {
-                Label(state.status, systemImage: statusIcon)
-                    .foregroundStyle(state.phase == .failed ? (state.pendingDrop == nil ? Color.red : .orange) : .secondary)
-                if let observation = state.observation {
-                    Text("Items: \(observation.current.nodes.count) • \(observation.current.observedAt.formatted(date: .abbreviated, time: .shortened))")
-                        .foregroundStyle(.secondary)
-                }
-            }.font(.callout)
-            if let error = state.error { Text(error).foregroundStyle(.red).font(.callout).textSelection(.enabled) }
-            if let openAccessGuide {
-                Button("Allow Access to Safari Bookmarks", action: openAccessGuide)
-            }
-        }
-    }
-
-    private var statusIcon: String {
-        switch state.phase {
-        case .fresh: return "checkmark.circle"
-        case .waiting, .saved, .loading: return "clock"
-        case .failed: return "exclamationmark.triangle"
+            Label(state.summary, systemImage: state.summaryIcon)
+                .foregroundStyle(state.summaryColor)
+                .font(.callout)
         }
     }
 }
@@ -168,10 +171,9 @@ private struct BrowserPane: View {
     /// When set, only the differing items of this browser and their ancestors are shown.
     let diff: CrossBrowserDiff?
     let base: BrowserSource
-    var openAccessGuide: (@MainActor () -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading) {
-            SourceHeader(source: source, state: state, openAccessGuide: openAccessGuide)
+            SourceHeader(source: source, state: state)
             if let snapshot = state.observation?.current {
                 if !state.canPreview { Text("Showing last saved data").foregroundStyle(.orange) }
                 if let diff {
@@ -192,7 +194,7 @@ private struct BrowserPane: View {
                 }
             } else {
                 Spacer()
-                Text(source == .chrome ? String(localized: "Use the Chrome extension to read and send bookmarks to the app.") : String(localized: "Refresh Safari bookmarks."))
+                Text(source == .chrome ? String(localized: "Use the Chrome extension to read and send bookmarks to the app.") : String(localized: "Read Safari again."))
                 Spacer()
             }
         }.padding().frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -281,22 +283,19 @@ private struct HistoryPage: View {
     @ObservedObject var model: PreviewModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            ApplyMessageBar(model: model)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 32) {
-                    operationHistory
-                    SyncLogSection(log: model.syncEvents)
-                    DisclosureGroup {
-                        HStack(alignment: .top, spacing: 20) {
-                            ChangesPane(source: .safari, state: model.safari, openAccessGuide: model.safariAccessGuide)
-                            ChangesPane(source: .chrome, state: model.chrome)
-                        }.padding(.top, 8)
-                    } label: {
-                        Text("Recent Changes in Each Browser").font(.headline)
-                    }
-                }.padding(20)
-            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 32) {
+                operationHistory
+                SyncLogSection(log: model.syncEvents)
+                DisclosureGroup {
+                    HStack(alignment: .top, spacing: 20) {
+                        ChangesPane(source: .safari, state: model.safari)
+                        ChangesPane(source: .chrome, state: model.chrome)
+                    }.padding(.top, 8)
+                } label: {
+                    Text("Recent Changes in Each Browser").font(.headline)
+                }
+            }.padding(20)
         }
     }
 
@@ -456,10 +455,9 @@ private struct SyncLogSection: View {
 private struct ChangesPane: View {
     let source: BrowserSource
     let state: SourceViewState
-    var openAccessGuide: (@MainActor () -> Void)? = nil
     var body: some View {
         VStack(alignment: .leading) {
-            SourceHeader(source: source, state: state, openAccessGuide: openAccessGuide)
+            SourceHeader(source: source, state: state)
             if state.canPreview, let observation = state.observation {
                 let changes = observation.changes
                 if changes.isEmpty {
@@ -504,7 +502,7 @@ private struct SyncPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if model.sample || model.paused || model.startupError != nil {
+            if model.sample || model.paused {
                 VStack(alignment: .leading, spacing: 6) {
                     if model.sample {
                         Label("Sample Mode • Showing bundled bookmarks", systemImage: "doc.on.doc")
@@ -513,9 +511,6 @@ private struct SyncPage: View {
                     if model.paused {
                         Label("Sync paused", systemImage: "pause.circle")
                             .foregroundStyle(.orange)
-                    }
-                    if let error = model.startupError {
-                        Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red)
                     }
                 }
                 .font(.callout)
@@ -527,7 +522,6 @@ private struct SyncPage: View {
                 ContentUnavailableView("Set up sync", systemImage: "doc.on.doc",
                                        description: Text("Connect both browsers in regular mode and enable sync."))
             } else {
-                ApplyMessageBar(model: model)
                 syncContents
             }
         }
@@ -536,7 +530,9 @@ private struct SyncPage: View {
     private var syncContents: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 16) {
-                syncStatus
+                readStatus
+                AttentionList(model: model)
+                syncState
                 HStack {
                     Text("Sync Preview").font(.title2.weight(.semibold))
                     Spacer()
@@ -552,63 +548,27 @@ private struct SyncPage: View {
                         previewButton.buttonStyle(.bordered)
                     }
                 }
-                ForEach(BrowserSource.allCases, id: \.self) { browser in
-                    if let pending = model.pendingDrop(for: browser) {
-                        GroupBox {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text("Items missing from \(browser.label) since the last read: \(pending.drop.removedIDs.count).")
-                                let folders = pending.drop.removedTopLevelFolders
-                                if !folders.isEmpty {
-                                    Text("Top-level folders missing since the last read: \(folders.formatted(.list(type: .and))).")
-                                }
-                                if let count = pending.drop.syncedRemovalCount(scope: model.scope, installationID: pending.installationID) {
-                                    Text("Missing items in the synced bookmarks: \(count).").fontWeight(.semibold)
-                                } else {
-                                    Text("Sync is not enabled for this acquisition.")
-                                }
-                                Button("Confirm Deletion and Save Backup Before Read") {
-                                    Task { await model.confirmDrop(for: browser, id: pending.drop.id) }
-                                }.disabled(model.busyApplying)
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                        } label: {
-                            Label("Deletion confirmation required", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                        }
-                    }
-                }
-
-                if let active = model.applyHistory.first(where: { $0.status == "prepared" }) {
+                // An unverified Chrome creation is reviewed in the attention list above.
+                if let active = model.applyHistory.first(where: { $0.status == "prepared" }),
+                   active.sync.map({ $0.uncertainCreateAttempt == nil || $0.chromePending == nil }) ?? true {
                     GroupBox {
-                        if let batch = active.sync, batch.uncertainCreateAttempt != nil, let command = batch.chromePending {
-                            UncertainCreateReview(model: model, run: active, edit: batch.chromeEdits[batch.chromeIndex], command: command)
-                                .id(command.operationID)
-                        } else {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(active.sync == nil
-                                     ? String(localized: "To resume the approved plan, use the sync check button in the Chrome extension.")
-                                     : String(localized: "Changes will be applied on the next Chrome read. To check now, use the sync check button in the extension."))
-                                if model.safariWritebackEnabled {
-                                    Text("Quit Safari if the plan includes changes to Safari.")
-                                        .foregroundStyle(.secondary)
-                                }
-                                Button("Cancel Approved Plan", role: .destructive) { Task { await model.cancelSync() } }
-                                    .disabled(model.busyApplying)
-                            }.frame(maxWidth: .infinity, alignment: .leading)
-                        }
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(active.sync == nil
+                                 ? String(localized: "To resume the approved plan, use the sync check button in the Chrome extension.")
+                                 : String(localized: "Changes will be applied on the next Chrome read. To check now, use the sync check button in the extension."))
+                            if model.safariWritebackEnabled {
+                                Text("Quit Safari if the plan includes changes to Safari.")
+                                    .foregroundStyle(.secondary)
+                            }
+                            Button("Cancel Approved Plan", role: .destructive) { Task { await model.cancelSync() } }
+                                .disabled(model.busyApplying)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
                     } label: {
                         Label("Approved Sync Plan", systemImage: "clock")
                     }
                 }
                 if let plan = model.applyPlan, let batch = plan.sync, let preview = batch.preview {
                     syncPreview(plan, batch: batch, preview: preview)
-                } else if BrowserSource.allCases.allSatisfy({ model.pendingDrop(for: $0) == nil }),
-                          !model.applyHistory.contains(where: { $0.status == "prepared" }),
-                          // Before sync is enabled, the sync status above already offers the next step.
-                          !(model.canReviewSync && !model.syncEnabled) {
-                    ContentUnavailableView("No preview yet", systemImage: "list.bullet.clipboard",
-                                           description: Text(model.canReviewSync
-                                               ? String(localized: "Create a preview to review the changes and where they will be applied.")
-                                               : model.syncStatus))
-                        .frame(maxWidth: .infinity, minHeight: 280)
                 }
             }.padding(20)
         }
@@ -619,18 +579,35 @@ private struct SyncPage: View {
         }
     }
 
-    private var syncStatus: some View {
+    private var readStatus: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 24) {
+                ForEach(BrowserSource.allCases, id: \.self) { source in
+                    let state = source == .safari ? model.safari : model.chrome
+                    HStack(spacing: 6) {
+                        Text(source.label).fontWeight(.semibold)
+                        Image(systemName: state.summaryIcon).foregroundStyle(state.summaryColor)
+                        Text(state.summary).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if model.canSyncNow {
+                Text("Sync with Chrome runs at the extension’s next check, within about 2 minutes.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var syncState: some View {
         GroupBox("Sync Status") {
             VStack(alignment: .leading, spacing: 12) {
                 if model.syncEnabled {
                     Label("Sync is enabled for these browsers.", systemImage: "checkmark.circle").foregroundStyle(.green)
-                } else if let issue = model.syncRootIssue {
-                    Label(issue, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 } else if model.canReviewSync {
                     Text("Sync is not enabled. Nothing is written to either browser until you enable sync and approve the first preview.")
                         .foregroundStyle(.secondary)
-                } else {
-                    Label("Refresh Safari and send bookmarks from the Chrome extension.",
+                } else if model.syncRootIssue == nil {
+                    Label("Read Safari again and send bookmarks from the Chrome extension.",
                           systemImage: "info.circle").foregroundStyle(.secondary)
                 }
                 if let date = model.lastSyncedAt {
@@ -650,7 +627,7 @@ private struct SyncPage: View {
     private func syncPreview(_ plan: ApplyPlan, batch: SyncBatch, preview: SyncPreview) -> some View {
         if model.paused {
             DisclosureGroup("Details") { recoveryIDs.padding(.top, 4) }
-            Label("To approve a plan, choose “Resume and Refresh” from the menu and create a new preview.",
+            Label("To approve the changes, choose “Resume Sync” from the menu and create a new preview.",
                   systemImage: "pause.circle").foregroundStyle(.orange)
         }
         if batch.initial {
@@ -673,28 +650,6 @@ private struct SyncPage: View {
                         .padding(.vertical, 4)
                         .textSelection(.enabled)
                     }
-                }
-            }
-        }
-        if !preview.unmatched.isEmpty {
-            DisclosureGroup("Items That Could Not Be Matched (\(preview.unmatched.count))") {
-                Text("These items are not synced because they cannot be paired one-to-one with items in the other browser. Delete the duplicates or make both the title and the URL the same, then refresh bookmarks to pair them on the next sync. Changing both the title and the URL adds each item to the other browser, and keeping only one of them the same does not resolve it.")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 4)
-                ForEach(preview.unmatched) { item in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Label("\(item.browser.label)  \(item.path.displayPath(for: item.browser))",
-                              systemImage: item.node.url == nil ? "folder" : "bookmark")
-                        if let url = item.node.url {
-                            Text(url).font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Text("Items inside: \(item.descendants)").font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 4)
-                    .textSelection(.enabled)
                 }
             }
         }
@@ -838,26 +793,104 @@ private struct SyncPage: View {
     }
 }
 
+private struct AttentionList: View {
+    @ObservedObject var model: PreviewModel
+
+    var body: some View {
+        let items = model.attention
+        if !items.isEmpty {
+            GroupBox("Needs Your Attention") {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                        if index > 0 { Divider() }
+                        row(item)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else if model.bothBrowsersMatch {
+            Label("Everything is in sync", systemImage: "checkmark.circle")
+                .font(.headline).foregroundStyle(.green)
+        }
+    }
+
+    private func row(_ item: SyncAttention) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(item.title, systemImage: item.needsAction ? "exclamationmark.triangle" : "info.circle")
+                .font(.headline)
+                .foregroundStyle(item.needsAction ? Color.orange : .secondary)
+            if case .unmatched = item, let preview = model.applyPlan?.sync?.preview {
+                unmatchedItems(preview.unmatched, explanation: item.detail)
+            } else if let detail = item.detail {
+                Text(detail).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            action(item)
+        }
+    }
+
+    @ViewBuilder private func action(_ item: SyncAttention) -> some View {
+        switch item {
+        case .safariAccess:
+            Button("Allow Access to Safari Bookmarks") { model.requestAccessGuide() }
+        case .acquisitionReview(let browser, _, _, _):
+            if let pending = model.pendingDrop(for: browser) {
+                Button("Confirm Deletion and Save Backup Before Read") {
+                    Task { await model.confirmDrop(for: browser, id: pending.drop.id) }
+                }.disabled(model.busyApplying)
+            }
+        case .uncertainCreate:
+            if let run = model.applyHistory.first(where: { $0.status == "prepared" }), let batch = run.sync,
+               let command = batch.chromePending {
+                UncertainCreateReview(model: model, run: run, edit: batch.chromeEdits[batch.chromeIndex], command: command)
+                    .id(command.operationID)
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func unmatchedItems(_ items: [SyncUnmatchedItem], explanation: String?) -> some View {
+        DisclosureGroup("Show Items") {
+            VStack(alignment: .leading, spacing: 0) {
+                if let explanation {
+                    Text(explanation).foregroundStyle(.secondary).padding(.vertical, 4)
+                }
+                ForEach(items) { item in
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("\(item.browser.label)  \(item.path.displayPath(for: item.browser))",
+                              systemImage: item.node.url == nil ? "folder" : "bookmark")
+                        if let url = item.node.url {
+                            Text(url).font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("Items inside: \(item.descendants)").font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 4)
+                    .textSelection(.enabled)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 private struct SettingsPage: View {
     @ObservedObject var model: PreviewModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            ApplyMessageBar(model: model)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    GroupBox("What Syncs") {
-                        Text("Sync covers everything in Favorites and the Bookmarks Menu in Safari, and in the bookmarks bar and Other bookmarks in Chrome. Use exclusion rules to leave out folders, URLs, or domains.")
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if let scope = model.scope {
-                        IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? []).id(scope.id)
-                    }
-                    chromeConnection
-                    startup
-                }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
-            }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                GroupBox("What Syncs") {
+                    Text("Sync covers everything in Favorites and the Bookmarks Menu in Safari, and in the bookmarks bar and Other bookmarks in Chrome. Use exclusion rules to leave out folders, URLs, or domains.")
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                if let scope = model.scope {
+                    IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? []).id(scope.id)
+                }
+                chromeConnection
+                startup
+            }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear { model.refreshLoginStatus() }
     }

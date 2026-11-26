@@ -14,8 +14,11 @@ struct BookmarkBridgeApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra("BookmarkBridge", systemImage: "book.closed") {
+        MenuBarExtra {
             MenuContent(model: model)
+        } label: {
+            // A menu bar extra draws a single symbol, so the warning symbol replaces the book while something needs the person.
+            Label("BookmarkBridge", systemImage: model.needsAttention ? "exclamationmark.triangle" : "book.closed")
         }
         Window("BookmarkBridge", id: "preview") {
             // Leaves room for the sidebar at its widest beside both bookmark trees at their minimum width.
@@ -30,34 +33,42 @@ private struct MenuContent: View {
     @ObservedObject var model: PreviewModel
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Button {
-            openWindow(id: "preview")
-            NSApp.activate(ignoringOtherApps: true)
-        } label: {
-            Label("Open Comparison", systemImage: "rectangle.split.2x1")
-        }
-        Button { Task { await model.refreshSafari() } } label: {
-            Label("Refresh Safari", systemImage: "arrow.clockwise")
-        }
-        Button { Task { await model.setPaused(!model.paused) } } label: {
-            Label(model.paused ? String(localized: "Resume and Refresh") : String(localized: "Pause Sync"),
-                  systemImage: model.paused ? "play.circle" : "pause.circle")
-        }
-        .disabled(!model.canPause)
-        if model.canShowAccessGuide {
-            Button { model.requestAccessGuide() } label: {
-                Label("Allow Access to Safari Bookmarks", systemImage: "lock.shield")
+        if model.needsAttention {
+            Button {
+                model.performStatusLineAction()
+                if !model.showsAccessGuide { openMainWindow() }
+            } label: {
+                Label(model.statusLine, systemImage: "exclamationmark.triangle")
             }
+        } else {
+            Text(model.statusLine)
         }
         Divider()
-        Text(model.syncStatus)
-        Text("Safari  \(model.safari.status)  •  Chrome  \(model.chrome.status)")
-        if let lastSyncedAt = model.lastSyncedAt {
-            Text("Last sync  \(lastSyncedAt.formatted(date: .abbreviated, time: .shortened))")
+        Button("Open BookmarkBridge") { openSyncPage() }
+        Button("Sync Now") { Task { await model.refreshSafari() } }
+            .disabled(!model.canSyncNow)
+        if model.paused {
+            Button("Resume Sync") { Task { await model.setPaused(false) } }
+                .disabled(!model.canPause)
+        } else if model.syncScopeMatches {
+            Button("Pause Sync") { Task { await model.setPaused(true) } }
+                .disabled(!model.canPause)
+        } else {
+            // The first sync needs its contents reviewed, which only the window can show.
+            Button("Turn On Sync…") { openSyncPage() }
         }
-        if let error = model.startupError { Text(error) }
         Divider()
         Button("Quit") { model.stop(); NSApp.terminate(nil) }
+    }
+
+    private func openSyncPage() {
+        model.page = .sync
+        openMainWindow()
+    }
+
+    private func openMainWindow() {
+        openWindow(id: "preview")
+        NSApp.activate(ignoringOtherApps: true)
     }
 }
 

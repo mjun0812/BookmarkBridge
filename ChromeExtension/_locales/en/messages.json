@@ -66,7 +66,7 @@
     "message": "Waiting for a sync check. Open the app and keep Chrome open."
   },
   "sync_waitingForApproval": {
-    "message": "Open the app’s Sync tab to enable sync or to review and approve proposed changes."
+    "message": "Open the Sync page in BookmarkBridge and check what needs your attention."
   },
   "sync_waitingForSafari": {
     "message": "Quit Safari and keep Chrome open. Wait for the next check or click Check and Apply Sync."
@@ -81,7 +81,7 @@
     "message": "Could not read Safari bookmarks. See the error in the app and try again."
   },
   "sync_acquisitionReview": {
-    "message": "Items disappeared from a bookmark tree. Review the acquisition in the app’s Sync tab."
+    "message": "Items disappeared from a bookmark tree. Open the Sync page in BookmarkBridge and check what needs your attention."
   },
   "sync_applying": {
     "message": "Applying approved changes. Keep Chrome open for the next check."
@@ -93,7 +93,7 @@
     "message": "Bookmarks are up to date."
   },
   "sync_review": {
-    "message": "Sync needs attention. Open the app’s Sync tab and check Operation History."
+    "message": "Sync stopped. Open the Sync page in BookmarkBridge and check what needs your attention."
   },
   "sync_reloadExtension": {
     "message": "Reload the BookmarkBridge extension in chrome://extensions and try again."

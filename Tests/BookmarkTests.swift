@@ -724,7 +724,8 @@ final class BookmarkTests: XCTestCase {
         let first = try await send(reduced)
         XCTAssertFalse(first.accepted)
         XCTAssertFalse(model.canManage)
-        XCTAssertEqual(model.syncStatus, String(localized: "Review the \(BrowserSource.chrome.label) acquisition in the Sync tab to see how many items disappeared."))
+        XCTAssertEqual(model.attention.first, .acquisitionReview(.chrome, removed: 3, synced: 3, folders: []))
+        XCTAssertEqual(model.statusLine, SyncAttention.acquisitionReview(.chrome, removed: 3, synced: 3, folders: []).title)
         let displayed = try XCTUnwrap(model.pendingDrop(for: .chrome))
         XCTAssertEqual(displayed.drop.removedIDs.count, 3)
         XCTAssertEqual(displayed.drop.syncedRemovalCount(scope: model.scope, installationID: displayed.installationID), 3)
@@ -915,7 +916,8 @@ final class BookmarkTests: XCTestCase {
         await model.enableSync()
         XCTAssertTrue(model.syncEnabled)
         XCTAssertFalse(model.canEnableSync)
-        XCTAssertEqual(model.syncStatus, SyncPollStatus.initialApproval.message)
+        XCTAssertEqual(model.attention, [.firstSync])
+        XCTAssertEqual(model.statusLine, SyncAttention.firstSync.title)
         XCTAssertEqual(model.ignoreFolderCandidates, [
             .folder(.bar, []), .folder(.bar, ["P0 Sample"]), .folder(.bar, ["P0 Sample", "Subfolder"]),
             .folder(.menu, []), .folder(.menu, ["Chrome only"]), .folder(.menu, ["Safari only"]),
@@ -1219,6 +1221,329 @@ final class BookmarkTests: XCTestCase {
         }
     }
 
+    /// The bundled Safari sample, with `menu` as the children of the Bookmarks Menu.
+    private func safariSample(menu: [[String: Any]] = []) throws -> Data {
+        var document = try XCTUnwrap(PropertyListSerialization.propertyList(from: fixture("safari-sample", "plist"), format: nil) as? [String: Any])
+        var top = try XCTUnwrap(document["Children"] as? [[String: Any]])
+        let index = try XCTUnwrap(top.firstIndex { $0["Title"] as? String == "BookmarksMenu" })
+        top[index]["Children"] = menu
+        document["Children"] = top
+        return try PropertyListSerialization.data(fromPropertyList: document, format: .xml, options: 0)
+    }
+
+    private func safariLeaf(_ id: String, _ title: String, _ url: String) -> [String: Any] {
+        ["WebBookmarkType": "WebBookmarkTypeLeaf", "WebBookmarkUUID": id, "URIDictionary": ["title": title], "URLString": url]
+    }
+
+    /// The bundled Chrome tree, with `other` as the children of Other bookmarks, `removing` left out, and `extraRoots` added at the top level.
+    private func chromeSample(other: [[String: Any]] = [], removing: Set<String> = [], extraRoots: [[String: Any]] = []) throws -> Data {
+        var tree = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json")) as? [[String: Any]])
+        func pruned(_ node: [String: Any]) -> [String: Any] {
+            var node = node
+            if let children = node["children"] as? [[String: Any]] {
+                node["children"] = children.filter { !removing.contains($0["id"] as? String ?? "") }.map(pruned)
+            }
+            return node
+        }
+        var roots = try XCTUnwrap(tree[0]["children"] as? [[String: Any]]).map(pruned)
+        roots[1]["children"] = other
+        tree[0]["children"] = roots + extraRoots
+        return try JSONSerialization.data(withJSONObject: tree)
+    }
+
+    private func chromeLeaf(_ id: String, _ title: String, _ url: String, parent: String = "2", index: Int = 0) -> [String: Any] {
+        ["id": id, "title": title, "url": url, "parentId": parent, "index": index]
+    }
+
+    @MainActor
+    private func syncModel(safari data: Data, safariRunning: Bool = false) throws -> (model: PreviewModel, input: URL, defaults: UserDefaults) {
+        let input = directory.appendingPathComponent(UUID().uuidString + ".plist")
+        try data.write(to: input)
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false,
+                                 isSafariRunning: { _ in safariRunning })
+        return (model, input, defaults)
+    }
+
+    @MainActor
+    @discardableResult
+    private func sendChrome(_ tree: Data, to model: PreviewModel, _ type: MessageEnvelope.Kind = .applyPoll, installationID: UUID,
+                            executionProtocol: Int? = 3, attempt: ApplyAttempt? = nil) async throws -> MessageResponse {
+        let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type, profileKey: model.profile,
+                                      payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: tree)),
+                                      installationID: installationID, executionProtocol: executionProtocol, attempt: attempt)
+        return try JSONDecoder().decode(MessageResponse.self, from: await model.receive(JSONEncoder().encode(message)))
+    }
+
+    /// Reads both browsers, turns sync on, and approves the first sync preview without applying it.
+    @MainActor
+    private func approveFirstSync(_ model: PreviewModel, chrome: Data, installationID: UUID) async throws {
+        await model.refreshSafari()
+        try await sendChrome(chrome, to: model, .snapshot, installationID: installationID)
+        await model.enableSync()
+        await model.previewSync()
+        model.largeApproved = true
+        await model.approveSync()
+        XCTAssertEqual(model.applyHistory.first?.status, "prepared")
+    }
+
+    /// Completes a first sync that has nothing to change in either browser.
+    @MainActor
+    private func finishFirstSync(_ model: PreviewModel, chrome: Data, installationID: UUID) async throws {
+        try await approveFirstSync(model, chrome: chrome, installationID: installationID)
+        let finished = try await sendChrome(chrome, to: model, installationID: installationID)
+        XCTAssertEqual(finished.syncPhase, .synced)
+    }
+
+    @MainActor
+    func testStatusLineShowsSyncedWithLastSyncTime() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: UUID())
+        let lastSync = try XCTUnwrap(model.lastSyncedAt)
+        XCTAssertEqual(model.statusLine, String(localized: "Synced · Last sync \(lastSync.shortDisplay)"))
+        XCTAssertTrue(model.attention.isEmpty)
+        XCTAssertFalse(model.needsAttention)
+        XCTAssertTrue(model.bothBrowsersMatch)
+    }
+
+    @MainActor
+    func testStatusLineAsksForSafariAccessFirst() async throws {
+        let model = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000).model
+        await model.refreshSafari()
+        XCTAssertEqual(model.chrome.phase, .waiting)
+        XCTAssertEqual(model.attention.first, .safariAccess)
+        XCTAssertEqual(model.statusLine, SyncAttention.safariAccess.title)
+        XCTAssertTrue(model.needsAttention)
+    }
+
+    @MainActor
+    func testAttentionListsAcquisitionReviewWithRemovedCount() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
+        await model.enableSync()
+        let response = try await sendChrome(chromeSample(removing: ["7", "9"]), to: model, .snapshot, installationID: identity)
+        XCTAssertFalse(response.accepted)
+        XCTAssertEqual(model.attention.first, .acquisitionReview(.chrome, removed: 3, synced: 3, folders: []))
+        XCTAssertTrue(model.needsAttention)
+    }
+
+    @MainActor
+    func testAttentionAsksToQuitSafariWhileAPlanWaitsForSafari() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample(), safariRunning: true)
+        let identity = UUID()
+        let chrome = try chromeSample(other: [chromeLeaf("20", "Chrome only", "https://chrome-only.test/")])
+        try await approveFirstSync(model, chrome: chrome, installationID: identity)
+        XCTAssertEqual(model.applyHistory.first?.sync?.safariEdits.count, 1)
+        let response = try await sendChrome(chrome, to: model, installationID: identity)
+        XCTAssertEqual(response.syncPhase, .waitingForSafari)
+        XCTAssertEqual(model.attention, [.quitSafari])
+        XCTAssertEqual(model.statusLine, SyncAttention.quitSafari.title)
+        XCTAssertTrue(model.needsAttention)
+    }
+
+    @MainActor
+    func testAttentionShowsUncertainChromeCreate() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample(menu: [safariLeaf("safari-only", "Safari only", "https://safari-only.test/")]))
+        let identity = UUID()
+        let chrome = try chromeSample()
+        try await approveFirstSync(model, chrome: chrome, installationID: identity)
+        let dispatched = try await sendChrome(chrome, to: model, installationID: identity)
+        let create = try XCTUnwrap(dispatched.command)
+        XCTAssertEqual(create.phase, "create")
+        // The extension reports that it sent the creation, but the next read holds no item with the temporary title.
+        try await sendChrome(chrome, to: model, installationID: identity, attempt: ApplyAttempt(operationID: create.operationID, phase: "create"))
+        XCTAssertEqual(model.attention, [.uncertainCreate])
+        XCTAssertEqual(model.statusLine, SyncAttention.uncertainCreate.title)
+    }
+
+    @MainActor
+    func testAttentionAsksToReloadTheExtension() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
+        await model.enableSync()
+        let response = try await sendChrome(chromeSample(), to: model, installationID: identity, executionProtocol: 2)
+        XCTAssertEqual(response.syncPhase, .reloadExtension)
+        XCTAssertEqual(model.attention.first, .checkExtension(reason: String(localized: "Reload the Chrome extension to use two-way sync.")))
+        XCTAssertEqual(model.statusLine, String(localized: "Check the Chrome extension"))
+    }
+
+    @MainActor
+    func testAttentionExplainsWhyRootsCannotBeChosen() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        await model.refreshSafari()
+        let secondBar: [String: Any] = ["id": "30", "title": "Bookmarks Bar", "parentId": "0", "index": 2, "folderType": "bookmarks-bar",
+                                        "children": [[String: Any]]()]
+        try await sendChrome(chromeSample(extraRoots: [secondBar]), to: model, .snapshot, installationID: UUID())
+        let reason = String(localized: "Sync needs exactly one bookmarks bar and one Other bookmarks folder in Chrome that can be changed.")
+        XCTAssertEqual(model.attention, [.foldersUnavailable(reason: reason)])
+        XCTAssertEqual(model.statusLine, String(localized: "Check your bookmark folders"))
+        XCTAssertTrue(model.needsAttention)
+    }
+
+    @MainActor
+    func testUnmatchedItemsAreListedWithoutMarkingTheMenu() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample(menu: [safariLeaf("dup-1", "Dup", "https://dup.test/"),
+                                                                       safariLeaf("dup-2", "Dup", "https://dup.test/")]))
+        try await finishFirstSync(model, chrome: chromeSample(other: [chromeLeaf("20", "Dup", "https://dup.test/")]), installationID: UUID())
+        await model.previewSync()
+        XCTAssertEqual(model.attention, [.unmatched(3)])
+        XCTAssertFalse(model.needsAttention)
+        let lastSync = try XCTUnwrap(model.lastSyncedAt)
+        XCTAssertEqual(model.statusLine, String(localized: "Synced · Last sync \(lastSync.shortDisplay)"))
+    }
+
+    @MainActor
+    func testEnabledSyncIsRecognizedBeforeChromeConnects() async throws {
+        let (model, input, defaults) = try syncModel(safari: safariSample())
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
+        await model.enableSync()
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        await reopened.restoreApplyState()
+        XCTAssertNil(reopened.installationID)
+        XCTAssertTrue(reopened.syncScopeMatches)
+        XCTAssertNotEqual(reopened.statusLine, String(localized: "Sync is off"))
+        XCTAssertEqual(reopened.statusLine, String(localized: "Waiting for Chrome"))
+    }
+
+    @MainActor
+    func testPlanningFailureIsReportedApartFromChromeReadFailure() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        var mobile: [String: Any] = ["id": "3", "title": "Mobile Bookmarks", "parentId": "0", "index": 2, "folderType": "mobile",
+                                     "children": [chromeLeaf("9", "Guide B", "https://bookmarkbridge.example/guide#part", parent: "3")]]
+        let moved = try chromeSample(removing: ["9"], extraRoots: [mobile])
+        let reason = String(localized: "A synced item in \(BrowserSource.chrome.label) moved outside the synced bookmarks.")
+        for _ in 0..<2 {
+            let response = try await sendChrome(moved, to: model, installationID: identity)
+            XCTAssertFalse(response.accepted)
+            XCTAssertEqual(model.attention, [.syncStopped(reason: reason)])
+            XCTAssertEqual(model.statusLine, SyncAttention.syncStopped(reason: reason).title)
+            XCTAssertEqual(model.chrome.phase, .fresh)
+            XCTAssertNil(model.chrome.error)
+        }
+        let failures = try XCTUnwrap(model.syncEvents).entries().filter { $0.event == .error(.sync, .outsideFolder) }
+        XCTAssertEqual(failures.count, 1)
+
+        // Moving the item back leaves Mobile bookmarks in place, since a vanished top-level folder would ask for confirmation instead.
+        mobile["children"] = [[String: Any]]()
+        let restored = try await sendChrome(chromeSample(extraRoots: [mobile]), to: model, installationID: identity)
+        XCTAssertEqual(restored.syncPhase, .upToDate)
+        XCTAssertNil(model.syncFailure)
+        XCTAssertTrue(model.attention.isEmpty)
+    }
+
+    @MainActor
+    func testLastSyncTimeFollowsTheLatestConfirmedMatch() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        let completedAt = try XCTUnwrap(model.lastSyncedAt)
+        let first = try await sendChrome(chromeSample(), to: model, installationID: identity)
+        XCTAssertEqual(first.syncPhase, .upToDate)
+        let confirmedAt = try XCTUnwrap(model.lastSyncedAt)
+        XCTAssertGreaterThan(confirmedAt, completedAt)
+        let second = try await sendChrome(chromeSample(), to: model, installationID: identity)
+        XCTAssertGreaterThan(try XCTUnwrap(model.lastSyncedAt), confirmedAt)
+        // The extension keeps showing when changes were last applied.
+        XCTAssertEqual(second.lastSyncedAt, first.lastSyncedAt)
+        XCTAssertEqual(try XCTUnwrap(first.lastSyncedAt), Int64(completedAt.timeIntervalSince1970 * 1000))
+    }
+
+    @MainActor
+    func testStatusLineActionOpensTheAccessGuideOrTheSyncPage() async throws {
+        let denied = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000).model
+        await denied.refreshSafari()
+        denied.showsAccessGuide = false
+        denied.performStatusLineAction()
+        XCTAssertTrue(denied.showsAccessGuide)
+
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        let deleted = try await sendChrome(chromeSample(removing: ["9"]), to: model, installationID: identity)
+        XCTAssertEqual(deleted.syncPhase, .waitingForApproval)
+        await model.previewSync()
+        XCTAssertEqual(model.attention.first, .deletions(1))
+        model.page = .settings
+        model.performStatusLineAction()
+        XCTAssertEqual(model.page, .sync)
+        XCTAssertFalse(model.showsAccessGuide)
+    }
+
+    @MainActor
+    func testFailedActionShowsItsReasonUntilTheNextSuccess() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
+        await model.enableSync()
+        XCTAssertNil(model.actionError)
+        let rejected = await model.addIgnorePattern("not a pattern")
+        XCTAssertFalse(rejected)
+        XCTAssertEqual(model.actionError,
+                       String(localized: "Enter a domain (such as *.example.com) or a URL with a scheme (such as https://example.com/private/*)."))
+        let added = await model.addIgnorePattern("example.com")
+        XCTAssertTrue(added)
+        XCTAssertNil(model.actionError)
+        _ = await model.addIgnorePattern("not a pattern")
+        XCTAssertNotNil(model.actionError)
+        await model.setPaused(true)
+        XCTAssertNil(model.actionError)
+    }
+
+    @MainActor
+    func testPlanningFailureReplacesStaleApprovalItems() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        let deleted = try await sendChrome(chromeSample(removing: ["9"]), to: model, installationID: identity)
+        XCTAssertEqual(deleted.syncPhase, .waitingForApproval)
+        XCTAssertEqual(model.attention, [.deletions(nil)])
+        let mobile: [String: Any] = ["id": "3", "title": "Mobile Bookmarks", "parentId": "0", "index": 2, "folderType": "mobile",
+                                     "children": [chromeLeaf("8", "Copy of Guide A", "https://bookmarkbridge.example/guide?lang=en", parent: "3")]]
+        let response = try await sendChrome(chromeSample(removing: ["8", "9"], extraRoots: [mobile]), to: model, installationID: identity)
+        XCTAssertFalse(response.accepted)
+        let reason = String(localized: "A synced item in \(BrowserSource.chrome.label) moved outside the synced bookmarks.")
+        XCTAssertEqual(model.attention, [.syncStopped(reason: reason)])
+    }
+
+    @MainActor
+    func testExpiredChromeReadDropsStaleSyncState() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample(), safariRunning: true)
+        let identity = UUID()
+        let chrome = try chromeSample(other: [chromeLeaf("20", "Chrome only", "https://chrome-only.test/")])
+        try await approveFirstSync(model, chrome: chrome, installationID: identity)
+        try await sendChrome(chrome, to: model, installationID: identity)
+        XCTAssertEqual(model.attention, [.quitSafari])
+        model.expireChrome(now: Date().addingTimeInterval(301))
+        XCTAssertEqual(model.chrome.phase, .saved)
+        XCTAssertTrue(model.attention.isEmpty)
+        XCTAssertEqual(model.statusLine, String(localized: "Waiting for Chrome"))
+        XCTAssertFalse(model.needsAttention)
+    }
+
+    @MainActor
+    func testReadFailureComesBeforeStaleSyncState() async throws {
+        let (model, input, _) = try syncModel(safari: safariSample(), safariRunning: true)
+        let identity = UUID()
+        let chrome = try chromeSample(other: [chromeLeaf("20", "Chrome only", "https://chrome-only.test/")])
+        try await approveFirstSync(model, chrome: chrome, installationID: identity)
+        try await sendChrome(chrome, to: model, installationID: identity)
+        XCTAssertEqual(model.attention.first, .quitSafari)
+        try FileManager.default.removeItem(at: input)
+        await model.refreshSafari()
+        XCTAssertEqual(model.attention.first, .safariUnreadable(reason: try XCTUnwrap(model.safari.error)))
+        XCTAssertFalse(model.attention.contains(.quitSafari))
+        XCTAssertEqual(model.statusLine, String(localized: "Can’t read Safari"))
+    }
+
     private func snapshotMessage(profile: String, title: String) throws -> Data {
         var nodes = try JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json")) as! [[String: Any]]
         nodes[0]["title"] = title
@@ -1517,7 +1842,8 @@ final class ChromeApplyTests: XCTestCase {
         XCTAssertNil(write.command)
         XCTAssertEqual(write.syncPhase, .waitingForChrome)
         XCTAssertEqual(write.lastSyncedAt, lastSyncedAt)
-        XCTAssertEqual(model.syncStatus, ApplyRunNotice.safariVerified.label)
+        XCTAssertEqual(model.statusLine, String(localized: "Syncing…"))
+        XCTAssertFalse(model.needsAttention)
         XCTAssertEqual(try SafariReader.read(file).nodes.first { $0.externalID == "source-leaf" }?.title, "Edited in Chrome")
         let backups = try FileManager.default.contentsOfDirectory(at: directory.appendingPathComponent("Safari Backups"), includingPropertiesForKeys: nil)
         XCTAssertEqual(backups.count, 1)
