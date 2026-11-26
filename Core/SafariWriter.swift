@@ -17,7 +17,7 @@ enum SafariWriteError: String, LocalizedError, Codable, Sendable {
         case .outsideScope: return String(localized: "A change reached outside Favorites and the Bookmarks Menu in Safari. Check those folders and their contents.")
         case .invalidOperation: return String(localized: "The Safari operation has an invalid target, item type, or insertion position.")
         case .unsupportedSync: return String(localized: "Safari iCloud change tracking data is missing or uses an unknown format.")
-        case .staleSnapshot: return String(localized: "Safari data changed after the preview. Read Safari again.")
+        case .staleSnapshot: return String(localized: "Safari data changed after the sync contents were made. Choose Sync Now to read Safari again.")
         case .busy: return String(localized: "Safari bookmarks are locked. Wait for the current operation to finish, then try again.")
         case .safariRunning: return String(localized: "Quit Safari, then refresh its bookmarks.")
         case .coordinationFailed: return String(localized: "Could not coordinate the write to Safari bookmarks.")

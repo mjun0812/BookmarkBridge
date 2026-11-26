@@ -48,11 +48,11 @@ private struct MenuContent: View {
         Button("Sync Now") { Task { await model.refreshSafari() } }
             .disabled(!model.canSyncNow)
         if model.paused {
-            Button("Resume Sync") { Task { await model.setPaused(false) } }
-                .disabled(!model.canPause)
+            Button("Resume Sync") { Task { await model.setSyncOn(true) } }
+                .disabled(!model.canToggleSync)
         } else if model.syncScopeMatches {
-            Button("Pause Sync") { Task { await model.setPaused(true) } }
-                .disabled(!model.canPause)
+            Button("Pause Sync") { Task { await model.setSyncOn(false) } }
+                .disabled(!model.canToggleSync)
         } else {
             // The first sync needs its contents reviewed, which only the window can show.
             Button("Turn On Sync…") { openSyncPage() }
