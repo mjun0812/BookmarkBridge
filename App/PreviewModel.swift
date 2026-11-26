@@ -133,6 +133,65 @@ struct SyncSummary: Equatable {
     var deletions: Int { (safari[.deleted] ?? 0) + (chrome[.deleted] ?? 0) }
 }
 
+/// How an approved sync stands, in the words History uses.
+enum SyncHistoryStatus: Equatable {
+    case synced, waiting, stopped, cancelled, closedForReview
+
+    init(_ run: ApplyPlan) {
+        switch run.status {
+        case "complete": self = .synced
+        case "reviewed": self = .closedForReview
+        case "prepared":
+            switch run.notice {
+            case .failed, .waitingForSafari, .uncertainCreate: self = .stopped
+            default: self = .waiting
+            }
+        // `held` is written only when a sync is cancelled.
+        default: self = .cancelled
+        }
+    }
+}
+
+/// One row of History: an approved sync with the events recorded for it, oldest first, or an event of no listed sync.
+/// An event row stands for `count` identical events listed next to each other: the newest one, and when the oldest happened.
+/// Successful reads between them are not logged, so the events need not have followed one another without a break.
+enum HistoryRow: Equatable, Identifiable {
+    case sync(planID: UUID, date: Date, status: SyncHistoryStatus, events: [SyncLogEntry])
+    case event(SyncLogEntry, count: Int, firstAt: Date)
+
+    var id: String {
+        switch self {
+        case .sync(let planID, _, _, _): "sync-\(planID.uuidString)"
+        case .event(let entry, _, _): "event-\(entry.id)"
+        }
+    }
+
+    var date: Date {
+        switch self {
+        case .sync(_, let date, _, _): date
+        case .event(let entry, _, _): entry.date
+        }
+    }
+
+    /// Breaks ties between rows saved within the same millisecond by the order the log recorded them.
+    fileprivate var logOrder: Int64 {
+        switch self {
+        case .sync(_, _, _, let events): events.first?.id ?? 0
+        case .event(let entry, _, _): entry.id
+        }
+    }
+}
+
+private extension SyncLogEvent {
+    /// Older logs still hold read starts, successful reads, and the contents the app made, which History leaves out.
+    var isListedInHistory: Bool {
+        switch self {
+        case .acquiring, .acquired, .preview: false
+        default: true
+        }
+    }
+}
+
 /// The reads and settings one build of the sync contents starts from.
 private struct SyncContentsInputs {
     let epoch: UUID
@@ -300,7 +359,6 @@ final class PreviewModel: ObservableObject {
         let generation = UUID()
         let epoch = sourceEpoch
         safariGeneration = generation
-        syncEvents?.record(.acquiring(.safari))
         safari.phase = .loading
         safari.error = nil
         safari.pendingDrop = nil
@@ -350,7 +408,6 @@ final class PreviewModel: ObservableObject {
         safari.phase = .fresh
         safari.error = nil
         safari.pendingDrop = nil
-        syncEvents?.record(.acquired(.safari, count: observation.current.nodes.count))
         log.info("Safari acquisition succeeded nodes=\(observation.current.nodes.count)")
     }
 
@@ -381,6 +438,28 @@ final class PreviewModel: ObservableObject {
     }
 
     private var approvedRun: ApplyPlan? { applyHistory.first { $0.status == "prepared" } }
+
+    /// History newest first. Events recorded under a plan that is no longer kept, or that was never approved, stand alone.
+    /// Identical events next to each other on the same day share one row, so a failure that recurs at every check takes one line.
+    func historyRows(_ entries: [SyncLogEntry]) -> [HistoryRow] {
+        let listed = entries.filter(\.event.isListedInHistory)
+        let kept = Set(applyHistory.map(\.id))
+        let byPlan = Dictionary(grouping: listed.filter { $0.planID.map(kept.contains) == true }, by: { $0.planID! })
+        let syncs = applyHistory.map { run in
+            let events = (byPlan[run.id] ?? []).sorted { $0.id < $1.id }
+            return HistoryRow.sync(planID: run.id, date: events.first?.date ?? run.backupObservedAt ?? .distantPast,
+                                   status: SyncHistoryStatus(run), events: events)
+        }
+        let others = listed.filter { $0.planID.map(kept.contains) != true }.map { HistoryRow.event($0, count: 1, firstAt: $0.date) }
+        return (syncs + others).sorted { ($0.date, $0.logOrder) > ($1.date, $1.logOrder) }.reduce(into: []) { rows, row in
+            if case .event(let newer, let count, _) = rows.last, case .event(let older, _, _) = row,
+               newer.event == older.event, newer.planID == older.planID, Calendar.current.isDate(newer.date, inSameDayAs: older.date) {
+                rows[rows.count - 1] = .event(newer, count: count + 1, firstAt: older.date)
+            } else {
+                rows.append(row)
+            }
+        }
+    }
 
     /// Everything that needs the person, highest priority first. Derived from the current state each time, never stored.
     var attention: [SyncAttention] {
@@ -656,7 +735,6 @@ final class PreviewModel: ObservableObject {
 
     private func loadChromeSample() async {
         guard let coordinator else { return }
-        syncEvents?.record(.acquiring(.chrome))
         do {
             let data = try Data(contentsOf: Bundle.main.url(forResource: "chrome-get-tree", withExtension: "json")!)
             acceptChrome(try await coordinator.ingest(ChromeReader.parse(data), for: chromeKey), identity: nil)
@@ -737,7 +815,6 @@ final class PreviewModel: ObservableObject {
             guard let coordinator else { throw AcquisitionError.transport }
             switch message.type {
             case .ping:
-                syncEvents?.record(.acquiring(.chrome))
                 chrome.phase = .loading
                 chrome.error = nil
                 return encodeResponse(message.requestId, type: "pong", accepted: true)
@@ -871,7 +948,6 @@ final class PreviewModel: ObservableObject {
         chrome.error = nil
         chrome.pendingDrop = nil
         lastChromeSuccess = Date()
-        syncEvents?.record(.acquired(.chrome, count: observation.current.nodes.count))
         log.info("Chrome acquisition succeeded nodes=\(observation.current.nodes.count)")
     }
 
@@ -1177,7 +1253,7 @@ final class PreviewModel: ObservableObject {
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = String(localized: "Choose where to save the full bookmark trees and operation history.")
+        panel.message = String(localized: "Choose where to save the backup of both browsers’ bookmarks and the record of this sync.")
         guard await panel.begin() == .OK, let parent = panel.url else { return }
         do {
             let directory = try await actor.exportBackup(id, to: parent)

@@ -85,19 +85,19 @@ enum ApplyRunNotice: Codable, Equatable, Sendable {
     var label: String {
         switch self {
         case .cancelled:
-            String(localized: "The plan was cancelled. Operation history and backups were kept.")
+            String(localized: "The sync was cancelled. Its record and backup were kept.")
         case .closedForReview:
-            String(localized: "Creation findings were recorded and the plan was closed for review. After both browsers are read again, approve the new contents on the Sync page.")
+            String(localized: "Your Chrome findings were recorded and the sync was closed. After both browsers are read again, approve the new contents on the Sync page.")
         case .waitingForSafari:
             String(localized: "Quit Safari and keep Chrome open for the next read.")
         case .safariVerified:
             String(localized: "Changes were verified in Safari. \(SyncPollStatus.waitingForChrome.message)")
         case .applyingChrome:
-            String(localized: "Applying changes to Chrome")
+            String(localized: "Changing bookmarks in Chrome")
         case .uncertainCreate:
             String(localized: "Item creation in Chrome could not be verified. The operation was not retried to avoid a duplicate.")
         case .completed:
-            String(localized: "Local sync results were verified in both browsers.")
+            String(localized: "Checked the results in both browsers.")
         case .failed(let reason):
             reason.label
         }

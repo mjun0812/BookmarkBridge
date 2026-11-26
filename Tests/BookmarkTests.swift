@@ -1887,6 +1887,100 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(model.attention, [.syncStopped(reason: reason)])
     }
 
+    @MainActor
+    func testHistoryGroupsEventsUnderTheirSync() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: UUID())
+        await model.setSyncOn(false)
+        let plan = try XCTUnwrap(model.applyHistory.first)
+        let rows = model.historyRows(try XCTUnwrap(model.syncEvents).entries())
+        guard rows.count == 3, case .event(let paused, 1, _) = rows[0], case .sync(let planID, _, let status, let events) = rows[1],
+              case .event(let enabled, 1, _) = rows[2] else { return XCTFail("Unexpected history rows: \(rows)") }
+        XCTAssertEqual(paused.event, .paused)
+        XCTAssertEqual(planID, plan.id)
+        XCTAssertEqual(status, .synced)
+        XCTAssertEqual(events.map(\.event), [.approved, .completed])
+        XCTAssertEqual(enabled.event, .syncEnabled)
+        XCTAssertEqual(rows.map(\.date), rows.map(\.date).sorted(by: >))
+    }
+
+    @MainActor
+    func testOnlyFailedReadsAreRecordedAndListed() async throws {
+        let (model, input, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        let log = try XCTUnwrap(model.syncEvents)
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(), to: model, .ping, installationID: identity)
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
+        XCTAssertTrue(model.safari.canPreview)
+        XCTAssertTrue(model.chrome.canPreview)
+        XCTAssertEqual(try log.entries().map(\.event), [])
+
+        try Data("not a property list".utf8).write(to: input)
+        await model.refreshSafari()
+        let failure = try XCTUnwrap(log.entries().first)
+        guard case .error(.safariAcquisition, _) = failure.event else { return XCTFail("Unexpected event: \(failure.event)") }
+        // Logs saved by earlier versions still hold successful reads, which History leaves out.
+        log.record(.acquiring(.chrome))
+        log.record(.acquired(.chrome, count: 3))
+        XCTAssertEqual(model.historyRows(try log.entries()), [.event(failure, count: 1, firstAt: failure.date)])
+    }
+
+    @MainActor
+    func testHistoryLabelsCancelledAndStoppedSyncsAndKeepsOrphanEvents() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await approveFirstSync(model, chrome: chromeSample(), installationID: identity)
+        let cancelled = try XCTUnwrap(model.applyHistory.first).id
+        await model.cancelSync()
+        await model.syncContentsSettled()
+
+        // Another copy of the app storage changes the exclusion rules, so approving the contents the model holds fails.
+        let other = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"))
+        _ = try await other.updateIgnoreRules([try SyncIgnoreRule(pattern: "*.example.com")], for: XCTUnwrap(model.scope))
+        let unsaved = try XCTUnwrap(model.applyPlan).id
+        await model.approveSync()
+        XCTAssertNotNil(model.actionError)
+
+        await model.restoreApplyState()
+        await model.syncContentsSettled()
+        await model.approveSync()
+        let stopped = try XCTUnwrap(model.applyHistory.first { $0.status == "prepared" }).id
+        // Chrome changes after the contents were made, so the approved sync stops instead of syncing.
+        let response = try await sendChrome(chromeSample(other: [chromeLeaf("20", "New", "https://new.test/")]), to: model,
+                                            installationID: identity)
+        XCTAssertEqual(response.syncPhase, .review)
+
+        let rows = model.historyRows(try XCTUnwrap(model.syncEvents).entries())
+        let statuses = Dictionary(uniqueKeysWithValues: rows.compactMap { row -> (UUID, SyncHistoryStatus)? in
+            guard case .sync(let id, _, let status, _) = row else { return nil }
+            return (id, status)
+        })
+        XCTAssertEqual(statuses, [cancelled: .cancelled, stopped: .stopped])
+        XCTAssertTrue(rows.contains { row in
+            guard case .event(let entry, _, _) = row else { return false }
+            return entry.planID == unsaved && entry.event == .error(.approval, .scopeChanged)
+        })
+    }
+
+    @MainActor
+    func testHistoryCollapsesRepeatedEvents() async throws {
+        let model = try modelReadingSafari(Data("not a property list".utf8), permissions: 0o600).model
+        let log = try XCTUnwrap(model.syncEvents)
+        for _ in 1...3 { await model.refreshSafari() }
+        model.profileInput = "not a valid key"
+        await model.selectProfile()
+        await model.refreshSafari()
+        let entries = try log.entries()
+        XCTAssertEqual(entries.count, 5)
+        guard case .error(.safariAcquisition, _) = entries[0].event, case .error(.chromeAcquisition, _) = entries[1].event else {
+            return XCTFail("Unexpected events: \(entries.map(\.event))")
+        }
+        XCTAssertEqual(model.historyRows(entries), [.event(entries[0], count: 1, firstAt: entries[0].date),
+                                                    .event(entries[1], count: 1, firstAt: entries[1].date),
+                                                    .event(entries[2], count: 3, firstAt: entries[4].date)])
+    }
+
     private func snapshotMessage(profile: String, title: String) throws -> Data {
         var nodes = try JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json")) as! [[String: Any]]
         nodes[0]["title"] = title
