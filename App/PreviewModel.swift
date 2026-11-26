@@ -53,6 +53,9 @@ enum SyncAttention: Equatable {
     case foldersUnavailable(reason: String)
     /// The saved sync belongs to another Chrome profile or extension installation, so sync is off until turned on again.
     case connectionChanged
+    /// Chrome now has another root of a kind than the one the last sync used, such as after signing in or out of Chrome,
+    /// so sync is off until turned on again.
+    case chromeRootsChanged
     case conflicts(Int)
     case heldChanges
     /// The count is nil when only the latest sync check reported the deletions and no sync contents hold them.
@@ -65,7 +68,7 @@ enum SyncAttention: Equatable {
     /// so neither marks the menu bar.
     var needsAction: Bool {
         switch self {
-        case .unmatched, .connectionChanged: false
+        case .unmatched, .connectionChanged, .chromeRootsChanged: false
         default: true
         }
     }
@@ -82,6 +85,7 @@ enum SyncAttention: Equatable {
         case .quitSafari: String(localized: "Quit Safari to continue syncing")
         case .foldersUnavailable: String(localized: "Check your bookmark folders")
         case .connectionChanged: String(localized: "The Chrome connection changed")
+        case .chromeRootsChanged: String(localized: "The Chrome folders to sync changed")
         case .conflicts(let count): String(localized: "Conflicts need your choice: \(count)")
         case .heldChanges: String(localized: "Some changes need fixing before sync")
         case .deletions(let count?): String(localized: "Deletions need your review: \(count)")
@@ -106,6 +110,7 @@ enum SyncAttention: Equatable {
         case .uncertainCreate: nil
         case .quitSafari: String(localized: "After you quit Safari, sync continues at Chrome’s next check, within about 2 minutes.")
         case .connectionChanged: String(localized: "Turning sync on starts again from a first sync.")
+        case .chromeRootsChanged: String(localized: "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Turning sync on starts again from a first sync.")
         case .firstSync: String(localized: "Nothing is written to either browser until you choose Start Sync.")
         case .conflicts, .heldChanges, .deletions, .reviewChanges: nil
         case .unmatched:
@@ -306,6 +311,8 @@ final class PreviewModel: ObservableObject {
     @Published var page = WindowPage.sync
     @Published private var pollStatus: SyncPollStatus?
     @Published private var scopeSyncedAt: Date?
+    /// The Chrome roots the scope last synced, nil before its first sync.
+    @Published private var syncedChromeRoots: [SyncRoot: String]?
     /// When a sync check last found both browsers already matching. Kept in memory only, beside the scope it was checked for.
     @Published private var matchConfirmed: (scope: UUID, date: Date)?
     /// A plan closed for review needs newly approved contents before sync continues.
@@ -554,7 +561,7 @@ final class PreviewModel: ObservableObject {
         }
         if pollStatus?.phase == .waitingForSafari { items.append(.quitSafari) }
         if let syncRootIssue { items.append(.foldersUnavailable(reason: syncRootIssue)) }
-        if scope != nil, !syncScopeMatches { items.append(.connectionChanged) }
+        if scope != nil, !syncScopeMatches { items.append(connectionMatches ? .chromeRootsChanged : .connectionChanged) }
         if syncScopeMatches, !paused, approvedRun == nil { items += approvalAttention }
         if let unmatched = applyPlan?.sync?.preview?.unmatched, !unmatched.isEmpty { items.append(.unmatched(unmatched.count)) }
         return items
@@ -1052,17 +1059,28 @@ final class PreviewModel: ObservableObject {
         }
     }
 
+    /// The saved scope belongs to this Safari data and Chrome profile, and Chrome still has the roots it last synced.
+    var syncScopeMatches: Bool { connectionMatches && !chromeRootsChanged }
+
     /// The saved scope belongs to this Safari data and Chrome profile. Until the extension first connects after launch, its
     /// installation is unknown and is not compared, so sync that is on is not shown as off in the meantime.
-    var syncScopeMatches: Bool {
+    private var connectionMatches: Bool {
         guard let scope else { return false }
         return scope.safariKey == safariKey && scope.chromeKey == chromeKey && (installationID == nil || scope.installationID == installationID)
     }
 
-    /// The saved scope belongs to this Safari data, Chrome profile, and extension installation.
+    /// The saved scope belongs to this Safari data, Chrome profile, and extension installation, and Chrome still has the roots it last synced.
     var syncEnabled: Bool {
         guard let scope else { return false }
-        return scope.safariKey == safariKey && scope.chromeKey == chromeKey && scope.installationID == installationID
+        return scope.safariKey == safariKey && scope.chromeKey == chromeKey && scope.installationID == installationID && !chromeRootsChanged
+    }
+
+    /// Chrome now has other roots than the ones the last sync used, such as after signing in to or out of Chrome.
+    /// Before the first sync, or while the latest Chrome read has no roots sync can use, nothing has changed.
+    private var chromeRootsChanged: Bool {
+        guard let syncedChromeRoots, let snapshot = chrome.observation?.current,
+              let roots = try? SyncRoot.nodes(in: snapshot) else { return false }
+        return roots.mapValues(\.externalID) != syncedChromeRoots
     }
 
     /// Why the latest snapshots cannot be synced, or nil when each browser has one root of each kind.
@@ -1073,6 +1091,16 @@ final class PreviewModel: ObservableObject {
             }
             return nil
         } catch { return error.localizedDescription }
+    }
+
+    /// Items below the Chrome roots that sync leaves alone because Chrome also keeps an account copy of them,
+    /// or nil unless Chrome has two roots of a kind and sync can choose the account one.
+    var chromeDeviceOnlyItems: Int? {
+        guard let snapshot = chrome.observation?.current, let roots = try? SyncRoot.nodes(in: snapshot) else { return nil }
+        let kinds = snapshot.syncRoots ?? [:], chosen = Set(roots.values.map(\.id))
+        let deviceRoots = snapshot.nodes.filter { kinds[$0.externalID] != nil && !chosen.contains($0.id) }
+        guard !deviceRoots.isEmpty else { return nil }
+        return deviceRoots.reduce(0) { $0 + ChromePlanner.descendants($1, in: snapshot).count }
     }
 
     var canEnableSync: Bool { canReviewSync && !syncEnabled && syncRootIssue == nil }
@@ -1145,6 +1173,7 @@ final class PreviewModel: ObservableObject {
                 if let plan = applyPlan, changedScope || plan.scope.ignore != state.scope?.ignore { clearSyncContents() }
                 if changedScope { syncFailure = nil; conflictChoices = [:] }
                 scopeSyncedAt = state.lastSyncedAt
+                syncedChromeRoots = state.syncedChromeRoots
                 reviewRequired = state.reviewRequired
                 applyHistory = state.history
             }
@@ -1165,6 +1194,7 @@ final class PreviewModel: ObservableObject {
             let enabled = try await actor.enableSync(safari: source, chrome: target, installationID: identity)
             if scope?.id != enabled.id {
                 scopeSyncedAt = nil
+                syncedChromeRoots = nil
                 reviewRequired = false
                 syncFailure = nil
                 conflictChoices = [:]

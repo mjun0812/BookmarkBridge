@@ -6,7 +6,7 @@ enum SyncLogReason: Codable, Equatable, Sendable {
     case acquisition(AcquisitionError), safariWrite(SafariWriteError)
     case activePlan, scopeApproval, scopeChanged, browserRead, chromeRejected
     case resultMismatch(BrowserSource?)
-    case safariChanged, chromeChanged, uncertainCreate, writebackDisabled, folderUnavailable, outsideFolder
+    case safariChanged, chromeChanged, uncertainCreate, writebackDisabled, folderUnavailable, outsideFolder, chromeRootsChanged
     case deleteApproval, largeApproval, firstApproval, rulesChanged, reviewClosed, extensionVersion
     case missingInstallation, applying, backupLimit, resultPending, bookmarkMismatch, waitingForChrome
     case superseded, missingFile, fileAccess, diskFull, database, service, other
@@ -53,6 +53,7 @@ enum SyncLogReason: Codable, Equatable, Sendable {
         case .writebackDisabled: return String(localized: "Writing to Safari is disabled.")
         case .folderUnavailable: return String(localized: "The bookmarks bar, the other bookmarks folder, or an item in them is missing, duplicated, or cannot be synced.")
         case .outsideFolder: return String(localized: "A synced item moved outside the synced bookmarks.")
+        case .chromeRootsChanged: return String(localized: "The Chrome folders to sync changed. Turn on sync again on the Sync page.")
         case .deleteApproval: return String(localized: "Approve the deletions on the Sync page.")
         case .largeApproval: return String(localized: "Approve the large changes on the Sync page.")
         case .firstApproval: return String(localized: "Review the first sync and choose Start Sync.")
@@ -82,7 +83,7 @@ private extension SyncLogReason {
     var waitsForThePerson: Bool {
         switch self {
         case .scopeApproval, .firstApproval, .deleteApproval, .largeApproval, .rulesChanged, .reviewClosed,
-             .bookmarkMismatch, .uncertainCreate, .folderUnavailable, .outsideFolder:
+             .bookmarkMismatch, .uncertainCreate, .folderUnavailable, .outsideFolder, .chromeRootsChanged:
             true
         case .acquisition, .safariWrite, .activePlan, .scopeChanged, .browserRead, .chromeRejected, .resultMismatch,
              .safariChanged, .chromeChanged, .writebackDisabled, .extensionVersion, .missingInstallation, .applying,

@@ -16,7 +16,8 @@ struct AcquisitionDrop: LocalizedError {
         String(localized: "Items missing from \(previous.key.source.label) since the last read: \(removedIDs.count). If the deletions were intentional, confirm them on the Sync page in BookmarkBridge.")
     }
 
-    /// Missing items among both root pairs and everything under them, or nil when sync is not enabled for this browser.
+    /// Missing items among the roots sync uses and everything under them, or nil when sync is not enabled for this browser.
+    /// When the previous read had no roots sync could use, every recorded root counts.
     func syncedRemovalCount(scope: SyncScope?, installationID: UUID?) -> Int? {
         guard let scope else { return nil }
         let key = previous.key
@@ -25,7 +26,7 @@ struct AcquisitionDrop: LocalizedError {
         case .chrome: guard key == scope.chromeKey, installationID == scope.installationID else { return nil }
         }
         let kinds = previous.syncRoots ?? [:]
-        let roots = previous.nodes.filter { kinds[$0.externalID] != nil }
+        let roots = (try? SyncRoot.nodes(in: previous)).map { Array($0.values) } ?? previous.nodes.filter { kinds[$0.externalID] != nil }
         return (roots + roots.flatMap { ChromePlanner.descendants($0, in: previous) }).count { removedIDs.contains($0.externalID) }
     }
 }
@@ -134,7 +135,7 @@ final class SnapshotStore {
                 BookmarkNode(id: ids[$0.externalID]!, externalID: $0.externalID, title: $0.title,
                              url: $0.url, parentID: $0.parentID.flatMap { ids[$0] },
                              position: $0.position, protectedRoot: $0.protectedRoot, unmodifiable: $0.unmodifiable)
-            }, syncRoots: tree.syncRoots)
+            }, syncRoots: tree.syncRoots, accountRoots: tree.accountRoots)
             let observation = Observation(previous: current.nodes == previous?.nodes ? saved!.previous : previous ?? current,
                                           current: current)
             try db.execute(sql: "INSERT OR REPLACE INTO observations VALUES (?, ?, ?)",

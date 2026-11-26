@@ -704,6 +704,27 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(try ChromeReader.parse(data).syncRoots, ["20": .bar, "30": .menu])
     }
 
+    func testChromeParserRecordsRootsSavedToTheAccount() throws {
+        let data = Data("""
+            [{"id":"0","title":"","syncing":false,"children":[
+              {"id":"1","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","syncing":false,"children":[
+                {"id":"5","title":"Device","parentId":"1","syncing":false,"url":"https://device.test/"}
+              ]},
+              {"id":"2","title":"Other bookmarks","parentId":"0","folderType":"other","syncing":false,"children":[]},
+              {"id":"3","title":"Mobile bookmarks","parentId":"0","folderType":"mobile","syncing":true,"children":[]},
+              {"id":"20","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","syncing":true,"children":[
+                {"id":"21","title":"Account","parentId":"20","syncing":true,"url":"https://account.test/"}
+              ]},
+              {"id":"30","title":"Other bookmarks","parentId":"0","folderType":"other","syncing":true,"children":[]}
+            ]}]
+            """.utf8)
+        let parsed = try ChromeReader.parse(data)
+        XCTAssertEqual(parsed.syncRoots, ["1": .bar, "2": .menu, "20": .bar, "30": .menu])
+        XCTAssertEqual(parsed.accountRoots, ["20", "30"])
+        _ = try store().accept(parsed, for: key)
+        XCTAssertEqual(try store().observation(for: key)?.current.accountRoots, ["20", "30"])
+    }
+
     func testSyncRootsSurviveStoringAnObservation() throws {
         _ = try store().accept(tree(), for: key)
         XCTAssertEqual(try store().observation(for: key)?.current.syncRoots, ["1": .bar, "2": .menu])
@@ -1333,6 +1354,28 @@ final class BookmarkTests: XCTestCase {
         return try JSONSerialization.data(withJSONObject: tree)
     }
 
+    /// The roots Chrome adds on signing in to a Google Account without Chrome sync: account copies of the bundled bookmarks bar ("30")
+    /// and of Other bookmarks holding `other` ("31"), each item under its ID prefixed "account-". Pass them as `extraRoots`.
+    private func chromeAccountRoots(other: [[String: Any]] = []) throws -> [[String: Any]] {
+        let tree = try XCTUnwrap(JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json")) as? [[String: Any]])
+        var roots = try XCTUnwrap(tree[0]["children"] as? [[String: Any]])
+        roots[1]["children"] = other
+        func id(_ old: String) -> String { ["0": "0", "1": "30", "2": "31"][old] ?? "account-" + old }
+        func copy(_ node: [String: Any]) -> [String: Any] {
+            var node = node
+            node["id"] = id(node["id"] as? String ?? "")
+            node["parentId"] = id(node["parentId"] as? String ?? "")
+            node["syncing"] = true
+            if let children = node["children"] as? [[String: Any]] { node["children"] = children.map(copy) }
+            return node
+        }
+        return roots.enumerated().map { index, root in
+            var copied = copy(root)
+            copied["index"] = roots.count + index
+            return copied
+        }
+    }
+
     private func chromeLeaf(_ id: String, _ title: String, _ url: String, parent: String = "2", index: Int = 0) -> [String: Any] {
         ["id": id, "title": title, "url": url, "parentId": parent, "index": index]
     }
@@ -1466,7 +1509,7 @@ final class BookmarkTests: XCTestCase {
         let secondBar: [String: Any] = ["id": "30", "title": "Bookmarks Bar", "parentId": "0", "index": 2, "folderType": "bookmarks-bar",
                                         "children": [[String: Any]]()]
         try await sendChrome(chromeSample(extraRoots: [secondBar]), to: model, .snapshot, installationID: UUID())
-        let reason = String(localized: "Sync needs exactly one bookmarks bar and one Other bookmarks folder in Chrome that can be changed.")
+        let reason = String(localized: "Sync needs one bookmarks bar and one Other bookmarks folder in Chrome that can be changed. When Chrome has two of either folder, it must show which one is saved to your Google Account.")
         XCTAssertEqual(model.attention, [.foldersUnavailable(reason: reason)])
         XCTAssertEqual(model.statusLine, String(localized: "Check your bookmark folders"))
         XCTAssertTrue(model.needsAttention)
@@ -1736,6 +1779,157 @@ final class BookmarkTests: XCTestCase {
         XCTAssertTrue(model.syncIsOn)
         XCTAssertEqual(model.applyPlan?.sync?.initial, true)
         XCTAssertEqual(model.attention, [.firstSync])
+    }
+
+    @MainActor
+    func testAttentionExplainsDuplicateRootsWithoutOneAccountCopy() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        await model.refreshSafari()
+        let tree = Data("""
+            [{"id":"0","title":"","children":[
+              {"id":"1","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","syncing":true,"children":[
+                {"id":"5","title":"News","parentId":"1","syncing":true,"url":"https://news.test/"}
+              ]},
+              {"id":"2","title":"Other bookmarks","parentId":"0","folderType":"other","syncing":true,"children":[]},
+              {"id":"20","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","syncing":true,"children":[]}
+            ]}]
+            """.utf8)
+        try await sendChrome(tree, to: model, .snapshot, installationID: UUID())
+        let reason = String(localized: "Sync needs one bookmarks bar and one Other bookmarks folder in Chrome that can be changed. When Chrome has two of either folder, it must show which one is saved to your Google Account.")
+        XCTAssertEqual(model.attention, [.foldersUnavailable(reason: reason)])
+        XCTAssertTrue(model.chrome.canPreview)
+        XCTAssertFalse(model.canToggleSync)
+        await model.setSyncOn(true)
+        XCTAssertNil(model.scope)
+        XCTAssertFalse(model.syncIsOn)
+    }
+
+    @MainActor
+    func testSyncSwitchTurnsOnWithAnAccountCopyOfEachRoot() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        await model.refreshSafari()
+        let deviceFolder: [String: Any] = ["id": "20", "title": "Device folder", "parentId": "2", "index": 0,
+                                           "children": [chromeLeaf("21", "Device only", "https://device.test/", parent: "20")]]
+        let accountFolder: [String: Any] = ["id": "22", "title": "Account folder", "parentId": "2", "index": 0, "children": [[String: Any]]()]
+        let tree = try chromeSample(other: [deviceFolder], extraRoots: chromeAccountRoots(other: [accountFolder]))
+        try await sendChrome(tree, to: model, .snapshot, installationID: UUID())
+        XCTAssertFalse(model.attention.contains { if case .foldersUnavailable = $0 { true } else { false } })
+        XCTAssertTrue(model.canToggleSync)
+
+        await model.setSyncOn(true)
+        await model.syncContentsSettled()
+        XCTAssertTrue(model.syncIsOn)
+        let batch = try XCTUnwrap(model.applyPlan?.sync)
+        XCTAssertTrue(batch.initial)
+        XCTAssertEqual(batch.rootIDs(in: .chrome), ["30", "31"])
+        XCTAssertTrue(model.ignoreFolderCandidates.contains(.folder(.menu, ["Account folder"])))
+        XCTAssertFalse(model.ignoreFolderCandidates.contains(.folder(.menu, ["Device folder"])))
+    }
+
+    @MainActor
+    func testModelCountsChromeItemsSavedOnlyOnThisDevice() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
+        XCTAssertNil(model.chromeDeviceOnlyItems)
+
+        let unmarkedBar: [String: Any] = ["id": "30", "title": "Bookmarks Bar", "parentId": "0", "index": 2, "folderType": "bookmarks-bar",
+                                          "children": [[String: Any]]()]
+        try await sendChrome(chromeSample(extraRoots: [unmarkedBar]), to: model, .snapshot, installationID: identity)
+        XCTAssertNotNil(model.syncRootIssue)
+        XCTAssertNil(model.chromeDeviceOnlyItems)
+
+        let deviceFolder: [String: Any] = ["id": "20", "title": "Device folder", "parentId": "2", "index": 0,
+                                           "children": [chromeLeaf("21", "Device only", "https://device.test/", parent: "20")]]
+        try await sendChrome(chromeSample(other: [deviceFolder], extraRoots: chromeAccountRoots()), to: model, .snapshot,
+                             installationID: identity)
+        XCTAssertNil(model.syncRootIssue)
+        // The bundled bookmarks bar holds a folder with two bookmarks and a subfolder with one; Other bookmarks holds a folder with one.
+        XCTAssertEqual(model.chromeDeviceOnlyItems, 7)
+    }
+
+    @MainActor
+    func testChromeRootChangeTurnsSyncOffAndExplainsTheNewFirstSync() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        XCTAssertTrue(model.syncIsOn)
+
+        let signedIn = try chromeSample(extraRoots: chromeAccountRoots())
+        let response = try await sendChrome(signedIn, to: model, installationID: identity)
+        XCTAssertNil(response.command)
+        XCTAssertFalse(model.syncIsOn)
+        XCTAssertEqual(model.attention, [.chromeRootsChanged])
+        XCTAssertFalse(model.needsAttention)
+        XCTAssertEqual(model.statusLine, String(localized: "Sync is off"))
+        XCTAssertTrue(model.canToggleSync)
+
+        await model.setSyncOn(true)
+        await model.syncContentsSettled()
+        XCTAssertTrue(model.syncIsOn)
+        let batch = try XCTUnwrap(model.applyPlan?.sync)
+        XCTAssertTrue(batch.initial)
+        XCTAssertEqual(batch.rootIDs(in: .chrome), ["30", "31"])
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+    }
+
+    @MainActor
+    func testChromeSignOutConfirmsTheReadThenTurnsSyncOff() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(extraRoots: chromeAccountRoots()), installationID: identity)
+        XCTAssertTrue(model.syncIsOn)
+        let approvedSyncs = model.applyHistory.count
+
+        let signedOut = try chromeSample()
+        let response = try await sendChrome(signedOut, to: model, installationID: identity)
+        XCTAssertEqual(response.syncPhase, .acquisitionReview)
+        // Both account roots go, with the account copy of the bundled bookmarks bar's folder, two bookmarks, subfolder, and its bookmark.
+        XCTAssertEqual(model.attention.first, .acquisitionReview(.chrome, removed: 7, synced: 7, folders: ["Bookmarks Bar", "Other Bookmarks"]))
+        let pending = try XCTUnwrap(model.pendingDrop(for: .chrome))
+
+        await model.confirmDrop(for: .chrome, id: pending.drop.id)
+        await model.syncContentsSettled()
+        XCTAssertFalse(model.syncIsOn)
+        XCTAssertEqual(model.attention, [.chromeRootsChanged])
+        XCTAssertNil(model.applyPlan)
+        let next = try await sendChrome(signedOut, to: model, installationID: identity)
+        XCTAssertNil(next.command)
+        XCTAssertEqual(next.syncPhase, .waitingForApproval)
+        XCTAssertEqual(model.applyHistory.count, approvedSyncs)
+    }
+
+    @MainActor
+    func testChromeSignOutWithEmptyDeviceSideConfirmsTheReadThenTurnsSyncOff() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        XCTAssertTrue(model.syncIsOn)
+
+        let emptyDevice = Data("""
+            [{"id":"0","title":"","children":[
+              {"id":"40","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","syncing":false,"children":[]},
+              {"id":"41","title":"Other bookmarks","parentId":"0","folderType":"other","syncing":false,"children":[]}
+            ]}]
+            """.utf8)
+        let response = try await sendChrome(emptyDevice, to: model, installationID: identity)
+        XCTAssertEqual(response.syncPhase, .acquisitionReview)
+        let pending = try XCTUnwrap(model.pendingDrop(for: .chrome))
+
+        await model.confirmDrop(for: .chrome, id: pending.drop.id)
+        await model.syncContentsSettled()
+        XCTAssertFalse(model.syncIsOn)
+        XCTAssertEqual(model.attention, [.chromeRootsChanged])
+        let next = try await sendChrome(emptyDevice, to: model, installationID: identity)
+        XCTAssertNil(next.command)
+
+        await model.setSyncOn(true)
+        await model.syncContentsSettled()
+        let batch = try XCTUnwrap(model.applyPlan?.sync)
+        XCTAssertTrue(batch.initial)
+        XCTAssertFalse(batch.deletes)
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+        XCTAssertFalse(batch.chromeEdits.isEmpty)
     }
 
     @MainActor

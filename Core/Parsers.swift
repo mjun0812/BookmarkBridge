@@ -86,7 +86,7 @@ enum ChromeReader {
         let roots = try JSONDecoder().decode([ChromeBookmark].self, from: data)
         guard roots.count == 1, roots[0].id == "0", roots[0].url == nil, roots[0].parentId == nil,
               roots[0].children != nil else { throw AcquisitionError.malformed }
-        var nodes: [ExternalNode] = [], syncRoots: [String: SyncRoot] = [:]
+        var nodes: [ExternalNode] = [], syncRoots: [String: SyncRoot] = [:], accountRoots: Set<String> = []
         func visit(_ raw: ChromeBookmark, parent: String?, position: Int, depth: Int) throws {
             guard depth < 256, !raw.id.isEmpty,
                   (raw.url == nil && raw.children != nil) || (raw.url != nil && raw.children == nil),
@@ -94,6 +94,7 @@ enum ChromeReader {
             // Chrome may keep an account copy and a local copy of the same root under different IDs, so only folderType identifies the kind.
             if depth == 1, let syncRoot = ["bookmarks-bar": SyncRoot.bar, "other": .menu][raw.folderType ?? ""] {
                 syncRoots[raw.id] = syncRoot
+                if raw.syncing == true { accountRoots.insert(raw.id) }
             }
             nodes.append(ExternalNode(externalID: raw.id, title: raw.title, url: raw.url, parentID: parent,
                                       position: position, protectedRoot: depth == 0 || raw.folderType != nil || (depth == 1 && raw.url == nil),
@@ -103,7 +104,8 @@ enum ChromeReader {
             }
         }
         try visit(roots[0], parent: nil, position: 0, depth: 0)
-        return try validateTree(ParsedTree(nodes: nodes, warnings: [], syncRoots: syncRoots), requireBookmarks: requireBookmarks)
+        return try validateTree(ParsedTree(nodes: nodes, warnings: [], syncRoots: syncRoots, accountRoots: accountRoots),
+                                requireBookmarks: requireBookmarks)
     }
 }
 
