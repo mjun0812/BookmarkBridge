@@ -1184,8 +1184,6 @@ private struct ConflictView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(conflict.id.kind.label).fontWeight(.semibold)
-                Text(conflict.safariPath.safariDisplayPath()).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                 Spacer()
                 if let diff { Text("Differences: \(diff.differences)").foregroundStyle(.secondary) }
             }
@@ -1199,6 +1197,9 @@ private struct ConflictView: View {
                                 }
                                 .disabled(conflict.choice == source)
                                 Text(source.label).font(.headline)
+                                // The two paths differ at least in the root name, and can differ further when only one browser moved or renamed a folder.
+                                let path = (source == .safari ? conflict.safariPath : conflict.chromePath).displayPath(for: source)
+                                Text(path).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(path)
                             }.padding(.vertical, 4)
                         }
                     }

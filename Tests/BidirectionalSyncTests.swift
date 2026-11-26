@@ -718,6 +718,43 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(kept.id, result.sync?.items.first { $0.safariID == "one" }?.id)
     }
 
+    func testDeletionConflictNamesSafariWhenSafariDeleted() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        _ = try seedSafari(a: [leaf("two", "Two", "two"), leaf("three", "Three", "three")])
+        let editedInChrome = chromeTree(a: [leaf("one", "Edited in Chrome", "one-edited"), leaf("two", "Two", "two"), leaf("three", "Three", "three")])
+        let result = try await preview(actor, chrome: editedInChrome)
+        let conflict = try XCTUnwrap(result.sync?.preview?.conflicts.first)
+        guard case let .deletion(deletedIn, kept) = conflict.contents else { return XCTFail("A deletion conflict carries the kept item") }
+        XCTAssertEqual(deletedIn, .safari)
+        XCTAssertEqual(kept.title, "Edited in Chrome")
+        XCTAssertEqual(kept.url, "https://sync.example/one-edited")
+        XCTAssertEqual(kept.id, result.sync?.items.first { $0.chromeID == "one" }?.id)
+    }
+
+    func testSubtreeConflictNamesTheBrowserThatDeletedTheFolder() async throws {
+        let editedChild = [leaf("one", "Edited child", "one"), leaf("two", "Two", "two"), leaf("three", "Three", "three")]
+        let originalChrome = chromeTree(extra: 40)
+        let chromeWithoutFolder = chromeTree(nodes: originalChrome.nodes.filter { $0.externalID != "a" && $0.parentID != "a" }
+            .map { $0.parentID == "1" ? place($0, in: "1", at: $0.position - 1) : $0 })
+
+        let deletedInChrome = try coordinator()
+        _ = try seedSafari(extra: 40)
+        try await establishBaseline(deletedInChrome, chrome: originalChrome)
+        _ = try seedSafari(a: editedChild, extra: 40)
+        let chromeDeleted = try await preview(deletedInChrome, chrome: chromeWithoutFolder)
+        XCTAssertEqual(chromeDeleted.sync?.preview?.conflicts.map(\.contents), [.subtree(deletedIn: .chrome)])
+
+        // A second database starts the other direction from its own first sync.
+        let deletedInSafari = try SyncCoordinator(url: directory.appendingPathComponent("safari-deleted.sqlite"), safariTarget: nil)
+        _ = try seedSafari(extra: 40)
+        try await establishBaseline(deletedInSafari, chrome: originalChrome)
+        _ = try seedSafari(bar: [folderNode("b", "B")] + filler(40))
+        let safariDeleted = try await preview(deletedInSafari, chrome: chromeTree(a: editedChild, extra: 40))
+        XCTAssertEqual(safariDeleted.sync?.preview?.conflicts.map(\.contents), [.subtree(deletedIn: .safari)])
+    }
+
     func testCancelledRunKeepsTheIDsOfAWriteAlreadyVerifiedInSafari() async throws {
         let actor = try coordinator(writeback: true)
         _ = try seedSafari(extra: 12)
