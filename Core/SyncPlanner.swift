@@ -219,8 +219,7 @@ enum SyncPlanner {
                 let candidates = unpairedRight.filter { resembles(source, $0) }
                 guard !candidates.isEmpty else { continue }
                 if candidates.count == 1, let target = candidates.first,
-                   unpairedLeft.filter({ resembles($0, target) }).count == 1,
-                   source.title == target.title, source.url == target.url {
+                   unpairedLeft.filter({ resembles($0, target) }).count == 1 {
                     let id = UUID()
                     safariIDs[source.id] = id
                     chromeIDs[target.id] = id

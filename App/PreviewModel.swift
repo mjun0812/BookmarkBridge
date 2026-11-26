@@ -109,7 +109,7 @@ enum SyncAttention: Equatable {
         case .firstSync: String(localized: "Nothing is written to either browser until you choose Start Sync.")
         case .conflicts, .heldChanges, .deletions, .reviewChanges: nil
         case .unmatched:
-            String(localized: "These items are not synced because they cannot be paired one-to-one with items in the other browser. Delete the duplicates or make both the title and the URL the same, then refresh bookmarks to pair them on the next sync. Changing both the title and the URL adds each item to the other browser, and keeping only one of them the same does not resolve it.")
+            String(localized: "These items are not synced because one of the browsers has more than one similar item in the same folder, so they can’t be paired one-to-one. Similar items are the same type and have the same title or the same URL. Delete the duplicates, or change items so that each one has only one similar item in each browser, then refresh bookmarks to pair them on the next sync.")
         }
     }
 }
