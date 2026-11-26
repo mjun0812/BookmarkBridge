@@ -87,7 +87,7 @@ enum ApplyRunNotice: Codable, Equatable, Sendable {
         case .cancelled:
             String(localized: "The plan was cancelled. Operation history and backups were kept.")
         case .closedForReview:
-            String(localized: "Creation findings were recorded and the plan was closed for review. Refresh both browsers and approve a new preview.")
+            String(localized: "Creation findings were recorded and the plan was closed for review. After both browsers are read again, approve the new contents on the Sync page.")
         case .waitingForSafari:
             String(localized: "Quit Safari and keep Chrome open for the next read.")
         case .safariVerified:
@@ -351,7 +351,7 @@ extension SyncCoordinator {
         guard !paused else { throw ApplyError.stopped(String(localized: "Sync is paused. Resume it and refresh both browsers.")) }
         guard try store.activeRun() == nil, let scope = try store.savedScope(), scope.id == plan.scope.id,
               scope.ignore == plan.scope.ignore else {
-            throw ApplyError.stopped(String(localized: "The sync settings, exclusion rules, or approved plan changed. Create a new preview."), reason: .scopeChanged)
+            throw ApplyError.stopped(String(localized: "The sync settings, exclusion rules, or approved plan changed. Review the new contents on the Sync page."), reason: .scopeChanged)
         }
         guard !plan.requiresLargeApproval || largeApproved else { throw ApplyError.stopped(String(localized: "Approve the large changes again."), reason: .largeApproval) }
         do { try store.saveRun(plan, backup: true) }

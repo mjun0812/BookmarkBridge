@@ -25,7 +25,7 @@ struct SyncPollStatus: Sendable {
 
     static let paused = Self(.paused, String(localized: "Sync is paused. Resume it from the menu."))
     static let waitingForChrome = Self(.waitingForChrome, String(localized: "Waiting for the next Chrome read. Keep Chrome open with the extension running."))
-    static let initialApproval = Self(.waitingForApproval, String(localized: "Approve the first sync preview on the Sync page."),
+    static let initialApproval = Self(.waitingForApproval, String(localized: "Review the first sync on the Sync page and choose Start Sync."),
                                       logEvent: .held(.firstApproval))
 }
 
@@ -248,14 +248,14 @@ extension SyncCoordinator {
             }
         }
         if try store.requiresSyncReview(for: scope) {
-            return (nil, .init(.waitingForApproval, String(localized: "Approve the sync preview after closing the plan for review."),
+            return (nil, .init(.waitingForApproval, String(localized: "The plan was closed for review. Review the contents on the Sync page and choose Approve and Sync."),
                                logEvent: .held(.reviewClosed)))
         }
         guard let baseline = try store.syncBaseline(for: scope) else {
             return (nil, .initialApproval)
         }
         if scope.ignore?.needsApproval == true {
-            return (nil, .init(.waitingForApproval, String(localized: "Exclusion rules changed. Approve a new sync preview."),
+            return (nil, .init(.waitingForApproval, String(localized: "Exclusion rules changed. Review the contents on the Sync page and choose Approve and Sync."),
                                logEvent: .held(.rulesChanged)))
         }
         let run = try SyncPlanner.plan(scope: scope, safari: safari, chrome: chrome, baseline: baseline,
@@ -263,15 +263,15 @@ extension SyncCoordinator {
         let batch = run.sync!
         let unresolved = batch.preview!.conflicts.count { $0.choice == nil }
         if !run.held.isEmpty || unresolved > 0 {
-            return (nil, .init(.waitingForApproval, String(localized: "Sync is on hold. Review conflicts and item matches in the preview."),
+            return (nil, .init(.waitingForApproval, String(localized: "Sync is on hold. Review the conflicts and item matches on the Sync page."),
                                logEvent: .conflict(unresolved: unresolved, held: run.held.count)))
         }
         if batch.deletes || run.requiresLargeApproval {
-            return (nil, .init(.waitingForApproval, String(localized: "Sync is on hold. Approve the deletions or large changes in the preview."),
+            return (nil, .init(.waitingForApproval, String(localized: "Sync is on hold. Approve the deletions or large changes on the Sync page."),
                                logEvent: .held(batch.deletes ? .deleteApproval : .largeApproval)))
         }
         if !batch.safariEdits.isEmpty && safariTarget == nil {
-            return (nil, .init(.review, String(localized: "Writing to Safari is disabled. Check the preview for changes to make manually."),
+            return (nil, .init(.review, String(localized: "Writing to Safari is disabled. Check the Sync page for changes to make manually."),
                                logEvent: .held(.writebackDisabled)))
         }
         if batch.safariEdits.isEmpty && batch.chromeEdits.isEmpty {
@@ -284,7 +284,7 @@ extension SyncCoordinator {
             }
             let preview = batch.preview!
             let message = if !preview.unmatched.isEmpty {
-                String(localized: "The synced bookmarks in both browsers match. Items that could not be matched: \(preview.unmatched.count). Check them in the sync preview.")
+                String(localized: "The synced bookmarks in both browsers match. Items that could not be matched: \(preview.unmatched.count). Check them on the Sync page.")
             } else if preview.excluded.isEmpty {
                 String(localized: "The bookmarks in both browsers match.")
             } else {
@@ -303,7 +303,7 @@ extension SyncCoordinator {
     private func syncScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> SyncScope {
         guard let scope = try store.savedScope(), scope.installationID == installationID,
               safari.key == scope.safariKey, chrome.key == scope.chromeKey else {
-            throw ApplyError.stopped(String(localized: "On the Sync page, enable sync for these browsers and the Chrome extension."), reason: .scopeApproval)
+            throw ApplyError.stopped(String(localized: "On the Sync page, turn on sync for these browsers and the Chrome extension."), reason: .scopeApproval)
         }
         _ = try SyncRoot.nodes(in: safari)
         _ = try SyncRoot.nodes(in: chrome)
@@ -365,7 +365,7 @@ extension SyncCoordinator {
             }
         }
         guard chrome.nodes == run.chrome.nodes else {
-            throw ApplyError.stopped(String(localized: "Chrome changed after the plan was created. Refresh bookmarks and create a new preview."), reason: .chromeChanged)
+            throw ApplyError.stopped(String(localized: "Chrome changed after the plan was created. Cancel the approved sync in Details on the Sync page to review new contents."), reason: .chromeChanged)
         }
         if !batch.safariEdits.isEmpty && !batch.safariVerified {
             if batch.expectedSafari == safari.externalNodes {

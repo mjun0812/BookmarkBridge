@@ -251,12 +251,12 @@
         }
       }
     },
-    "After the first sync, small changes without deletions or conflicts are applied automatically on scheduled reads.": {
+    "After the first sync, small changes without deletions or conflicts sync automatically.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "初回同期が完了すると、削除や競合を含まない少数の変更は定期取得時に自動で反映されます。"
+            "value": "最初の同期の後は、削除と競合を含まない少しの変更を自動で同期します。"
           }
         }
       }
@@ -287,6 +287,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safariへのアクセスを許可してください"
+          }
+        }
+      }
+    },
+    "Already in both browsers: %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すでに両方にある項目 %lld件"
           }
         }
       }
@@ -351,6 +361,16 @@
         }
       }
     },
+    "Approve %lld deletions": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除 %lld件を承認する"
+          }
+        }
+      }
+    },
     "Approve Open at Login in System Settings.": {
       "localizations": {
         "ja": {
@@ -361,62 +381,32 @@
         }
       }
     },
-    "Approve Plan and Save Backup": {
+    "Approve and Sync": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この計画を承認してバックアップを保存"
+            "value": "承認して同期"
           }
         }
       }
     },
-    "Approve a new preview after closing the plan for review.": {
+    "Approve new contents after closing the plan for review.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "保留終了後のプレビューを承認してください。"
+            "value": "確認して閉じた後は、新しい内容を承認してください。"
           }
         }
       }
     },
-    "Approve the deletions in the preview.": {
+    "Approve the deletions on the Sync page.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "プレビューで削除を承認してください。"
-          }
-        }
-      }
-    },
-    "Approve the deletions in this plan": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "この計画に含まれる削除を承認する"
-          }
-        }
-      }
-    },
-    "Approve the first sync preview on the Sync page.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「同期」のページで、最初の同期のプレビューを承認してください。"
-          }
-        }
-      }
-    },
-    "Approve the first sync preview.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "初回同期のプレビューを承認してください。"
+            "value": "「同期」のページで削除を承認してください。"
           }
         }
       }
@@ -431,32 +421,12 @@
         }
       }
     },
-    "Approve the large changes in the preview.": {
+    "Approve the large changes on the Sync page.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "プレビューで大量変更を承認してください。"
-          }
-        }
-      }
-    },
-    "Approve the sync preview after closing the plan for review.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保留終了後の同期プレビューを承認してください。"
-          }
-        }
-      }
-    },
-    "Approved Sync Plan": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "承認済みの同期計画"
+            "value": "「同期」のページで大量の変更を承認してください。"
           }
         }
       }
@@ -641,12 +611,12 @@
         }
       }
     },
-    "Cancel Approved Plan": {
+    "Cancel Approved Sync": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "承認済みの反映を中止"
+            "value": "承認済みの同期を中止"
           }
         }
       }
@@ -681,6 +651,16 @@
         }
       }
     },
+    "Changes appear here after a successful read.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み取りが済むと、ここに変化を表示します。"
+          }
+        }
+      }
+    },
     "Changes are on hold because Safari could not be read. The app will check again on the next scheduled read.": {
       "localizations": {
         "ja": {
@@ -701,12 +681,12 @@
         }
       }
     },
-    "Changes to %@": {
+    "Changes are synced at Chrome’s next check, within about 2 minutes.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@への反映"
+            "value": "Chromeの次の確認(約2分以内)で同期します。"
           }
         }
       }
@@ -731,22 +711,32 @@
         }
       }
     },
+    "Changes to Safari are written while Safari is closed.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariへの変更は、Safariを終了している間に書き込みます。"
+          }
+        }
+      }
+    },
+    "Changes to fix: %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直す必要がある変更 %lld件"
+          }
+        }
+      }
+    },
     "Changes were verified in Safari. %@": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "Safariでローカル反映を確認しました。%@"
-          }
-        }
-      }
-    },
-    "Changes will be applied on the next Chrome read. To check now, use the sync check button in the extension.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "次回のChrome取得で反映します。すぐに確認するには、Chrome拡張の「同期を確認して反映」を押してください。"
           }
         }
       }
@@ -767,6 +757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "変更 %lld件"
+          }
+        }
+      }
+    },
+    "Check Current Contents": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今の内容を確認"
           }
         }
       }
@@ -801,6 +801,16 @@
         }
       }
     },
+    "Check the box to approve the deletions.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除を承認するチェックを入れてください。"
+          }
+        }
+      }
+    },
     "Check the item created in Chrome": {
       "localizations": {
         "ja": {
@@ -831,12 +841,12 @@
         }
       }
     },
-    "Choose a version": {
+    "Choose Folders to Exclude": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "選択が必要"
+            "value": "除外するフォルダを選ぶ"
           }
         }
       }
@@ -891,12 +901,12 @@
         }
       }
     },
-    "Chrome changed after the plan was created. Refresh bookmarks and create a new preview.": {
+    "Chrome changed after the plan was created. Cancel the approved sync in Details on the Sync page to review new contents.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期の内容を作った後でChromeが変わりました。ブックマークを読み直して、プレビューを作り直してください。"
+            "value": "同期の内容を作った後でChromeが変わりました。「同期」のページの「詳細」で承認済みの同期を中止し、新しい内容を確かめてください。"
           }
         }
       }
@@ -1021,16 +1031,6 @@
         }
       }
     },
-    "Conflict": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "競合"
-          }
-        }
-      }
-    },
     "Conflicts need your choice: %lld": {
       "localizations": {
         "ja": {
@@ -1041,12 +1041,12 @@
         }
       }
     },
-    "Connect both browsers in regular mode and enable sync.": {
+    "Conflicts: %lld": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "通常モードで両ブラウザを接続し、同期を有効にしてください。"
+            "value": "競合 %lld件"
           }
         }
       }
@@ -1141,16 +1141,6 @@
         }
       }
     },
-    "Could not create a preview": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プレビューの作成エラー"
-          }
-        }
-      }
-    },
     "Could not enable sync": {
       "localizations": {
         "ja": {
@@ -1177,6 +1167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期ログを読み込めませんでした"
+          }
+        }
+      }
+    },
+    "Could not make the sync contents": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期の内容の作成エラー"
           }
         }
       }
@@ -1301,16 +1301,6 @@
         }
       }
     },
-    "Create Sync Preview": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期プレビューを作成"
-          }
-        }
-      }
-    },
     "Created an automatic sync plan": {
       "localizations": {
         "ja": {
@@ -1321,22 +1311,12 @@
         }
       }
     },
-    "Created sync preview": {
+    "Creation findings were recorded and the plan was closed for review. After both browsers are read again, approve the new contents on the Sync page.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期プレビューを作成"
-          }
-        }
-      }
-    },
-    "Creation findings were recorded and the plan was closed for review. Refresh both browsers and approve a new preview.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "作成結果の確認を記録し、計画を保留終了しました。両ブラウザを再取得し、新しいプレビューを承認してください。"
+            "value": "作成結果の確認を記録し、確認して閉じました。両ブラウザを読み直した後で、「同期」のページで新しい内容を承認してください。"
           }
         }
       }
@@ -1357,6 +1337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "除外ルール %@ を削除"
+          }
+        }
+      }
+    },
+    "Delete from %@: %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@から削除: %@"
           }
         }
       }
@@ -1401,6 +1391,16 @@
         }
       }
     },
+    "Deletions: %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除 %lld件"
+          }
+        }
+      }
+    },
     "Destination folder conflict": {
       "localizations": {
         "ja": {
@@ -1427,26 +1427,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "閉じる"
-          }
-        }
-      }
-    },
-    "Enable Sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期を有効にする"
-          }
-        }
-      }
-    },
-    "Enable sync on the Sync page.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「同期」のページで同期を有効にしてください。"
           }
         }
       }
@@ -1521,22 +1501,22 @@
         }
       }
     },
-    "Exclusion rules changed. Approve a new preview.": {
+    "Exclusion rules changed. Approve the new contents.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "除外ルールが変わりました。新しいプレビューを承認してください。"
+            "value": "除外ルールが変わりました。新しい内容を承認してください。"
           }
         }
       }
     },
-    "Exclusion rules changed. Approve a new sync preview.": {
+    "Exclusion rules changed. Review the contents on the Sync page and choose Approve and Sync.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "除外ルールが変わりました。新しい同期プレビューを承認してください。"
+            "value": "除外ルールが変わりました。「同期」のページで内容を確かめ、「承認して同期」を押してください。"
           }
         }
       }
@@ -1571,12 +1551,12 @@
         }
       }
     },
-    "Find the temporary title and affected item in Chrome. Record whether you found the item and how you handled it. Closing this plan stops changes until a new preview is approved.": {
+    "Find the temporary title and affected item in Chrome. Record whether you found the item and how you handled it. Closing this plan stops changes until new contents are approved.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeで一時タイトルと対象項目を探し、見つかったか、どのように整理したかを記録してください。保留終了すると、新しいプレビューを承認するまで反映を止めます。"
+            "value": "Chromeで一時タイトルと対象項目を探し、見つかったか、どのように整理したかを記録してください。保留終了すると、新しい内容を承認するまで反映を止めます。"
           }
         }
       }
@@ -1601,12 +1581,12 @@
         }
       }
     },
-    "First Sync • Paired items: %lld": {
+    "Fix the items listed above to sync.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "初回同期 • 対応付け済み %lld件"
+            "value": "上に挙げた事柄を直すと、同期できます。"
           }
         }
       }
@@ -1667,16 +1647,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "オンにしても許可を確認できない場合は、BookmarkBridgeを再起動してください。"
-          }
-        }
-      }
-    },
-    "If the plan includes changes to Safari, quit Safari and keep Chrome open.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariに反映する変更があるときはSafariを終了し、Chromeは開いたままにしてください。"
           }
         }
       }
@@ -1801,12 +1771,32 @@
         }
       }
     },
+    "Made the sync contents": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期の内容を作りました"
+          }
+        }
+      }
+    },
     "Many bookmarks disappeared from %@": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "%@のブックマークが大きく減りました"
+          }
+        }
+      }
+    },
+    "Many items change. Choosing the button below approves them.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "多くの項目が変わります。下のボタンを押すと、この変更を承認します。"
           }
         }
       }
@@ -1951,6 +1941,16 @@
         }
       }
     },
+    "Nothing is written to either browser until you choose Start Sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「同期を開始」を押すまで、どちらのブラウザにも書き込みません。"
+          }
+        }
+      }
+    },
     "On hold": {
       "localizations": {
         "ja": {
@@ -1961,12 +1961,12 @@
         }
       }
     },
-    "On the Sync page, enable sync for these browsers and the Chrome extension.": {
+    "On the Sync page, turn on sync for these browsers and the Chrome extension.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「同期」のページで、このブラウザとChrome拡張の組み合わせの同期を有効にしてください。"
+            "value": "「同期」のページで、このブラウザとChrome拡張の組み合わせの同期をオンにしてください。"
           }
         }
       }
@@ -2057,16 +2057,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "操作ID %@"
-          }
-        }
-      }
-    },
-    "Operations: %lld": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld操作"
           }
         }
       }
@@ -2181,16 +2171,6 @@
         }
       }
     },
-    "Quit Safari if the plan includes changes to Safari.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariに反映する変更があるときはSafariを終了してください。"
-          }
-        }
-      }
-    },
     "Quit Safari to continue syncing": {
       "localizations": {
         "ja": {
@@ -2211,26 +2191,6 @@
         }
       }
     },
-    "Read Safari Again": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariを読み直す"
-          }
-        }
-      }
-    },
-    "Read Safari again and send bookmarks from the Chrome extension.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariを読み直し、Chrome拡張で「ブックマークを取得してアプリに送信」を実行してください。"
-          }
-        }
-      }
-    },
     "Read Safari again.": {
       "localizations": {
         "ja": {
@@ -2247,6 +2207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "読み取り中"
+          }
+        }
+      }
+    },
+    "Reading the browsers…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラウザを読み取っています…"
           }
         }
       }
@@ -2351,16 +2321,6 @@
         }
       }
     },
-    "Review and approve the large changes for this plan": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "大量変更の内訳を確認し、この計画に限って再承認する"
-          }
-        }
-      }
-    },
     "Review changes before syncing": {
       "localizations": {
         "ja": {
@@ -2411,32 +2371,32 @@
         }
       }
     },
-    "Review the item matches in the preview.": {
+    "Review the first sync and choose Start Sync.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "項目の対応付けをプレビューで確認してください。"
+            "value": "最初の同期の内容を確かめ、「同期を開始」を押してください。"
           }
         }
       }
     },
-    "Review the reasons shown in the preview.": {
+    "Review the first sync on the Sync page and choose Start Sync.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "プレビューに表示された保留理由を確認してください。"
+            "value": "「同期」のページで最初の同期の内容を確かめ、「同期を開始」を押してください。"
           }
         }
       }
     },
-    "Review them in Sync Preview below.": {
+    "Review the item matches on the Sync page.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "下の「同期プレビュー」で確かめてください。"
+            "value": "「同期」のページで項目の対応付けを確かめてください。"
           }
         }
       }
@@ -2491,12 +2451,12 @@
         }
       }
     },
-    "Safari data changed after the preview. Read Safari again.": {
+    "Safari data changed after the sync contents were made. Choose Sync Now to read Safari again.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "プレビューの後でSafariのデータが変わりました。Safariを読み直してください。"
+            "value": "同期の内容を作った後でSafariのデータが変わりました。「今すぐ同期」でSafariを読み直してください。"
           }
         }
       }
@@ -2601,6 +2561,16 @@
         }
       }
     },
+    "See Needs Your Attention below.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下の「確認が必要なこと」を確かめてください。"
+          }
+        }
+      }
+    },
     "See the results and recovery backups for each plan. The Sync Log shows the events leading up to each result.": {
       "localizations": {
         "ja": {
@@ -2661,22 +2631,42 @@
         }
       }
     },
-    "Set up sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期を使うには"
-          }
-        }
-      }
-    },
     "Settings": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "設定"
+          }
+        }
+      }
+    },
+    "Show Both Versions": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "両方の内容を見る"
+          }
+        }
+      }
+    },
+    "Show Contents": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容を見る"
+          }
+        }
+      }
+    },
+    "Show Deletions": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除する項目を見る"
           }
         }
       }
@@ -2731,6 +2721,16 @@
         }
       }
     },
+    "Start Sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期を開始"
+          }
+        }
+      }
+    },
     "Started applying changes to Safari": {
       "localizations": {
         "ja": {
@@ -2757,6 +2757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "起動"
+          }
+        }
+      }
+    },
+    "Stopped. See Needs Your Attention below.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "止まっています。下の「確認が必要なこと」を確かめてください。"
           }
         }
       }
@@ -2801,26 +2811,6 @@
         }
       }
     },
-    "Sync Preview": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期プレビュー"
-          }
-        }
-      }
-    },
-    "Sync Status": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期の状態"
-          }
-        }
-      }
-    },
     "Sync covers everything in Favorites and the Bookmarks Menu in Safari, and in the bookmarks bar and Other bookmarks in Chrome. Use exclusion rules to leave out folders, URLs, or domains.": {
       "localizations": {
         "ja": {
@@ -2851,26 +2841,6 @@
         }
       }
     },
-    "Sync is enabled for these browsers.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "このブラウザの組み合わせで同期が有効です。"
-          }
-        }
-      }
-    },
-    "Sync is not enabled. Nothing is written to either browser until you enable sync and approve the first preview.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期は有効になっていません。同期を有効にして最初のプレビューを承認するまで、どちらのブラウザにも書き込みません。"
-          }
-        }
-      }
-    },
     "Sync is not on for these bookmarks.": {
       "localizations": {
         "ja": {
@@ -2891,22 +2861,22 @@
         }
       }
     },
-    "Sync is on hold. Approve the deletions or large changes in the preview.": {
+    "Sync is on hold. Approve the deletions or large changes on the Sync page.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期を保留しました。プレビューで削除または大量変更を承認してください。"
+            "value": "同期を止めています。「同期」のページで削除または大量の変更を承認してください。"
           }
         }
       }
     },
-    "Sync is on hold. Review conflicts and item matches in the preview.": {
+    "Sync is on hold. Review the conflicts and item matches on the Sync page.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期を保留しました。プレビューで競合と対応付けを確認してください。"
+            "value": "同期を止めています。「同期」のページで競合と対応付けを確かめてください。"
           }
         }
       }
@@ -2917,6 +2887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "一時停止中"
+          }
+        }
+      }
+    },
+    "Sync is paused. Nothing is written to either browser.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期を止めています。どちらのブラウザにも書き込みません。"
           }
         }
       }
@@ -2937,6 +2917,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "一時停止中です。メニューから同期を再開してください。"
+          }
+        }
+      }
+    },
+    "Sync isn’t available in Sample Mode.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サンプルモードでは同期しません。"
           }
         }
       }
@@ -2977,16 +2967,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "反映エラーで同期を保留"
-          }
-        }
-      }
-    },
-    "Sync paused": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期を一時停止中"
           }
         }
       }
@@ -3057,6 +3037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "一時タイトル %@"
+          }
+        }
+      }
+    },
+    "The Chrome connection changed": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeとの接続が変わりました"
           }
         }
       }
@@ -3181,12 +3171,12 @@
         }
       }
     },
-    "The change preview will resume after a successful read.": {
+    "The contents changed. Review them again.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "取得が完了するまで変化のプレビューを停止します。"
+            "value": "内容が変わりました。もう一度確かめてください。"
           }
         }
       }
@@ -3291,12 +3281,12 @@
         }
       }
     },
-    "The plan will apply on the next Chrome read after approval.": {
+    "The plan was closed for review. Review the contents on the Sync page and choose Approve and Sync.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "承認後、次回のChrome取得で反映します。"
+            "value": "確認して閉じた同期があります。「同期」のページで内容を確かめ、「承認して同期」を押してください。"
           }
         }
       }
@@ -3321,12 +3311,12 @@
         }
       }
     },
-    "The sync settings, exclusion rules, or approved plan changed. Create a new preview.": {
+    "The sync settings, exclusion rules, or approved plan changed. Review the new contents on the Sync page.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期設定、除外ルール、または承認済みの計画が変わりました。プレビューを作り直してください。"
+            "value": "同期の設定、除外ルール、または承認済みの同期が変わりました。「同期」のページで新しい内容を確かめてください。"
           }
         }
       }
@@ -3361,12 +3351,12 @@
         }
       }
     },
-    "The synced bookmarks in both browsers match. Items that could not be matched: %lld. Check them in the sync preview.": {
+    "The synced bookmarks in both browsers match. Items that could not be matched: %lld. Check them on the Sync page.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期している項目は、両ブラウザで一致しています。対応付けを決められない項目が%lld件あります。同期プレビューで確認してください。"
+            "value": "同期している項目は、両ブラウザで一致しています。対応付けを決められない項目が%lld件あります。「同期」のページで確かめてください。"
           }
         }
       }
@@ -3421,22 +3411,12 @@
         }
       }
     },
-    "To approve the changes, choose “Resume Sync” from the menu and create a new preview.": {
+    "To %@": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "承認するには、メニューの「同期を再開」を選び、新しいプレビューを作成してください。"
-          }
-        }
-      }
-    },
-    "To resume the approved plan, use the sync check button in the Chrome extension.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chrome拡張の「同期を確認して反映」で、承認済みの計画を再開します。"
+            "value": "%@へ"
           }
         }
       }
@@ -3457,6 +3437,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期をオンにする…"
+          }
+        }
+      }
+    },
+    "Turn on sync on the Sync page.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「同期」のページで同期をオンにしてください。"
+          }
+        }
+      }
+    },
+    "Turn on sync to keep both browsers the same.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オンにすると、両方のブラウザを同じ内容に保ちます。"
+          }
+        }
+      }
+    },
+    "Turning sync on starts again from a first sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オンにすると、最初の同期からやり直します。"
           }
         }
       }
@@ -3531,6 +3541,16 @@
         }
       }
     },
+    "Updating the contents…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内容を更新しています…"
+          }
+        }
+      }
+    },
     "Use %@": {
       "localizations": {
         "ja": {
@@ -3567,16 +3587,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "フォルダの削除を採用 (パスは前回同期時)"
-          }
-        }
-      }
-    },
-    "Using %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@側を採用"
           }
         }
       }
@@ -3627,6 +3637,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeの接続を待っています"
+          }
+        }
+      }
+    },
+    "Waiting for Chrome’s next read, within about 2 minutes.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeの次の読み取り(約2分以内)を待っています。"
+          }
+        }
+      }
+    },
+    "Waiting for a Chrome read. Open Chrome with the extension connected to turn sync on.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeの読み取りを待っています。Chromeを開いて拡張がつながると、オンにできます。"
           }
         }
       }
@@ -3691,6 +3721,16 @@
         }
       }
     },
+    "When you turn sync back on, these contents are synced. Deletions and conflicts still need your review then.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期をオンに戻すと、この内容を同期します。削除と競合は、そのときに確認を求めます。"
+          }
+        }
+      }
+    },
     "Writing to Safari is disabled.": {
       "localizations": {
         "ja": {
@@ -3711,12 +3751,12 @@
         }
       }
     },
-    "Writing to Safari is disabled. Check the preview for changes to make manually.": {
+    "Writing to Safari is disabled. Check the Sync page for changes to make manually.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Safariへの書き込みは無効です。手動で行う変更をプレビューで確認してください。"
+            "value": "Safariへの書き込みは無効です。手動で行う変更を「同期」のページで確かめてください。"
           }
         }
       }

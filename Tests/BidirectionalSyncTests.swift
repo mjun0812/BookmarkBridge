@@ -35,7 +35,7 @@ final class BidirectionalSyncTests: XCTestCase {
         await model.refreshSafari()
         _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
         await model.enableSync()
-        await model.previewSync()
+        await model.syncContentsSettled()
         let plan = try XCTUnwrap(model.applyPlan)
         XCTAssertEqual(plan.sync?.chromeEdits.count, 1)
         await model.approveSync()
@@ -56,7 +56,7 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertTrue(entries.contains { $0.event == .acquired(.safari, count: 10) })
         XCTAssertTrue(entries.contains { $0.event == .syncEnabled })
         let planEvents = entries.filter { $0.planID == plan.id }.reversed().map(\.event)
-        XCTAssertEqual(planEvents, [.preview(safari: 0, chrome: 1), .approved, .chromeCommand(.create),
+        XCTAssertEqual(planEvents, [.approved, .chromeCommand(.create),
                                     .chromeVerified(.create), .chromeCommand(.finalize), .chromeVerified(.finalize), .completed])
         XCTAssertEqual(entries.map(\.id), entries.map(\.id).sorted(by: >))
         await reopened.restoreApplyState()
@@ -1364,7 +1364,7 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertNil(unmatched.0)
         XCTAssertEqual(unmatched.1.phase, .upToDate)
         let count = 2
-        XCTAssertEqual(unmatched.1.message, String(localized: "The synced bookmarks in both browsers match. Items that could not be matched: \(count). Check them in the sync preview."))
+        XCTAssertEqual(unmatched.1.message, String(localized: "The synced bookmarks in both browsers match. Items that could not be matched: \(count). Check them on the Sync page."))
     }
 
     func testPlansAndBaselinesSavedBeforeUnmatchedItemsStillDecode() throws {
