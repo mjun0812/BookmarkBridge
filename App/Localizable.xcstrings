@@ -931,6 +931,16 @@
         }
       }
     },
+    "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Turning sync on starts again from a first sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeへのサインインやサインアウトなどで、同期するブックマークバーかその他のブックマークが変わりました。オンにすると、最初の同期からやり直します。"
+          }
+        }
+      }
+    },
     "Chrome only": {
       "localizations": {
         "ja": {
@@ -2881,12 +2891,12 @@
         }
       }
     },
-    "Sync needs exactly one bookmarks bar and one Other bookmarks folder in Chrome that can be changed.": {
+    "Sync needs one bookmarks bar and one Other bookmarks folder in Chrome that can be changed. When Chrome has two of either folder, it must show which one is saved to your Google Account.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期するには、Chromeに変更できるブックマークバーとその他のブックマークが1つずつ必要です。"
+            "value": "同期するには、Chromeに変更できるブックマークバーとその他のブックマークが1つずつ必要です。同じ種類のフォルダが2つあるときは、どちらがGoogleアカウントに保存されたものかを、Chromeが示している必要があります。"
           }
         }
       }
@@ -2951,6 +2961,16 @@
         }
       }
     },
+    "Syncing the Chrome bookmarks saved to your Google Account. %lld items saved only on this device are not synced.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeのブックマークのうち、Googleアカウントに保存したものを同期します。このデバイスだけに保存した%lld件は同期しません。"
+          }
+        }
+      }
+    },
     "Syncing…": {
       "localizations": {
         "ja": {
@@ -3007,6 +3027,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chrome拡張が、ブックマークを変える途中でエラーを報告しました。"
+          }
+        }
+      }
+    },
+    "The Chrome folders to sync changed": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期するChromeのフォルダが変わりました"
+          }
+        }
+      }
+    },
+    "The Chrome folders to sync changed. Turn on sync again on the Sync page.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期するChromeのフォルダが変わりました。「同期」のページで、同期をもう一度オンにしてください。"
           }
         }
       }
@@ -3357,6 +3397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@へ"
+          }
+        }
+      }
+    },
+    "To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then turn on sync. If you turn on sync first, Chrome may show the same bookmarks twice.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このデバイスだけのブックマークも同期するには、先にChromeでGoogleアカウントに保存してから、同期をオンにしてください。先にオンにすると、Chromeで同じブックマークが2つずつ並ぶことがあります。"
           }
         }
       }

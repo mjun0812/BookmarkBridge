@@ -8,6 +8,8 @@ struct ChromeBookmark: Codable, Sendable {
     let index: Int?
     let folderType: String?
     var unmodifiable: String? = nil
+    /// True for a node Chrome saves to the signed-in Google Account rather than only on this device.
+    var syncing: Bool? = nil
     let children: [ChromeBookmark]?
 }
 

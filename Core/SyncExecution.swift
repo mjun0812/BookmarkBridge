@@ -57,6 +57,16 @@ extension SnapshotStore {
         }
     }
 
+    /// The Chrome root of each kind that the scope's last verified sync used, read from the fixed root items of its baseline.
+    /// Nil before the first sync completes.
+    func syncedChromeRoots(for scope: SyncScope) throws -> [SyncRoot: String]? {
+        try syncBaseline(for: scope).map { baseline in
+            Dictionary(uniqueKeysWithValues: SyncRoot.allCases.compactMap { root in
+                baseline.first { $0.id == root.id }?.chromeID.map { (root, $0) }
+            })
+        }
+    }
+
     func lastSyncedAt(for scope: SyncScope) throws -> Date? {
         try database.read { db in
             try Date.fetchOne(db, sql: "SELECT completedAt FROM sync_completions WHERE scope = ?", arguments: [scope.id.uuidString])
@@ -176,7 +186,14 @@ extension SyncCoordinator {
         }
         // A new Chrome profile may hold no bookmarks yet; its recorded roots show the read itself succeeded.
         let firstChromeWithRoots = key.source == .chrome && previous == nil && !tree.syncRoots.isEmpty
-        guard confirmed || firstChromeWithRoots || tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
+        // Signing out of Chrome removes the account roots sync used and may leave only empty folders saved on this device.
+        // Such a read still goes on to the person's confirmation of the missing folders instead of being refused as empty.
+        let incomingIDs = Set(tree.nodes.map(\.externalID))
+        let lostSyncedChromeRoot = key.source == .chrome && !tree.syncRoots.isEmpty
+            && previous.flatMap({ try? SyncRoot.nodes(in: $0) })?.values.contains { !incomingIDs.contains($0.externalID) } == true
+        guard confirmed || firstChromeWithRoots || lostSyncedChromeRoot || tree.nodes.contains(where: { $0.url != nil }) else {
+            throw AcquisitionError.empty
+        }
         return try store.accept(tree, for: key, confirmedChange: confirmed)
     }
 
@@ -306,7 +323,10 @@ extension SyncCoordinator {
             throw ApplyError.stopped(String(localized: "On the Sync page, turn on sync for these browsers and the Chrome extension."), reason: .scopeApproval)
         }
         _ = try SyncRoot.nodes(in: safari)
-        _ = try SyncRoot.nodes(in: chrome)
+        let chromeRoots = try SyncRoot.nodes(in: chrome).mapValues(\.externalID)
+        if let synced = try store.syncedChromeRoots(for: scope), synced != chromeRoots {
+            throw ApplyError.stopped(SyncLogReason.chromeRootsChanged.label, reason: .chromeRootsChanged)
+        }
         return scope
     }
 

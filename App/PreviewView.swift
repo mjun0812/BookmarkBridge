@@ -607,6 +607,14 @@ private struct SyncPage: View {
                     Label("Waiting for a Chrome read. Open Chrome with the extension connected to turn sync on.", systemImage: "clock")
                         .font(.callout).foregroundStyle(.secondary)
                 }
+                if let deviceOnly = model.chromeDeviceOnlyItems {
+                    Text("Syncing the Chrome bookmarks saved to your Google Account. \(deviceOnly) items saved only on this device are not synced.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    if !model.syncIsOn {
+                        Text("To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then turn on sync. If you turn on sync first, Chrome may show the same bookmarks twice.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                }
             }
             Spacer()
             // Other reasons the switch cannot change are listed under Needs Your Attention.

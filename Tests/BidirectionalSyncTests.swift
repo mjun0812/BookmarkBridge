@@ -1790,6 +1790,142 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(safariDrop.syncedRemovalCount(scope: scope, installationID: nil), 4)
     }
 
+    func testDuplicateChromeRootsSyncOnlyTheAccountCopy() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari(menu: [leaf("safari-menu", "Safari menu", "safari-menu")])
+        let tree = accountChromeTree(chromeTree(), device: chromeTree(menu: [leaf("device-only", "Device only", "device-only")]))
+        let (s, c) = try await acquire(actor, chrome: tree)
+        _ = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        let plan = try await actor.previewSync(safari: s, chrome: c, installationID: installation)
+        let batch = try XCTUnwrap(plan.sync)
+        XCTAssertTrue(batch.initial)
+        XCTAssertEqual(batch.rootIDs(in: .chrome), ["30", "31"])
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+        XCTAssertEqual(batch.chromeEdits.map(\.after?.title), ["Safari menu"])
+
+        try await actor.approveSync(plan, largeApproved: false, deletesApproved: false)
+        let polled = try await poll(actor, chrome: tree)
+        let command = try XCTUnwrap(polled.0)
+        XCTAssertEqual(command.phase, "create")
+        XCTAssertEqual(command.rootIDs, ["30", "31"])
+        XCTAssertEqual(command.parentID, "31")
+    }
+
+    func testSyncedRemovalCountIgnoresTheUnselectedChromeRoot() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        let device = chromeTree(menu: [leaf("device-only", "Device only", "device-only")])
+        try await establishBaseline(actor, chrome: accountChromeTree(chromeTree(), device: device))
+        let scope = try await actor.applyState().scope
+
+        let drop: AcquisitionDrop
+        do {
+            _ = try await actor.ingestForSync(accountChromeTree(chromeTree(), device: nil), for: chrome, installationID: installation)
+            return XCTFail("Chrome hiding the device roots must wait for confirmation")
+        } catch let error as AcquisitionDrop { drop = error }
+        XCTAssertTrue(drop.removedIDs.isSuperset(of: ["1", "2", "one", "device-only"]))
+        XCTAssertEqual(drop.syncedRemovalCount(scope: scope, installationID: installation), 0)
+    }
+
+    func testChromeSignInStopsSyncUntilTurnedOnAgain() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari()
+        try await establishBaseline(actor)
+        let first = try await actor.applyState().scope
+        let signedIn = accountChromeTree(chromeTree(), device: chromeTree())
+
+        let held = try await poll(actor, chrome: signedIn)
+        XCTAssertNil(held.0)
+        XCTAssertEqual(held.1.logEvent, .held(.chromeRootsChanged))
+        XCTAssertEqual(held.1.logEvent?.text.title, SyncLogEvent.held(.firstApproval).text.title)
+        do {
+            _ = try await preview(actor, chrome: signedIn)
+            XCTFail("Sync contents must not be made for other Chrome roots than the last sync used")
+        } catch let error as ApplyError {
+            XCTAssertEqual(error.logReason, .chromeRootsChanged)
+        }
+
+        let (s, c) = try await acquire(actor, chrome: signedIn)
+        let restarted = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        XCTAssertNotEqual(restarted.id, first?.id)
+        let next = try await poll(actor, chrome: signedIn)
+        XCTAssertNil(next.0)
+        XCTAssertEqual(next.1.logEvent, .held(.firstApproval))
+    }
+
+    func testChromeSignOutNeverPlansSafariDeletions() async throws {
+        let actor = try coordinator()
+        let safariMenu = leaf("safari-menu", "Safari menu", "safari-menu")
+        _ = try seedSafari(menu: [safariMenu])
+        try await establishBaseline(actor, chrome: accountChromeTree(chromeTree(menu: [safariMenu]), device: chromeTree()))
+        let first = try await actor.applyState().scope
+        let signedOut = chromeTree()
+
+        let drop: AcquisitionDrop
+        do {
+            _ = try await acquire(actor, chrome: signedOut)
+            return XCTFail("Chrome removing the account roots must wait for confirmation")
+        } catch let error as AcquisitionDrop { drop = error }
+        XCTAssertEqual(Set(drop.removedTopLevelFolders), ["Bookmarks Bar", "Other Bookmarks"])
+        _ = try await actor.confirmDrop(drop)
+        let held = try await poll(actor, chrome: signedOut)
+        XCTAssertNil(held.0)
+        XCTAssertEqual(held.1.logEvent, .held(.chromeRootsChanged))
+
+        let (s, c) = try await acquire(actor, chrome: signedOut)
+        let restarted = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        XCTAssertNotEqual(restarted.id, first?.id)
+        let plan = try await actor.previewSync(safari: s, chrome: c, installationID: installation)
+        let batch = try XCTUnwrap(plan.sync)
+        XCTAssertTrue(batch.initial)
+        XCTAssertFalse(batch.deletes)
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+        XCTAssertEqual(batch.chromeEdits.map(\.after?.title), ["Safari menu"])
+    }
+
+    func testChromeSignOutWithEmptyDeviceSideTurnsSyncOff() async throws {
+        let actor = try coordinator()
+        let safariMenu = leaf("safari-menu", "Safari menu", "safari-menu")
+        _ = try seedSafari(menu: [safariMenu])
+        try await establishBaseline(actor, chrome: accountChromeTree(chromeTree(menu: [safariMenu]), device: nil))
+        let first = try await actor.applyState().scope
+
+        let saved = try await actor.saved(chrome)
+        do {
+            _ = try await actor.ingestForSync(accountChromeTree(chromeTree(a: []), device: nil), for: chrome, installationID: installation)
+            XCTFail("A read that keeps the synced roots but lost every bookmark must be rejected as empty")
+        } catch AcquisitionError.empty {}
+        let unchanged = try await actor.saved(chrome)
+        XCTAssertEqual(unchanged?.current, saved?.current)
+
+        func root(_ id: String, _ title: String, at index: Int) -> ExternalNode {
+            ExternalNode(externalID: id, title: title, url: nil, parentID: "0", position: index, protectedRoot: true, unmodifiable: false)
+        }
+        let signedOut = chromeTree(nodes: [
+            ExternalNode(externalID: "0", title: "", url: nil, parentID: nil, position: 0, protectedRoot: true, unmodifiable: false),
+            root("1", "Bookmarks Bar", at: 0), root("2", "Other Bookmarks", at: 1), root("3", "Mobile Bookmarks", at: 2),
+        ])
+        let drop: AcquisitionDrop
+        do {
+            _ = try await actor.ingestForSync(signedOut, for: chrome, installationID: installation)
+            return XCTFail("Chrome removing the account roots must wait for confirmation")
+        } catch let error as AcquisitionDrop { drop = error }
+        _ = try await actor.confirmDrop(drop)
+        let held = try await poll(actor, chrome: signedOut)
+        XCTAssertNil(held.0)
+        XCTAssertEqual(held.1.logEvent, .held(.chromeRootsChanged))
+
+        let (s, c) = try await acquire(actor, chrome: signedOut)
+        let restarted = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        XCTAssertNotEqual(restarted.id, first?.id)
+        let plan = try await actor.previewSync(safari: s, chrome: c, installationID: installation)
+        let batch = try XCTUnwrap(plan.sync)
+        XCTAssertTrue(batch.initial)
+        XCTAssertFalse(batch.deletes)
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+        XCTAssertFalse(batch.chromeEdits.isEmpty)
+    }
+
     private func assertApprovalRejected(_ actor: SyncCoordinator, _ plan: ApplyPlan, large: Bool, deletes: Bool,
                                         file: StaticString = #filePath, line: UInt = #line) async {
         do {
@@ -1912,6 +2048,31 @@ final class BidirectionalSyncTests: XCTestCase {
 
     private func chromeTree(nodes: [ExternalNode]) -> ParsedTree {
         ParsedTree(nodes: nodes, warnings: [], syncRoots: chromeRoots)
+    }
+
+    /// Chrome signed in to a Google Account without Chrome sync. The account copies of the bookmarks bar ("30") and Other bookmarks
+    /// ("31") hold what the roots of `account` hold, under IDs prefixed "account-". `device` supplies the top level with the roots
+    /// saved only on this device; without it, Chrome hides them.
+    private func accountChromeTree(_ account: ParsedTree, device: ParsedTree?) -> ParsedTree {
+        let accountRoots = ["1": "30", "2": "31"]
+        let top = device?.nodes ?? [ExternalNode(externalID: "0", title: "", url: nil, parentID: nil, position: 0,
+                                                  protectedRoot: true, unmodifiable: false)]
+        let rootsBefore = top.count { $0.parentID == "0" }
+        var copied: Set<String> = []
+        let copies = account.nodes.compactMap { node -> ExternalNode? in
+            if let id = accountRoots[node.externalID] {
+                copied.insert(node.externalID)
+                return ExternalNode(externalID: id, title: node.title, url: nil, parentID: "0", position: rootsBefore + node.position,
+                                    protectedRoot: true, unmodifiable: false)
+            }
+            guard let parent = node.parentID, copied.contains(parent) else { return nil }
+            copied.insert(node.externalID)
+            return ExternalNode(externalID: "account-" + node.externalID, title: node.title, url: node.url,
+                                parentID: accountRoots[parent] ?? "account-" + parent, position: node.position,
+                                protectedRoot: node.protectedRoot, unmodifiable: node.unmodifiable)
+        }
+        return ParsedTree(nodes: top + copies, warnings: [],
+                          syncRoots: (device?.syncRoots ?? [:]).merging(["30": .bar, "31": .menu]) { $1 }, accountRoots: ["30", "31"])
     }
 
     private func childNodes(_ tree: ParsedTree, of id: String) -> [ExternalNode] { tree.nodes.filter { $0.parentID == id } }

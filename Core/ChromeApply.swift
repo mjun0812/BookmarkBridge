@@ -135,14 +135,16 @@ enum ApplyError: Error, LocalizedError {
 
 // Lives beside ApplyError rather than in Models.swift, which the standalone Safari writer tool compiles without the sync layer.
 extension SyncRoot {
-    /// The one root folder of each kind in `snapshot`. Sync cannot pick between duplicates or write into a root the browser locks.
+    /// The one root folder of each kind in `snapshot`, or of two or more, the one Chrome saves to the Google Account.
+    /// Sync cannot pick between other duplicates or write into a root the browser locks.
     static func nodes(in snapshot: BrowserSnapshot) throws -> [SyncRoot: BookmarkNode] {
-        let kinds = snapshot.syncRoots ?? [:]
+        let kinds = snapshot.syncRoots ?? [:], accountRoots = snapshot.accountRoots ?? []
         let roots = Dictionary(grouping: snapshot.nodes.filter { kinds[$0.externalID] != nil }, by: { kinds[$0.externalID]! })
+            .mapValues { $0.count > 1 ? $0.filter { accountRoots.contains($0.externalID) } : $0 }
         guard allCases.allSatisfy({ roots[$0]?.count == 1 }), roots.values.joined().allSatisfy({ $0.unmodifiable != true }) else {
             let message = snapshot.key.source == .safari
                 ? String(localized: "Sync needs exactly one Favorites folder and one Bookmarks Menu folder in Safari.")
-                : String(localized: "Sync needs exactly one bookmarks bar and one Other bookmarks folder in Chrome that can be changed.")
+                : String(localized: "Sync needs one bookmarks bar and one Other bookmarks folder in Chrome that can be changed. When Chrome has two of either folder, it must show which one is saved to your Google Account.")
             throw ApplyError.stopped(message, reason: .folderUnavailable)
         }
         return roots.mapValues { $0[0] }
@@ -320,23 +322,26 @@ enum ChromePlanner {
 
 extension SyncCoordinator {
     /// `reviewRequired` is true after a plan was closed for review, until a new preview is approved for the scope.
-    func applyState() throws -> (scope: SyncScope?, history: [ApplyPlan], lastSyncedAt: Date?, reviewRequired: Bool) {
+    /// `syncedChromeRoots` are the Chrome roots the scope last synced; nil before its first sync.
+    func applyState() throws -> (scope: SyncScope?, history: [ApplyPlan], lastSyncedAt: Date?, reviewRequired: Bool,
+                                 syncedChromeRoots: [SyncRoot: String]?) {
         try store.prepareApplyStorage()
         let scope = try store.savedScope()
         let lastSyncedAt = try scope.flatMap { try store.lastSyncedAt(for: $0) }
         let reviewRequired = try scope.map { try store.requiresSyncReview(for: $0) } ?? false
-        return (scope, try store.applyHistory(), lastSyncedAt, reviewRequired)
+        let syncedChromeRoots = try scope.flatMap { try store.syncedChromeRoots(for: $0) }
+        return (scope, try store.applyHistory(), lastSyncedAt, reviewRequired, syncedChromeRoots)
     }
 
-    /// Saves both root pairs of these browsers as the sync scope. The same connection keeps its scope, baseline, and exclusion rules;
-    /// a different one starts again from a first sync.
+    /// Saves both root pairs of these browsers as the sync scope. The same connection keeps its scope, baseline, and exclusion rules
+    /// while Chrome's roots are the ones it last synced; a different connection or other Chrome roots start again from a first sync.
     func enableSync(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> SyncScope {
         try store.prepareApplyStorage()
         _ = try SyncRoot.nodes(in: safari)
-        _ = try SyncRoot.nodes(in: chrome)
+        let chromeRoots = try SyncRoot.nodes(in: chrome).mapValues(\.externalID)
         let scope: SyncScope
         if let previous = try store.savedScope(), previous.safariKey == safari.key, previous.chromeKey == chrome.key,
-           previous.installationID == installationID {
+           previous.installationID == installationID, try store.syncedChromeRoots(for: previous).map({ $0 == chromeRoots }) ?? true {
             scope = previous
         } else {
             scope = SyncScope(id: UUID(), safariKey: safari.key, chromeKey: chrome.key, installationID: installationID)
