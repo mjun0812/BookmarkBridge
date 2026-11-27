@@ -2253,6 +2253,160 @@ final class BookmarkTests: XCTestCase {
                                                     .event(entries[2], count: 3, firstAt: entries[4].date)])
     }
 
+    @MainActor
+    func testSafariBookmarksFileFollowsTheEnvironment() async throws {
+        let input = directory.appendingPathComponent("Bookmarks.plist")
+        try fixture("verify-safari-baseline", "plist").write(to: input)
+        setEnvironment("BOOKMARKBRIDGE_SAFARI_BOOKMARKS", input.path)
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: directory, defaults: defaults)
+        await model.refreshSafari()
+        XCTAssertEqual(model.safari.observation?.current.nodes.count, 67)
+
+        setEnvironment("BOOKMARKBRIDGE_SAFARI_BOOKMARKS", nil)
+        XCTAssertEqual(BridgePaths.safariBookmarks,
+                       FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist"))
+    }
+
+    @MainActor
+    func testIsolatedStorageKeepsItsOwnSettings() async throws {
+        XCTAssertEqual(BridgePaths.isolatedDefaultsSuite(for: "/tmp/bookmarkbridge-verify"),
+                       "com.mjun0812.BookmarkBridge.isolated.7f8fd23afd06c35a")
+        // Only read here, but restored in case a broken default writes the person's own setting.
+        let appSetting = UserDefaults.standard.object(forKey: "monitorPaused")
+        addTeardownBlock { UserDefaults.standard.set(appSetting, forKey: "monitorPaused") }
+        let home = directory.path, otherHome = directory.appendingPathComponent("other").path
+        let suite = BridgePaths.isolatedDefaultsSuite(for: home), otherSuite = BridgePaths.isolatedDefaultsSuite(for: otherHome)
+        XCTAssertNotEqual(suite, otherSuite)
+        addTeardownBlock {
+            UserDefaults.standard.removePersistentDomain(forName: suite)
+            UserDefaults.standard.removePersistentDomain(forName: otherSuite)
+        }
+        let other = try XCTUnwrap(UserDefaults(suiteName: otherSuite))
+        other.set(false, forKey: "monitorPaused")
+
+        setEnvironment("BOOKMARKBRIDGE_HOME", home)
+        let input = directory.appendingPathComponent("Bookmarks.plist")
+        try fixture("verify-safari-baseline", "plist").write(to: input)
+        await PreviewModel(safariURL: input).setPaused(true)
+        XCTAssertEqual(UserDefaults(suiteName: suite)?.object(forKey: "monitorPaused") as? Bool, true)
+        XCTAssertTrue(PreviewModel(safariURL: input).paused)
+        XCTAssertEqual(other.object(forKey: "monitorPaused") as? Bool, false)
+        XCTAssertEqual(UserDefaults.standard.object(forKey: "monitorPaused") as? Bool, appSetting as? Bool)
+
+        setEnvironment("BOOKMARKBRIDGE_HOME", nil)
+        XCTAssertTrue(BridgePaths.defaults === UserDefaults.standard)
+    }
+
+    /// Sets an environment variable for the rest of the test, then puts back the value the test run started with.
+    private func setEnvironment(_ name: String, _ value: String?) {
+        let original = ProcessInfo.processInfo.environment[name]
+        addTeardownBlock {
+            if let original { setenv(name, original, 1) } else { unsetenv(name) }
+        }
+        if let value { setenv(name, value, 1) } else { unsetenv(name) }
+    }
+
+    @MainActor
+    func testVerificationTreesStartWithAFirstSyncSummary() async throws {
+        let (model, _, _) = try syncModel(safari: fixture("verify-safari-baseline", "plist"))
+        await model.refreshSafari()
+        let first = try await sendChrome(fixture("verify-chrome-baseline", "json"), to: model, .snapshot, installationID: UUID())
+        XCTAssertTrue(first.accepted)
+        await model.setSyncOn(true)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.attention, [.firstSync, .unmatched(3)])
+        XCTAssertGreaterThan(try XCTUnwrap(model.syncSummary).alreadyInBoth, 0)
+        XCTAssertEqual(model.applyPlan?.held.count, 0)
+    }
+
+    @MainActor
+    func testVerificationTreesShowEveryConflictKind() async throws {
+        let scenario = try await verificationConflicts()
+        let model = scenario.model
+        XCTAssertEqual(scenario.responses.last?.syncPhase, .waitingForApproval)
+        XCTAssertNil(scenario.responses.last?.command)
+        let conflicts = try XCTUnwrap(model.applyPlan?.sync?.preview?.conflicts)
+        XCTAssertEqual(conflicts.map(\.id.kind.rawValue).sorted(), ["deletion", "order", "parent", "subtree", "title", "url"])
+        XCTAssertEqual(model.applyPlan?.held.count, 0)
+        XCTAssertEqual(model.attention, [.conflicts(6), .unmatched(3)])
+    }
+
+    @MainActor
+    func testVerificationTreesAskForDeletionOnceConflictsAreChosen() async throws {
+        let model = try await verificationConflictsChosen().model
+        XCTAssertTrue(model.attention.contains(.deletions(1)))
+        XCTAssertFalse(model.attention.contains { if case .conflicts = $0 { true } else { false } })
+        XCTAssertFalse(model.canApproveSync)
+        model.deletesApproved = true
+        XCTAssertTrue(model.canApproveSync)
+    }
+
+    @MainActor
+    func testVerificationScenarioWritesToNeitherBrowser() async throws {
+        let scenario = try await verificationSyncApproved()
+        XCTAssertEqual(scenario.model.statusLine, String(localized: "Syncing…"))
+        XCTAssertEqual(scenario.responses.count, 4)
+        XCTAssertTrue(scenario.responses.allSatisfy { $0.accepted && $0.command == nil })
+        XCTAssertEqual(try Data(contentsOf: scenario.input), try fixture("verify-safari-changed", "plist"))
+    }
+
+    @MainActor
+    func testVerificationScenarioListsBothSyncsInHistory() async throws {
+        let model = try await verificationSyncApproved().model
+        let syncs = model.historyRows(try XCTUnwrap(model.syncEvents).entries()).compactMap { row -> SyncHistoryStatus? in
+            guard case .sync(_, _, let status, _) = row else { return nil }
+            return status
+        }
+        XCTAssertEqual(syncs, [.waiting, .synced])
+    }
+
+    /// Completes the first sync on the baseline trees, then reads the changed trees, the way the verification instance is driven.
+    /// Returns every response Chrome got, so callers can check that none carried a command.
+    @MainActor
+    private func verificationConflicts() async throws -> (model: PreviewModel, input: URL, identity: UUID, responses: [MessageResponse]) {
+        let (model, input, _) = try syncModel(safari: fixture("verify-safari-baseline", "plist"))
+        let identity = UUID()
+        var responses: [MessageResponse] = []
+        await model.refreshSafari()
+        responses.append(try await sendChrome(fixture("verify-chrome-baseline", "json"), to: model, .snapshot, installationID: identity))
+        await model.setSyncOn(true)
+        await model.syncContentsSettled()
+        await model.approveSync()
+        let finished = try await sendChrome(fixture("verify-chrome-baseline", "json"), to: model, installationID: identity)
+        XCTAssertEqual(finished.syncPhase, .synced)
+        responses.append(finished)
+        await model.syncContentsSettled()
+        try fixture("verify-safari-changed", "plist").write(to: input)
+        responses.append(try await sendChrome(fixture("verify-chrome-changed", "json"), to: model, installationID: identity))
+        await model.syncContentsSettled()
+        return (model, input, identity, responses)
+    }
+
+    /// Chooses Safari's side of every conflict in the changed trees.
+    @MainActor
+    private func verificationConflictsChosen() async throws -> (model: PreviewModel, input: URL, identity: UUID, responses: [MessageResponse]) {
+        let scenario = try await verificationConflicts()
+        for conflict in try XCTUnwrap(scenario.model.applyPlan?.sync?.preview?.conflicts) {
+            scenario.model.chooseConflict(conflict.id, browser: .safari)
+        }
+        await scenario.model.syncContentsSettled()
+        return scenario
+    }
+
+    /// Approves the deletion and the sync, then sends Chrome's changed tree again as a read, which never advances the approved sync.
+    @MainActor
+    private func verificationSyncApproved() async throws -> (model: PreviewModel, input: URL, responses: [MessageResponse]) {
+        let scenario = try await verificationConflictsChosen()
+        scenario.model.deletesApproved = true
+        await scenario.model.approveSync()
+        let read = try await sendChrome(fixture("verify-chrome-changed", "json"), to: scenario.model, .snapshot,
+                                        installationID: scenario.identity)
+        return (scenario.model, scenario.input, scenario.responses + [read])
+    }
+
     private func snapshotMessage(profile: String, title: String) throws -> Data {
         var nodes = try JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json")) as! [[String: Any]]
         nodes[0]["title"] = title

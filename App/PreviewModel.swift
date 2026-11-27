@@ -354,7 +354,7 @@ final class PreviewModel: ObservableObject {
     private var safariKey: SourceKey { SourceKey(source: .safari, profile: sample ? "sample" : "default") }
     private var chromeKey: SourceKey { SourceKey(source: .chrome, profile: sample ? "sample" : profile) }
 
-    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = .standard, safariURL: URL? = nil, sample: Bool = CommandLine.arguments.contains("--sample"),
+    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = BridgePaths.defaults, safariURL: URL? = nil, sample: Bool = CommandLine.arguments.contains("--sample"),
          isSafariRunning: @escaping @Sendable (URL) -> Bool = { SafariWriter.isSafariRunningForLivePlist($0) }) {
         umask(0o077)
         self.sample = sample
@@ -362,7 +362,7 @@ final class PreviewModel: ObservableObject {
         safariWritebackEnabled = !sample
         let monitoringPaused = !sample && defaults.bool(forKey: "monitorPaused")
         paused = monitoringPaused
-        self.safariURL = safariURL ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist")
+        self.safariURL = safariURL ?? BridgePaths.safariBookmarks
         let selectedProfile = defaults.string(forKey: "chromeProfile") ?? "chrome-default"
         profile = selectedProfile
         profileInput = selectedProfile

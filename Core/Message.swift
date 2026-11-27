@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 struct ChromeBookmark: Codable, Sendable {
@@ -58,6 +59,21 @@ enum BridgePaths {
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/BookmarkBridge")
     }
     static var socket: String { directory.appendingPathComponent("bridge.sock").path }
+    static var safariBookmarks: URL {
+        if let path = ProcessInfo.processInfo.environment["BOOKMARKBRIDGE_SAFARI_BOOKMARKS"] { return URL(fileURLWithPath: path) }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist")
+    }
+    /// Separate storage keeps its settings apart too, so pausing or choosing a profile there leaves the person's own copy unchanged.
+    static var defaults: UserDefaults {
+        guard let home = ProcessInfo.processInfo.environment["BOOKMARKBRIDGE_HOME"] else { return .standard }
+        // The name is never the app's own domain or the global one, the only names `UserDefaults(suiteName:)` refuses.
+        return UserDefaults(suiteName: isolatedDefaultsSuite(for: home))!
+    }
+    /// One domain per storage path, named so that scripts can derive it with a SHA-256 of the same string.
+    static func isolatedDefaultsSuite(for home: String) -> String {
+        let digest = SHA256.hash(data: Data(home.utf8)).map { String(format: "%02x", $0) }.joined()
+        return "com.mjun0812.BookmarkBridge.isolated." + digest.prefix(16)
+    }
     static let origin = "chrome-extension://hgimejephbekmgjfehlmgafofnamihog/"
 }
 
