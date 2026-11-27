@@ -981,12 +981,32 @@
         }
       }
     },
+    "Chrome Other bookmarks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeのその他のブックマーク"
+          }
+        }
+      }
+    },
     "Chrome Profile": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "Chromeのプロファイル"
+          }
+        }
+      }
+    },
+    "Chrome bookmarks bar": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeのブックマークバー"
           }
         }
       }
@@ -1021,12 +1041,12 @@
         }
       }
     },
-    "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Turning sync on starts again from a first sync.": {
+    "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Choose Start a New First Sync to start again from a first sync.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeへのサインインやサインアウトなどで、同期するブックマークバーかその他のブックマークが変わりました。オンにすると、最初の同期からやり直します。"
+            "value": "Chromeへのサインインやサインアウトなどで、同期するブックマークバーかその他のブックマークが変わりました。「最初の同期を始める」を押すと、最初の同期からやり直します。"
           }
         }
       }
@@ -1181,6 +1201,26 @@
         }
       }
     },
+    "Connecting to Chrome…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeとつないでいます…"
+          }
+        }
+      }
+    },
+    "Connecting to Chrome… Chrome opens a tab in the “%@” profile, and the tab closes on its own once connected.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeとつないでいます… Chromeで「%@」のプロファイルにタブが開きます。つながると、タブは自動で閉じます。"
+          }
+        }
+      }
+    },
     "Connecting…": {
       "localizations": {
         "ja": {
@@ -1321,6 +1361,16 @@
         }
       }
     },
+    "Could not prepare the first sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の同期を準備できませんでした"
+          }
+        }
+      }
+    },
     "Could not read Chrome": {
       "localizations": {
         "ja": {
@@ -1417,16 +1467,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeとの接続を受け付けるサービスを開始できませんでした。"
-          }
-        }
-      }
-    },
-    "Could not turn on sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期をオンにできませんでした"
           }
         }
       }
@@ -1621,22 +1661,22 @@
         }
       }
     },
-    "Exclude from Sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期から除外"
-          }
-        }
-      }
-    },
     "Excluded Items (%lld)": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "除外された項目 (%lld件)"
+          }
+        }
+      }
+    },
+    "Exclusion Rules": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "除外ルール"
           }
         }
       }
@@ -2171,16 +2211,6 @@
         }
       }
     },
-    "On the Sync page, turn on sync for these browsers and the Chrome extension.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「同期」のページで、このブラウザとChrome拡張の組み合わせの同期をオンにしてください。"
-          }
-        }
-      }
-    },
     "Only in this browser": {
       "localizations": {
         "ja": {
@@ -2297,6 +2327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "計画ID  %@"
+          }
+        }
+      }
+    },
+    "Prepared a first sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の同期を準備しました"
           }
         }
       }
@@ -2601,6 +2641,26 @@
         }
       }
     },
+    "Safari Bookmarks Menu": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariのブックマークメニュー"
+          }
+        }
+      }
+    },
+    "Safari Favorites": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariのお気に入り"
+          }
+        }
+      }
+    },
     "Safari bookmarks are locked. Wait for the current operation to finish, then try again.": {
       "localizations": {
         "ja": {
@@ -2771,6 +2831,16 @@
         }
       }
     },
+    "Set Up Sync…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期を設定…"
+          }
+        }
+      }
+    },
     "Settings": {
       "localizations": {
         "ja": {
@@ -2871,6 +2941,16 @@
         }
       }
     },
+    "Start a New First Sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の同期を始める"
+          }
+        }
+      }
+    },
     "Started reading %@": {
       "localizations": {
         "ja": {
@@ -2961,12 +3041,22 @@
         }
       }
     },
-    "Sync covers everything in Favorites and the Bookmarks Menu in Safari, and in the bookmarks bar and Other bookmarks in Chrome. Use exclusion rules to leave out folders, URLs, or domains.": {
+    "Sync Scope": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Safariのお気に入りとブックマークメニュー、Chromeのブックマークバーとその他のブックマークの中身をすべて同期します。同期しないフォルダ、URL、ドメインは除外ルールで外せます。"
+            "value": "同期の範囲"
+          }
+        }
+      }
+    },
+    "Sync covers everything in these folders.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次のフォルダの中身全体を同期します。"
           }
         }
       }
@@ -3077,6 +3167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "一時停止中です。メニューから同期を再開してください。"
+          }
+        }
+      }
+    },
+    "Sync is stopped. See Needs Your Attention below.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期は止まっています。下の「確認が必要なこと」を確かめてください。"
           }
         }
       }
@@ -3261,12 +3361,12 @@
         }
       }
     },
-    "The Chrome folders to sync changed. Turn on sync again on the Sync page.": {
+    "The Chrome folders to sync changed. Start a new first sync on the Sync page.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期するChromeのフォルダが変わりました。「同期」のページで、同期をもう一度オンにしてください。"
+            "value": "同期するChromeのフォルダが変わりました。「同期」のページで、最初の同期を始めてください。"
           }
         }
       }
@@ -3387,6 +3487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "初回取得を起点に、直前の取得と比較します。"
+          }
+        }
+      }
+    },
+    "The first sync for these browsers is not ready yet. Check the Sync page.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このブラウザの組み合わせの最初の同期は、まだ準備できていません。「同期」のページを確かめてください。"
           }
         }
       }
@@ -3651,12 +3761,12 @@
         }
       }
     },
-    "To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then turn on sync. If you turn on sync first, Chrome may show the same bookmarks twice.": {
+    "To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then choose Start Sync. If you start sync first, Chrome may show the same bookmarks twice.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このデバイスだけのブックマークも同期するには、先にChromeでGoogleアカウントに保存してから、同期をオンにしてください。先にオンにすると、Chromeで同じブックマークが2つずつ並ぶことがあります。"
+            "value": "このデバイスだけのブックマークも同期するには、先にChromeでGoogleアカウントに保存してから、「同期を開始」を押してください。先に同期を始めると、Chromeで同じブックマークが2つずつ並ぶことがあります。"
           }
         }
       }
@@ -3677,46 +3787,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "前回の読み取りから、最上位のフォルダが消えました (%@)。"
-          }
-        }
-      }
-    },
-    "Turn On Sync…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期をオンにする…"
-          }
-        }
-      }
-    },
-    "Turn on sync on the Sync page.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「同期」のページで同期をオンにしてください。"
-          }
-        }
-      }
-    },
-    "Turn on sync to keep both browsers the same.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オンにすると、両方のブラウザを同じ内容に保ちます。"
-          }
-        }
-      }
-    },
-    "Turned on sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期をオンにしました"
           }
         }
       }
@@ -3861,16 +3931,6 @@
         }
       }
     },
-    "Waiting for a Chrome read. Open Chrome with the extension connected to turn sync on.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeの読み取りを待っています。Chromeを開いて拡張がつながると、オンにできます。"
-          }
-        }
-      }
-    },
     "Waiting for changes to finish.": {
       "localizations": {
         "ja": {
@@ -3891,6 +3951,16 @@
         }
       }
     },
+    "Waiting for the first sync to be prepared.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の同期の準備を待っています。"
+          }
+        }
+      }
+    },
     "Waiting for the next Chrome read. Keep Chrome open with the extension running.": {
       "localizations": {
         "ja": {
@@ -3907,6 +3977,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeの次の定期の読み取りを待っています。Chromeが開いていて、拡張が接続しているか確認してください。"
+          }
+        }
+      }
+    },
+    "Waiting for word from the Chrome extension in “%@”. Open this profile in Chrome.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」のChromeの拡張からの連絡を待っています。Chromeでこのプロファイルを開いてください。"
           }
         }
       }
@@ -3937,16 +4017,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "書き込みの結果を確かめるのを待っています。"
-          }
-        }
-      }
-    },
-    "What Syncs": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期するもの"
           }
         }
       }
@@ -4007,6 +4077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "昨日"
+          }
+        }
+      }
+    },
+    "You can set exclusion rules once Chrome is connected.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "除外ルールは、Chromeとつないだ後に設定できます。"
           }
         }
       }

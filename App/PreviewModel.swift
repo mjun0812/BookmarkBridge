@@ -133,7 +133,7 @@ enum SyncAttention: Equatable {
                 .compactMap { $0 }.joined(separator: " ")
         case .uncertainCreate: nil
         case .quitSafari: String(localized: "After you quit Safari, sync continues at Chrome’s next check, within about 2 minutes.")
-        case .chromeRootsChanged: String(localized: "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Turning sync on starts again from a first sync.")
+        case .chromeRootsChanged: String(localized: "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Choose Start a New First Sync to start again from a first sync.")
         case .firstSync: String(localized: "Nothing is written to either browser until you choose Start Sync.")
         case .conflicts, .heldChanges, .deletions, .reviewChanges: nil
         case .unmatched:
@@ -374,6 +374,8 @@ final class PreviewModel: ObservableObject {
     @Published private(set) var recoveryIDChanges: [RecoveryIDChange]?
     /// True from the moment the contents are found outdated until a build matches the current reads or fails.
     @Published private(set) var buildingSyncContents = false
+    /// True while the scope for this connection's first sync is being saved, before the contents are made from it.
+    @Published private(set) var preparingFirstSync = false
     /// Conflict choices outlive each build while the same conflicts remain. Kept in memory only.
     private var conflictChoices: [SyncConflict.ID: BrowserSource] = [:]
     /// The person asked to see the contents while sync is paused, so they are made from each read until sync resumes.
@@ -811,13 +813,17 @@ final class PreviewModel: ObservableObject {
     }
 
     enum SyncState: Equatable {
-        case paused, off, stopped, needsAttention, synced(lastSync: Date?), syncing, waitingForChrome
+        case paused, off, connecting, stopped, needsAttention, synced(lastSync: Date?), syncing, waitingForChrome
     }
 
     /// How sync is doing apart from anything that needs the person. The status line and the sync switch both show it.
     var syncState: SyncState {
         if paused { return .paused }
-        if !syncScopeMatches { return .off }
+        if !syncScopeMatches {
+            if chromeConnection == nil { return chromePairing?.isWaiting == true ? .connecting : .off }
+            // Once Chrome reports, the app prepares the first sync on its own, so until then it is waiting rather than off.
+            return chrome.canPreview ? .off : .waitingForChrome
+        }
         if approvedSyncStopped { return .stopped }
         if needsAttention { return .needsAttention }
         if bothBrowsersMatch { return .synced(lastSync: lastSyncedAt) }
@@ -832,6 +838,7 @@ final class PreviewModel: ObservableObject {
         switch syncState {
         case .paused: return String(localized: "Sync is paused")
         case .off: return String(localized: "Sync is off")
+        case .connecting: return String(localized: "Connecting to Chrome…")
         // The attention list names the reason first, so these only stand in if it ever does not.
         case .stopped, .needsAttention: return SyncAttention.syncStopped(reason: "").title
         case .synced(let lastSync):
@@ -849,25 +856,39 @@ final class PreviewModel: ObservableObject {
 
     var syncIsOn: Bool { syncScopeMatches && !paused }
 
-    /// Turning on while paused only resumes. Turning on otherwise also needs both browsers read and their folders settled,
-    /// because it saves the sync scope and starts a first sync when the scope is not this connection's.
-    var canToggleSync: Bool {
-        guard startupError == nil, !busyApplying else { return false }
-        return paused || syncScopeMatches || canEnableSync
-    }
+    /// The first sync of this connection's scope was approved: it is waiting or done.
+    var syncStarted: Bool { syncScopeMatches && (approvedRun != nil || syncedChromeRoots != nil) }
 
-    /// Turning sync on waits for a Chrome read that no attention item explains: none has arrived, or the last one went stale.
-    /// A failed read is listed under Needs Your Attention instead.
-    var syncSwitchWaitsForChrome: Bool {
-        !paused && !syncScopeMatches && chrome.phase != .failed && !chrome.canPreview
-    }
+    /// The switch pauses and resumes a sync that has started. A sync paused before its first sync can still be resumed.
+    var showsSyncSwitch: Bool { paused || syncStarted }
 
-    /// One switch for sync: off pauses, on resumes, and on for the first time saves the scope and shows the first sync.
-    /// A paused sync whose scope belongs to another connection is only resumed; it can be turned on once both browsers are read.
+    var canToggleSync: Bool { showsSyncSwitch && startupError == nil && !busyApplying }
+
+    /// Off pauses and on resumes. Starting sync is Start Sync's job, so the switch never saves a scope.
     func setSyncOn(_ on: Bool) async {
-        guard canToggleSync, on != syncIsOn else { return }
-        if !on || paused { await setPaused(!on) }
-        else { await enableSync() }
+        guard canToggleSync, on == paused else { return }
+        await setPaused(!on)
+    }
+
+    enum SyncSetupState: Equatable {
+        case connecting(profile: String)
+        case waitingForChrome(profile: String)
+        case reviewFirstSync
+        case foldersChanged
+        /// The attention list says what to do, such as choosing a profile or fixing the folders.
+        case needsAttention
+    }
+
+    /// What sync waits for before it starts, shown where the switch is while there is none.
+    var syncSetupState: SyncSetupState? {
+        guard !showsSyncSwitch else { return nil }
+        guard let chromeConnection else {
+            guard let chromePairing, chromePairing.isWaiting else { return .needsAttention }
+            return .connecting(profile: chromeProfileName(chromePairing.profileDirectory))
+        }
+        if connectionMatches, chromeRootsChanged { return .foldersChanged }
+        if !chrome.canPreview { return .waitingForChrome(profile: chromeProfileName(chromeConnection.profileDirectory)) }
+        return syncScopeMatches ? .reviewFirstSync : .needsAttention
     }
 
     func setPaused(_ value: Bool) async {
@@ -1331,7 +1352,7 @@ final class PreviewModel: ObservableObject {
         return deviceRoots.reduce(0) { $0 + ChromePlanner.descendants($1, in: snapshot).count }
     }
 
-    var canEnableSync: Bool { canReviewSync && !syncScopeMatches && syncRootIssue == nil }
+    var canStartNewFirstSync: Bool { canReviewSync && !syncScopeMatches && syncRootIssue == nil }
 
     /// A build running meanwhile is discarded when the rules change, so editing does not wait for it.
     var canEditIgnoreRules: Bool {
@@ -1412,8 +1433,11 @@ final class PreviewModel: ObservableObject {
         rebuildSyncContentsIfNeeded()
     }
 
-    func enableSync() async {
-        guard canEnableSync, let actor = applyCoordinator, let source = safari.observation?.current,
+    /// Saves both browsers' roots as the sync scope. The scope of a new connection or of new Chrome folders has no baseline,
+    /// so nothing is written to either browser and every sync check waits until the first sync is approved with Start Sync.
+    /// A failure stops sync rather than an action of the person's, so it is listed under Needs Your Attention.
+    func startNewFirstSync() async {
+        guard canStartNewFirstSync, let actor = applyCoordinator, let source = safari.observation?.current,
               let target = chrome.observation?.current, let identity = chromeConnection?.installationID else { return }
         busyApplying = true
         defer { busyApplying = false; rebuildSyncContentsIfNeeded() }
@@ -1429,10 +1453,9 @@ final class PreviewModel: ObservableObject {
             }
             scope = enabled
             clearSyncContents()
-            actionError = nil
         } catch {
             syncEvents?.record(.error(.syncEnablement, SyncLogReason(error)))
-            actionError = error.localizedDescription
+            syncFailure = SyncFailure(reason: SyncLogReason(error), message: error.localizedDescription)
         }
     }
 
@@ -1473,6 +1496,14 @@ final class PreviewModel: ObservableObject {
     /// The inputs are taken when the triggering operation ends, so the build stands for that state. A read that arrives
     /// before the build finishes makes its result outdated, and the loop builds again from the newer reads.
     private func rebuildSyncContentsIfNeeded() {
+        if needsFirstSyncScope {
+            preparingFirstSync = true
+            Task {
+                await startNewFirstSync()
+                preparingFirstSync = false
+            }
+            return
+        }
         guard !buildingSyncContents, syncContentsOutdated, var inputs = syncContentsInputs else { return }
         buildingSyncContents = true
         Task {
@@ -1481,6 +1512,14 @@ final class PreviewModel: ObservableObject {
             }
             buildingSyncContents = false
         }
+    }
+
+    /// Both browsers are read for a connection that has no scope of its own yet. Changed Chrome folders of the connection's own
+    /// scope wait for the person instead, and a failed save is not retried until something clears the failure.
+    private var needsFirstSyncScope: Bool {
+        guard let chromeConnection, !preparingFirstSync, startupError == nil, !paused, !busyApplying, approvedRun == nil,
+              syncFailure == nil, safari.canPreview, chrome.canPreview, syncRootIssue == nil else { return false }
+        return scope.map { $0.safariKey != safariKey || !chromeConnection.owns($0) } ?? true
     }
 
     /// Returns false when the contents could not be made, so the same failure is not retried until something changes.

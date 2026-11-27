@@ -40,7 +40,7 @@ enum SyncLogReason: Codable, Equatable, Sendable {
         case .acquisition(let error): return error.localizedDescription
         case .safariWrite(let error): return error.localizedDescription
         case .activePlan: return String(localized: "An approved sync is still waiting.")
-        case .scopeApproval: return String(localized: "Turn on sync on the Sync page.")
+        case .scopeApproval: return String(localized: "Waiting for the first sync to be prepared.")
         case .scopeChanged: return String(localized: "The sync settings, exclusion rules, or approved sync changed.")
         case .browserRead: return String(localized: "The Chrome extension could not read bookmarks.")
         case .chromeRejected: return String(localized: "The Chrome extension reported an error while changing bookmarks.")
@@ -53,7 +53,7 @@ enum SyncLogReason: Codable, Equatable, Sendable {
         case .writebackDisabled: return String(localized: "Writing to Safari is disabled.")
         case .folderUnavailable: return String(localized: "The bookmarks bar, the other bookmarks folder, or an item in them is missing, duplicated, or cannot be synced.")
         case .outsideFolder: return String(localized: "A synced item moved outside the synced bookmarks.")
-        case .chromeRootsChanged: return String(localized: "The Chrome folders to sync changed. Turn on sync again on the Sync page.")
+        case .chromeRootsChanged: return String(localized: "The Chrome folders to sync changed. Start a new first sync on the Sync page.")
         case .deleteApproval: return String(localized: "Approve the deletions on the Sync page.")
         case .largeApproval: return String(localized: "Approve the large changes on the Sync page.")
         case .firstApproval: return String(localized: "Review the first sync and choose Start Sync.")
@@ -143,7 +143,7 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
             case .startup: return String(localized: "Could not start the service")
             case .preview: return String(localized: "Could not make the sync contents")
             case .folderApproval: return String(localized: "Could not approve the folders to sync")
-            case .syncEnablement: return String(localized: "Could not turn on sync")
+            case .syncEnablement: return String(localized: "Could not prepare the first sync")
             case .approval: return String(localized: "Could not approve the sync")
             case .sync: return String(localized: "Sync error")
             case .acquisitionConfirmation: return String(localized: "Could not confirm the missing items")
@@ -162,7 +162,7 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
         case .acquisitionReview(let browser, let removed): return (String(localized: "Many bookmarks disappeared from \(browser.label)"), String(localized: "Items missing since the last read: \(removed)."))
         case .acquisitionConfirmed(let browser): return (String(localized: "Confirmed the missing items in \(browser.label)"), String(localized: "Saved a backup from before the read."))
         case .foldersApproved: return (String(localized: "Approved the folders to sync"), nil)
-        case .syncEnabled: return (String(localized: "Turned on sync"), nil)
+        case .syncEnabled: return (String(localized: "Prepared a first sync"), nil)
         case .preview(let safari, let chrome): return (String(localized: "Made the sync contents"), editCounts(safari, chrome))
         case .conflict(let unresolved, let held):
             let counts = [unresolved > 0 ? String(localized: "Unresolved conflicts: \(unresolved)") : nil,

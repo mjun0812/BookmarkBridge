@@ -603,32 +603,40 @@ private struct SyncPage: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Sync").font(.title2.weight(.semibold))
                 Text(switchStatus).foregroundStyle(.secondary)
-                // A missing or stale Chrome read has no attention item, so the reason the switch is off limits shows here.
-                if model.syncSwitchWaitsForChrome {
-                    Label("Waiting for a Chrome read. Open Chrome with the extension connected to turn sync on.", systemImage: "clock")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
                 if let deviceOnly = model.chromeDeviceOnlyItems {
                     Text("Syncing the Chrome bookmarks saved to your Google Account. \(deviceOnly) items saved only on this device are not synced.")
                         .font(.callout).foregroundStyle(.secondary)
-                    if !model.syncIsOn {
-                        Text("To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then turn on sync. If you turn on sync first, Chrome may show the same bookmarks twice.")
+                    if !model.syncStarted {
+                        Text("To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then choose Start Sync. If you start sync first, Chrome may show the same bookmarks twice.")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                 }
             }
             Spacer()
-            // Other reasons the switch cannot change are listed under Needs Your Attention.
-            Toggle("Sync", isOn: Binding(get: { model.syncIsOn }, set: { on in Task { await model.setSyncOn(on) } }))
-                .toggleStyle(.switch).labelsHidden()
-                .disabled(!model.canToggleSync)
+            // Before the first sync starts there is nothing to pause, and Start Sync is what starts it.
+            if model.showsSyncSwitch {
+                Toggle("Sync", isOn: Binding(get: { model.syncIsOn }, set: { on in Task { await model.setSyncOn(on) } }))
+                    .toggleStyle(.switch).labelsHidden()
+                    .disabled(!model.canToggleSync)
+            }
         }
     }
 
     private var switchStatus: String {
-        switch model.syncState {
+        switch model.syncSetupState {
+        case .connecting(let profile):
+            return String(localized: "Connecting to Chrome… Chrome opens a tab in the “\(profile)” profile, and the tab closes on its own once connected.")
+        case .waitingForChrome(let profile):
+            return String(localized: "Waiting for word from the Chrome extension in “\(profile)”. Open this profile in Chrome.")
+        case .reviewFirstSync: return String(localized: "Review the first sync and choose Start Sync.")
+        case .foldersChanged: return String(localized: "Sync is stopped. See Needs Your Attention below.")
+        case .needsAttention: return String(localized: "See Needs Your Attention below.")
+        case nil: break
+        }
+        return switch model.syncState {
         case .paused: String(localized: "Sync is paused")
-        case .off: String(localized: "Turn on sync to keep both browsers the same.")
+        case .off: String(localized: "Sync is off")
+        case .connecting: String(localized: "Connecting to Chrome…")
         case .stopped: String(localized: "Stopped. See Needs Your Attention below.")
         case .needsAttention: String(localized: "See Needs Your Attention below.")
         case .synced(let lastSync): lastSync.map { String(localized: "Last sync  \($0.shortDisplay)") } ?? String(localized: "Synced")
@@ -856,6 +864,9 @@ private struct AttentionList: View {
                     }
                 }
             }
+        case .chromeRootsChanged:
+            Button("Start a New First Sync") { Task { await model.startNewFirstSync() } }
+                .disabled(!model.canStartNewFirstSync)
         case .chooseChromeProfile, .chromeSilent:
             ChromeProfileList(model: model)
         case .acquisitionReview(let browser, _, _, _):
@@ -991,21 +1002,42 @@ private struct SettingsPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                TitledSection(title: Text("What Syncs")) {
-                    GroupBox {
-                        Text("Sync covers everything in Favorites and the Bookmarks Menu in Safari, and in the bookmarks bar and Other bookmarks in Chrome. Use exclusion rules to leave out folders, URLs, or domains.")
-                            .foregroundStyle(.secondary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                if let scope = model.scope {
-                    IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? []).id(scope.id)
-                }
+                syncScope
                 chromeConnection
                 startup
             }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear { model.refreshLoginStatus() }
+    }
+
+    /// The folders sync pairs, with the rules that leave parts of them out, since exclusion narrows the same scope.
+    private var syncScope: some View {
+        TitledSection(title: Text("Sync Scope")) {
+            GroupBox {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Sync covers everything in these folders.").foregroundStyle(.secondary)
+                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                        GridRow {
+                            Text("Safari Favorites")
+                            Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
+                            Text("Chrome bookmarks bar")
+                        }
+                        GridRow {
+                            Text("Safari Bookmarks Menu")
+                            Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
+                            Text("Chrome Other bookmarks")
+                        }
+                    }
+                    Divider()
+                    if let scope = model.scope {
+                        IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? []).id(scope.id)
+                    } else {
+                        Text("You can set exclusion rules once Chrome is connected.").foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 
     private var chromeConnection: some View {
@@ -1072,53 +1104,50 @@ private struct IgnoreRulesView: View {
 
     var body: some View {
         let candidates = model.ignoreFolderCandidates
-        TitledSection(title: Text("Exclude from Sync")) {
-            GroupBox {
-                VStack(alignment: .leading, spacing: 10) {
-                    if model.applyHistory.contains(where: { $0.status == "prepared" }) {
-                        Text("Complete or cancel the approved plan to edit rules.")
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Picker("Folder", selection: $folder) {
-                            Text("Select a Folder").tag(SyncIgnoreRule?.none)
-                            ForEach(candidates, id: \.self) { rule in
-                                Text(rule.label).tag(Optional(rule))
-                            }
-                        }
-                        Button("Add") {
-                            guard let folder else { return }
-                            Task { if await model.editIgnoreRule(folder, adding: true) { self.folder = nil } }
-                        }
-                        .disabled(folder.map { !candidates.contains($0) } ?? true)
-                        .accessibilityLabel(String(localized: "Add Folder Exclusion"))
-                    }
-                    HStack {
-                        TextField("URL or Domain", text: $pattern, prompt: Text("*.example.com"))
-                        Button("Add") {
-                            Task { if await model.addIgnorePattern(pattern) { pattern = "" } }
-                        }
-                        .disabled(pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityLabel(String(localized: "Add URL or Domain Exclusion"))
-                    }
-                    ForEach(rules, id: \.self) { rule in
-                        Divider()
-                        HStack {
-                            if case .folder = rule {
-                                Label(rule.label, systemImage: "folder").textSelection(.enabled)
-                            } else {
-                                Label(rule.label, systemImage: "link").textSelection(.enabled)
-                            }
-                            Spacer()
-                            Button("Delete") { Task { await model.editIgnoreRule(rule, adding: false) } }
-                                .accessibilityLabel(String(localized: "Delete exclusion rule \(rule.label)"))
-                        }
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Exclusion Rules").font(.headline)
+            if model.applyHistory.contains(where: { $0.status == "prepared" }) {
+                Text("Complete or cancel the approved plan to edit rules.")
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Picker("Folder", selection: $folder) {
+                    Text("Select a Folder").tag(SyncIgnoreRule?.none)
+                    ForEach(candidates, id: \.self) { rule in
+                        Text(rule.label).tag(Optional(rule))
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .disabled(!model.canEditIgnoreRules)
+                Button("Add") {
+                    guard let folder else { return }
+                    Task { if await model.editIgnoreRule(folder, adding: true) { self.folder = nil } }
+                }
+                .disabled(folder.map { !candidates.contains($0) } ?? true)
+                .accessibilityLabel(String(localized: "Add Folder Exclusion"))
+            }
+            HStack {
+                TextField("URL or Domain", text: $pattern, prompt: Text("*.example.com"))
+                Button("Add") {
+                    Task { if await model.addIgnorePattern(pattern) { pattern = "" } }
+                }
+                .disabled(pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .accessibilityLabel(String(localized: "Add URL or Domain Exclusion"))
+            }
+            ForEach(rules, id: \.self) { rule in
+                Divider()
+                HStack {
+                    if case .folder = rule {
+                        Label(rule.label, systemImage: "folder").textSelection(.enabled)
+                    } else {
+                        Label(rule.label, systemImage: "link").textSelection(.enabled)
+                    }
+                    Spacer()
+                    Button("Delete") { Task { await model.editIgnoreRule(rule, adding: false) } }
+                        .accessibilityLabel(String(localized: "Delete exclusion rule \(rule.label)"))
+                }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .disabled(!model.canEditIgnoreRules)
     }
 }
 
