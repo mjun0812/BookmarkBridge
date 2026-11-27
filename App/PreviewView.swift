@@ -551,30 +551,19 @@ private struct SyncPage: View {
     @ObservedObject var model: PreviewModel
 
     var body: some View {
-        if model.sample {
-            VStack(spacing: 0) {
-                Label("Sample Mode • Showing bundled bookmarks", systemImage: "doc.on.doc")
-                    .font(.callout).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20).padding(.vertical, 10)
-                    .background(.bar)
-                ContentUnavailableView("Sample Mode", systemImage: "doc.on.doc", description: Text("Sync isn’t available in Sample Mode."))
-            }
-        } else {
-            // An unverified Chrome creation is reviewed in the attention list instead.
-            let approved = model.applyHistory.first { $0.status == "prepared" }
-            let uncertainCreate = approved?.sync.map { $0.uncertainCreateAttempt != nil && $0.chromePending != nil } == true
-            let canCancel = approved != nil && !uncertainCreate
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    // The Syncing box already says when Chrome syncs, so the note stands alone only while nothing shows it.
-                    readStatus(showsNextCheck: model.syncState == .waitingForChrome || (model.syncState == .syncing && !model.syncInProgress))
-                    syncSwitch
-                    if model.paused { pausedContents }
-                    if model.syncInProgress || canCancel { syncing(canCancel: canCancel) }
-                    AttentionList(model: model)
-                }.padding(20)
-            }
+        // An unverified Chrome creation is reviewed in the attention list instead.
+        let approved = model.applyHistory.first { $0.status == "prepared" }
+        let uncertainCreate = approved?.sync.map { $0.uncertainCreateAttempt != nil && $0.chromePending != nil } == true
+        let canCancel = approved != nil && !uncertainCreate
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 16) {
+                // The Syncing box already says when Chrome syncs, so the note stands alone only while nothing shows it.
+                readStatus(showsNextCheck: model.syncState == .waitingForChrome || (model.syncState == .syncing && !model.syncInProgress))
+                syncSwitch
+                if model.paused { pausedContents }
+                if model.syncInProgress || canCancel { syncing(canCancel: canCancel) }
+                AttentionList(model: model)
+            }.padding(20)
         }
     }
 
@@ -912,7 +901,7 @@ private struct AttentionList: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             if let reason = approvalBlocker {
                 Label(reason, systemImage: "info.circle").foregroundStyle(.secondary)
-            } else if model.safariWritebackEnabled, model.applyPlan?.sync?.safariEdits.isEmpty == false {
+            } else if model.applyPlan?.sync?.safariEdits.isEmpty == false {
                 Text("Changes to Safari are written while Safari is closed.").foregroundStyle(.secondary)
             }
             Spacer()
@@ -993,7 +982,6 @@ private struct SettingsPage: View {
                     Button("Select") { Task { await model.selectProfile() } }
                 }
                 .frame(maxWidth: 460)
-                .disabled(model.sample)
                 Text("Set the same key in the Chrome extension’s connection settings, then send bookmarks to the app.")
                     .foregroundStyle(.secondary)
                 if let error = model.chrome.error {
@@ -1021,12 +1009,10 @@ private struct SettingsPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 Toggle("Open at Login", isOn: Binding(get: { model.loginEnabled }, set: { value in Task { await model.setLoginEnabled(value) } }))
                     .toggleStyle(.switch)
-                    .disabled(!model.canSetLogin)
                 if needsSystemSettings { Text(model.loginDescription).foregroundStyle(.secondary) }
                 if let error = model.loginError { Text(error).foregroundStyle(.red) }
                 if needsSystemSettings || model.loginError != nil {
                     Button("Open Login Items Settings") { model.openLoginSettings() }
-                        .disabled(!model.canSetLogin)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

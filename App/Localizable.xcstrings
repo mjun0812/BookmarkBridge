@@ -2011,16 +2011,6 @@
         }
       }
     },
-    "Open at Login is unavailable in Sample Mode.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サンプルモードでは登録しません。"
-          }
-        }
-      }
-    },
     "Operation ID  %@": {
       "localizations": {
         "ja": {
@@ -2427,26 +2417,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同じ並び %lld件"
-          }
-        }
-      }
-    },
-    "Sample Mode": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サンプルモード"
-          }
-        }
-      }
-    },
-    "Sample Mode • Showing bundled bookmarks": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サンプルモード • 同梱のブックマークを表示中"
           }
         }
       }
@@ -2867,16 +2837,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "一時停止中です。メニューから同期を再開してください。"
-          }
-        }
-      }
-    },
-    "Sync isn’t available in Sample Mode.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サンプルモードでは同期しません。"
           }
         }
       }

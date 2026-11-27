@@ -35,21 +35,6 @@ xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
 Xcodeで `BookmarkBridge.xcodeproj` を開き、共有スキーム `BookmarkBridge` を実行してもよい。以降のコマンドは上の `xcodebuild` の出力先を使う。
 アプリはApp Sandboxを使わず、ローカル開発用のアドホック署名でビルドする。
 
-## サンプルモード
-
-画面を試すには起動中のBookmarkBridgeを終了し、サンプルモードで起動する。
-メニューバーの本のアイコンから「BookmarkBridgeを開く」を選ぶ。
-サンプルモードでは同梱データを読み取り、取得結果を `sample` プロファイルに保存する。
-同梱データは [Safariの合成plist](Tests/Fixtures/safari-sample.plist) と [Chromeの試験用ツリー](P0/fixtures/chrome-get-tree.json)。
-
-```sh
-open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app --args --sample
-```
-
-ウィンドウの「ブックマーク」のページで同梱データを確認できる。
-同梱データを読み取り直しても、「履歴」のページの「ブラウザごとの直近の変化」には変化なしと表示する。
-サンプルモードにSafariの許可やChrome拡張は不要。サンプルモードでは、「同期」のページに同期のスイッチを表示しない。同期の内容の確認、競合の解決、承認した同期の結果の確認には通常モードでの接続が必要。
-
 ## 初回の接続
 
 1. 起動中のBookmarkBridgeを終了する。リポジトリのルートで次のコマンドを実行し、アプリとNative Hostを配置する。
@@ -105,11 +90,11 @@ Chromeでの作成の結果を確認できない計画では、中止のボタ�
 Native Hostを移した場合は、登録先の `com.mjun0812.bookmarkbridge.json` を確認して別の場所に移す。登録スクリプトは既存ファイルがあると停止する。
 手順4のコマンドを新しいNative Hostの絶対パスで実行する。
 
-更新や移設が終わったら、アプリを通常モードで起動し、手順6で再接続を確認する。
+更新や移設が終わったら、アプリを起動し、手順6で再接続を確認する。
 
 ## Safariの取得
 
-通常モードで同期を一時停止していない間は、`~/Library/Safari/Bookmarks.plist` を約2分ごとに読み取る。Macがスリープから復帰したときも読み取る。
+同期を一時停止していない間は、`~/Library/Safari/Bookmarks.plist` を約2分ごとに読み取る。Macがスリープから復帰したときも読み取る。
 同期がオンの間は、メニューの「今すぐ同期」ですぐに読み直せる。
 同期の一時停止中は、「同期」のページの「今の内容を確認」で読み直せる。
 読み取る前と後で、ファイルのサイズ、更新時刻、ファイル番号を比較する。
@@ -318,7 +303,7 @@ URLのルールは `https://example.com/private/*` のようにスキームか�
 
 ### Safariへの書き戻し
 
-通常モードではSafariのお気に入りとブックマークメニューの配下に書き戻せる。サンプルモードでは同梱データだけを読み取る。 [P3の検証結果とGo判定](docs/p3-safari-plist-verification_ja.md#p3の実データ検証とgo判定)
+Safariのお気に入りとブックマークメニューの配下に書き戻せる。 [P3の検証結果とGo判定](docs/p3-safari-plist-verification_ja.md#p3の実データ検証とgo判定)
 
 書き戻す前にSafariを終了する。アプリは元のplistを「Safari Backups」ディレクトリへコピーし、plistを置き換えてブックマークと `Sync.Changes` を一度に保存する。
 「履歴」のページには、両ブラウザを再取得して確認したMac上の結果が出る。iPhoneとiPadへの反映はそれぞれの端末で確認する。
@@ -328,7 +313,6 @@ URLのルールは `https://example.com/private/*` のようにスキームか�
 ログイン時起動は初期状態では無効。アプリを固定の場所に配置してから、「設定」のページの「ログイン時に起動」をオンにする。
 切り替えは `SMAppService.mainApp` の登録状態を表す。OSの承認が必要な場合、アプリが見つからない場合、登録に失敗した場合だけ、切り替えの下に説明と「ログイン項目のシステム設定」を表示する。
 「ログイン項目のシステム設定」から承認状態を確認できる。
-サンプルモードでは登録を変更しない。
 
 スイッチをオフにするか、メニューの「同期を一時停止」を押すと、同期を一時停止する。アプリを再起動しても停止したままになる。
 停止中は新しい書き込みを送らず、Safariを定期的に読み取らないので、同期の内容も作らない。「同期」のページの「今の内容を確認」を押すと、Safariを読み直して、再開したときに同期する内容を表示する。競合、直す必要がある変更、削除があれば、その件数も表示する。この内容は承認できない。一時停止するとChromeの読み取りは古い扱いになるので、Chromeの次の読み取り(約2分以内)が届くまでは、待っていることをボタンの隣に表示する。
@@ -459,12 +443,6 @@ Chromeへの反映テストでは実際の処理を使って計画を作成し�
 node --check ChromeExtension/service-worker.js
 node --check ChromeExtension/popup.js
 node Tests/ChromeApplyTests.js
-```
-
-サンプルモードの起動を確認するには、Macにログインし、Python 3を用意して次のスクリプトを実行する。アプリは一時ディレクトリに合成データを保存する。
-
-```sh
-scripts/check-app.sh .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
 ```
 
 Safariの読み取りとChrome Native Messagingの初期検証については、[P0の検証記録](docs/p0_ja.md)を参照。
