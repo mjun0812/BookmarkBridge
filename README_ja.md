@@ -429,6 +429,9 @@ Chrome拡張は取得したデータをNative Host経由で同じMac上のアプ
 試験用に保存先を分ける場合は、アプリとNative Hostの両方で `BOOKMARKBRIDGE_HOME` に同じ絶対パスを指定する。
 UNIXソケットの制限があるため、保存先と `/bridge.sock` を合わせて103バイト以内のパスを使う。
 通常のChrome登録では環境変数を渡せないため、試験用のホスト起動ラッパーが必要になる。
+`BOOKMARKBRIDGE_HOME` を指定すると、設定(同期の一時停止の状態とChromeのプロファイルキー)も、普段の設定とは別の領域 `com.mjun0812.BookmarkBridge.isolated.<識別子>` に保存する。
+識別子は `BOOKMARKBRIDGE_HOME` の値のSHA-256を16進で表した先頭16文字なので、保存先ごとに領域が分かれる。
+アプリに `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` で絶対パスを指定すると、`~/Library/Safari/Bookmarks.plist` の代わりにそのファイルをSafariのブックマークとして読み書きする。
 
 GitHub Actionsでは共有スキームのテスト、アプリとNative Hostの署名検証、ライセンスの同梱確認、Safariパーサーの検証、Chrome拡張のテストを実行する。
 ローカルで同じ手順を実行するにはXcode、`jq`、Node.jsが必要。
@@ -468,6 +471,37 @@ Safariの読み取りとChrome Native Messagingの初期検証については、
 開発用のSafari Writerと専用環境での試験手順は、[plist書き戻しの検証手順](docs/p3-safari-plist-verification_ja.md)を参照。
 不具合を報告するときは、macOS、Safari、Chromeのバージョン、再現手順、期待した動作、実際の動作を記載する。 [GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues)
 ブックマークのタイトルやURLが入ったデータベース、バックアップ、スクリーンショットを添付するときは、共有できる合成データで再現する。
+
+### 検証用のインスタンスで画面を確かめる
+
+`scripts/verify-app.sh` を使うと、実際のブックマークを使わずに、同期の内容と競合を画面で確かめられる。
+このスクリプトは、検証用の木(`Tests/Fixtures/verify-*`)を読む検証用のインスタンスを起動する。
+保存先は `/tmp/bookmarkbridge-verify` に、Safariのファイルはそこへコピーした基準の木に、必ず差し替える。
+Chromeの木は、ビルドしたNative Hostを通して拡張と同じ形のメッセージで送り、起動中は最後に送った木を60秒ごとに送り直す。
+各サブコマンドは結果を1行のJSONで出すので、`jq` で確かめられる。
+実行にはPython 3が必要。
+
+検証用のインスタンスは、普段のBookmarkBridgeと同時には動かせない。
+`start` は、BookmarkBridgeのプロセスが動いているときと、前回の `stop` が済んでいないときは、何も変えずに止まる。
+検証の前に、普段のBookmarkBridgeをメニューの「終了」で終了し、検証の後に起動し直す。
+ログイン時の起動の登録は検証用のインスタンスと分かれていないので、検証中は「ログイン時に起動」を切り替えない。
+
+検証は次の順で行う。
+この順で進める間、どちらのブラウザのブックマークにも書き込まない。
+
+1. 検証用のインスタンスを起動する。出力の `observations` に、Safariの67件とChromeの66件がそろう。
+
+   ```sh
+   scripts/verify-app.sh start .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+   ```
+
+2. メニューバーの本のアイコンから「BookmarkBridgeを開く」を選び、「同期」のページで同期をオンにする。最初の同期の要約と、対応付けを決められない項目を確かめ、「同期を開始」を押す。
+3. `scripts/verify-app.sh chrome Tests/Fixtures/verify-chrome-baseline.json --poll` を実行する。応答の `syncPhase` が `synced` になり、最初の同期が完了する。
+4. `scripts/verify-app.sh safari Tests/Fixtures/verify-safari-changed.plist` と `scripts/verify-app.sh chrome Tests/Fixtures/verify-chrome-changed.json --poll` を実行する。「同期」のページに、6種類の競合と、対応付けを決められない項目が出る。
+5. 競合をすべて選ぶと、削除の承認が出る。チェックを入れて「承認して同期」を押すと、「同期しています…」になる。承認した同期は拡張の確認(`--poll`)で進むので、この後は `--poll` を付けて送らない。
+6. 「履歴」のページに、承認して待っている同期と、完了した最初の同期の2行が出る。
+7. `scripts/verify-app.sh status` の `safariSHA256` が、4の `safari` の出力と同じであることを確かめる。
+8. `scripts/verify-app.sh stop` で終了する。一時の場所と、その保存先の設定の領域を消す。
 
 ## ドキュメントの更新
 

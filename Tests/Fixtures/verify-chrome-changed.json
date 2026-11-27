@@ -1,0 +1,452 @@
+[
+  {
+    "id": "0",
+    "title": "",
+    "children": [
+      {
+        "id": "c-bar",
+        "parentId": "0",
+        "index": 0,
+        "title": "Bookmarks Bar",
+        "children": [
+          {
+            "id": "c-f-title",
+            "parentId": "c-bar",
+            "index": 0,
+            "title": "Title",
+            "children": [
+              {
+                "id": "c-title",
+                "parentId": "c-f-title",
+                "index": 0,
+                "title": "Title in Chrome",
+                "url": "https://bookmarkbridge.example/title"
+              }
+            ]
+          },
+          {
+            "id": "c-f-url",
+            "parentId": "c-bar",
+            "index": 1,
+            "title": "URL",
+            "children": [
+              {
+                "id": "c-url",
+                "parentId": "c-f-url",
+                "index": 0,
+                "title": "URL item",
+                "url": "https://bookmarkbridge.example/url-chrome"
+              }
+            ]
+          },
+          {
+            "id": "c-f-move",
+            "parentId": "c-bar",
+            "index": 2,
+            "title": "Move from",
+            "children": []
+          },
+          {
+            "id": "c-f-move-safari",
+            "parentId": "c-bar",
+            "index": 3,
+            "title": "Moved in Safari",
+            "children": []
+          },
+          {
+            "id": "c-f-move-chrome",
+            "parentId": "c-bar",
+            "index": 4,
+            "title": "Moved in Chrome",
+            "children": [
+              {
+                "id": "c-move",
+                "parentId": "c-f-move-chrome",
+                "index": 0,
+                "title": "Moved item",
+                "url": "https://bookmarkbridge.example/move"
+              }
+            ]
+          },
+          {
+            "id": "c-f-order",
+            "parentId": "c-bar",
+            "index": 5,
+            "title": "Order",
+            "children": [
+              {
+                "id": "c-order-1",
+                "parentId": "c-f-order",
+                "index": 0,
+                "title": "Order 1",
+                "url": "https://bookmarkbridge.example/order-1"
+              },
+              {
+                "id": "c-order-3",
+                "parentId": "c-f-order",
+                "index": 1,
+                "title": "Order 3",
+                "url": "https://bookmarkbridge.example/order-3"
+              },
+              {
+                "id": "c-order-2",
+                "parentId": "c-f-order",
+                "index": 2,
+                "title": "Order 2",
+                "url": "https://bookmarkbridge.example/order-2"
+              }
+            ]
+          },
+          {
+            "id": "c-f-deletion",
+            "parentId": "c-bar",
+            "index": 6,
+            "title": "Deletion",
+            "children": []
+          },
+          {
+            "id": "c-f-subtree",
+            "parentId": "c-bar",
+            "index": 7,
+            "title": "Folder deletion",
+            "children": []
+          },
+          {
+            "id": "c-f-approve",
+            "parentId": "c-bar",
+            "index": 8,
+            "title": "Deletion approval",
+            "children": [
+              {
+                "id": "c-approve-1",
+                "parentId": "c-f-approve",
+                "index": 0,
+                "title": "Deleted item",
+                "url": "https://bookmarkbridge.example/approve-1"
+              },
+              {
+                "id": "c-approve-2",
+                "parentId": "c-f-approve",
+                "index": 1,
+                "title": "Kept item",
+                "url": "https://bookmarkbridge.example/approve-2"
+              }
+            ]
+          },
+          {
+            "id": "c-f-unmatched",
+            "parentId": "c-bar",
+            "index": 9,
+            "title": "Unmatched",
+            "children": [
+              {
+                "id": "c-dup-1",
+                "parentId": "c-f-unmatched",
+                "index": 0,
+                "title": "Duplicate",
+                "url": "https://bookmarkbridge.example/duplicate"
+              }
+            ]
+          },
+          {
+            "id": "c-f-filler",
+            "parentId": "c-bar",
+            "index": 10,
+            "title": "Filler",
+            "children": [
+              {
+                "id": "c-filler-0",
+                "parentId": "c-f-filler",
+                "index": 0,
+                "title": "Filler 0",
+                "url": "https://bookmarkbridge.example/filler-0"
+              },
+              {
+                "id": "c-filler-1",
+                "parentId": "c-f-filler",
+                "index": 1,
+                "title": "Filler 1",
+                "url": "https://bookmarkbridge.example/filler-1"
+              },
+              {
+                "id": "c-filler-2",
+                "parentId": "c-f-filler",
+                "index": 2,
+                "title": "Filler 2",
+                "url": "https://bookmarkbridge.example/filler-2"
+              },
+              {
+                "id": "c-filler-3",
+                "parentId": "c-f-filler",
+                "index": 3,
+                "title": "Filler 3",
+                "url": "https://bookmarkbridge.example/filler-3"
+              },
+              {
+                "id": "c-filler-4",
+                "parentId": "c-f-filler",
+                "index": 4,
+                "title": "Filler 4",
+                "url": "https://bookmarkbridge.example/filler-4"
+              },
+              {
+                "id": "c-filler-5",
+                "parentId": "c-f-filler",
+                "index": 5,
+                "title": "Filler 5",
+                "url": "https://bookmarkbridge.example/filler-5"
+              },
+              {
+                "id": "c-filler-6",
+                "parentId": "c-f-filler",
+                "index": 6,
+                "title": "Filler 6",
+                "url": "https://bookmarkbridge.example/filler-6"
+              },
+              {
+                "id": "c-filler-7",
+                "parentId": "c-f-filler",
+                "index": 7,
+                "title": "Filler 7",
+                "url": "https://bookmarkbridge.example/filler-7"
+              },
+              {
+                "id": "c-filler-8",
+                "parentId": "c-f-filler",
+                "index": 8,
+                "title": "Filler 8",
+                "url": "https://bookmarkbridge.example/filler-8"
+              },
+              {
+                "id": "c-filler-9",
+                "parentId": "c-f-filler",
+                "index": 9,
+                "title": "Filler 9",
+                "url": "https://bookmarkbridge.example/filler-9"
+              },
+              {
+                "id": "c-filler-10",
+                "parentId": "c-f-filler",
+                "index": 10,
+                "title": "Filler 10",
+                "url": "https://bookmarkbridge.example/filler-10"
+              },
+              {
+                "id": "c-filler-11",
+                "parentId": "c-f-filler",
+                "index": 11,
+                "title": "Filler 11",
+                "url": "https://bookmarkbridge.example/filler-11"
+              },
+              {
+                "id": "c-filler-12",
+                "parentId": "c-f-filler",
+                "index": 12,
+                "title": "Filler 12",
+                "url": "https://bookmarkbridge.example/filler-12"
+              },
+              {
+                "id": "c-filler-13",
+                "parentId": "c-f-filler",
+                "index": 13,
+                "title": "Filler 13",
+                "url": "https://bookmarkbridge.example/filler-13"
+              },
+              {
+                "id": "c-filler-14",
+                "parentId": "c-f-filler",
+                "index": 14,
+                "title": "Filler 14",
+                "url": "https://bookmarkbridge.example/filler-14"
+              },
+              {
+                "id": "c-filler-15",
+                "parentId": "c-f-filler",
+                "index": 15,
+                "title": "Filler 15",
+                "url": "https://bookmarkbridge.example/filler-15"
+              },
+              {
+                "id": "c-filler-16",
+                "parentId": "c-f-filler",
+                "index": 16,
+                "title": "Filler 16",
+                "url": "https://bookmarkbridge.example/filler-16"
+              },
+              {
+                "id": "c-filler-17",
+                "parentId": "c-f-filler",
+                "index": 17,
+                "title": "Filler 17",
+                "url": "https://bookmarkbridge.example/filler-17"
+              },
+              {
+                "id": "c-filler-18",
+                "parentId": "c-f-filler",
+                "index": 18,
+                "title": "Filler 18",
+                "url": "https://bookmarkbridge.example/filler-18"
+              },
+              {
+                "id": "c-filler-19",
+                "parentId": "c-f-filler",
+                "index": 19,
+                "title": "Filler 19",
+                "url": "https://bookmarkbridge.example/filler-19"
+              },
+              {
+                "id": "c-filler-20",
+                "parentId": "c-f-filler",
+                "index": 20,
+                "title": "Filler 20",
+                "url": "https://bookmarkbridge.example/filler-20"
+              },
+              {
+                "id": "c-filler-21",
+                "parentId": "c-f-filler",
+                "index": 21,
+                "title": "Filler 21",
+                "url": "https://bookmarkbridge.example/filler-21"
+              },
+              {
+                "id": "c-filler-22",
+                "parentId": "c-f-filler",
+                "index": 22,
+                "title": "Filler 22",
+                "url": "https://bookmarkbridge.example/filler-22"
+              },
+              {
+                "id": "c-filler-23",
+                "parentId": "c-f-filler",
+                "index": 23,
+                "title": "Filler 23",
+                "url": "https://bookmarkbridge.example/filler-23"
+              },
+              {
+                "id": "c-filler-24",
+                "parentId": "c-f-filler",
+                "index": 24,
+                "title": "Filler 24",
+                "url": "https://bookmarkbridge.example/filler-24"
+              },
+              {
+                "id": "c-filler-25",
+                "parentId": "c-f-filler",
+                "index": 25,
+                "title": "Filler 25",
+                "url": "https://bookmarkbridge.example/filler-25"
+              },
+              {
+                "id": "c-filler-26",
+                "parentId": "c-f-filler",
+                "index": 26,
+                "title": "Filler 26",
+                "url": "https://bookmarkbridge.example/filler-26"
+              },
+              {
+                "id": "c-filler-27",
+                "parentId": "c-f-filler",
+                "index": 27,
+                "title": "Filler 27",
+                "url": "https://bookmarkbridge.example/filler-27"
+              },
+              {
+                "id": "c-filler-28",
+                "parentId": "c-f-filler",
+                "index": 28,
+                "title": "Filler 28",
+                "url": "https://bookmarkbridge.example/filler-28"
+              },
+              {
+                "id": "c-filler-29",
+                "parentId": "c-f-filler",
+                "index": 29,
+                "title": "Filler 29",
+                "url": "https://bookmarkbridge.example/filler-29"
+              },
+              {
+                "id": "c-filler-30",
+                "parentId": "c-f-filler",
+                "index": 30,
+                "title": "Filler 30",
+                "url": "https://bookmarkbridge.example/filler-30"
+              },
+              {
+                "id": "c-filler-31",
+                "parentId": "c-f-filler",
+                "index": 31,
+                "title": "Filler 31",
+                "url": "https://bookmarkbridge.example/filler-31"
+              },
+              {
+                "id": "c-filler-32",
+                "parentId": "c-f-filler",
+                "index": 32,
+                "title": "Filler 32",
+                "url": "https://bookmarkbridge.example/filler-32"
+              },
+              {
+                "id": "c-filler-33",
+                "parentId": "c-f-filler",
+                "index": 33,
+                "title": "Filler 33",
+                "url": "https://bookmarkbridge.example/filler-33"
+              },
+              {
+                "id": "c-filler-34",
+                "parentId": "c-f-filler",
+                "index": 34,
+                "title": "Filler 34",
+                "url": "https://bookmarkbridge.example/filler-34"
+              },
+              {
+                "id": "c-filler-35",
+                "parentId": "c-f-filler",
+                "index": 35,
+                "title": "Filler 35",
+                "url": "https://bookmarkbridge.example/filler-35"
+              },
+              {
+                "id": "c-filler-36",
+                "parentId": "c-f-filler",
+                "index": 36,
+                "title": "Filler 36",
+                "url": "https://bookmarkbridge.example/filler-36"
+              },
+              {
+                "id": "c-filler-37",
+                "parentId": "c-f-filler",
+                "index": 37,
+                "title": "Filler 37",
+                "url": "https://bookmarkbridge.example/filler-37"
+              },
+              {
+                "id": "c-filler-38",
+                "parentId": "c-f-filler",
+                "index": 38,
+                "title": "Filler 38",
+                "url": "https://bookmarkbridge.example/filler-38"
+              },
+              {
+                "id": "c-filler-39",
+                "parentId": "c-f-filler",
+                "index": 39,
+                "title": "Filler 39",
+                "url": "https://bookmarkbridge.example/filler-39"
+              }
+            ]
+          }
+        ],
+        "folderType": "bookmarks-bar"
+      },
+      {
+        "id": "c-other",
+        "parentId": "0",
+        "index": 1,
+        "title": "Other Bookmarks",
+        "children": [],
+        "folderType": "other"
+      }
+    ]
+  }
+]

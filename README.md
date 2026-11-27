@@ -289,7 +289,7 @@ To remove observations, sync records, and backups, export any backups you need a
 
 ## Development and testing
 
-To isolate test data, set `BOOKMARKBRIDGE_HOME` to the same absolute path for the app and the Native Host. Keep the full path with `/bridge.sock` at or below 103 bytes for the UNIX socket. Standard Chrome registration cannot pass environment variables, so use a Native Host launcher wrapper for tests.
+To isolate test data, set `BOOKMARKBRIDGE_HOME` to the same absolute path for the app and the Native Host. Keep the full path with `/bridge.sock` at or below 103 bytes for the UNIX socket. Standard Chrome registration cannot pass environment variables, so use a Native Host launcher wrapper for tests. With `BOOKMARKBRIDGE_HOME` set, the app also keeps its settings (whether sync is paused and the Chrome profile key) apart from your usual settings, in the domain `com.mjun0812.BookmarkBridge.isolated.<identifier>`. The identifier is the first 16 hexadecimal characters of the SHA-256 of the `BOOKMARKBRIDGE_HOME` value, so each storage path gets its own domain. Set `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` to an absolute path to make the app read and write that file as the Safari bookmarks instead of `~/Library/Safari/Bookmarks.plist`.
 
 GitHub Actions runs the shared scheme tests, verifies the signatures and bundled licenses, and runs the Safari parser and Chrome extension tests. Local checks require Xcode, `jq`, and Node.js. The shared scheme covers tree structure, duplicates, and diffs. It also checks that the app retains observations after failure and handles profile isolation, WAL, and Safari permission errors. Other tests use synthetic trees and temporary plists to verify recovery after interruption, conflict and deletion approval, and two-way sync. An integration test launches the Native Host as a subprocess and sends a length-prefixed message through the UNIX socket to the app.
 
@@ -319,6 +319,28 @@ scripts/check-app.sh .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
 See the [P0 verification notes](docs/p0.md) for the initial Safari read and Chrome Native Messaging checks and the [plist writeback instructions](docs/p3-safari-plist-verification.md) for running the Safari Writer in an isolated environment.
 
 Report bugs on [GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues). Include the macOS, Safari, and Chrome versions. Give the steps to reproduce and describe what you expected and what actually happened. Use shareable synthetic data when attaching a database, backup, or screenshot that contains bookmark titles or URLs.
+
+### Checking the app window with a verification instance
+
+`scripts/verify-app.sh` lets you check the sync contents and conflicts in the app window without your real bookmarks. The script starts a verification instance that reads the verification trees (`Tests/Fixtures/verify-*`). It always replaces the storage with `/tmp/bookmarkbridge-verify` and the Safari file with a copy of the baseline tree there. It sends Chrome trees through the built Native Host in the same messages the extension uses, and while the instance runs, it sends the last tree again every 60 seconds. Each subcommand prints its result as one line of JSON, so you can check it with `jq`. The script requires Python 3.
+
+The verification instance cannot run alongside your usual BookmarkBridge. `start` stops without changing anything while any BookmarkBridge process is running or while the previous `stop` has not finished. Before verifying, quit your usual BookmarkBridge with **Quit** in its menu, and open it again afterward. The Open at Login registration is not separated from the verification instance, so do not switch **Open at Login** while verifying.
+
+Verify in the following order. Neither browser's bookmarks are written while you follow it.
+
+1. Start the verification instance. Its `observations` output shows 67 Safari items and 66 Chrome items.
+
+   ```sh
+   scripts/verify-app.sh start .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+   ```
+
+2. Choose **Open BookmarkBridge** from the book icon in the menu bar and turn on sync on the **Sync** page. Check the first sync summary and the items that can’t be matched, then click **Start Sync**.
+3. Run `scripts/verify-app.sh chrome Tests/Fixtures/verify-chrome-baseline.json --poll`. The response's `syncPhase` is `synced`, and the first sync is complete.
+4. Run `scripts/verify-app.sh safari Tests/Fixtures/verify-safari-changed.plist` and `scripts/verify-app.sh chrome Tests/Fixtures/verify-chrome-changed.json --poll`. The **Sync** page shows six kinds of conflicts and the items that can’t be matched.
+5. Choose every conflict, and the deletion approval appears. Check it and click **Approve and Sync**, and the status becomes **Syncing…**. The extension's check (`--poll`) advances an approved sync, so do not send with `--poll` after this.
+6. The **History** page shows two sync rows: the approved sync that is waiting and the completed first sync.
+7. Check that `safariSHA256` from `scripts/verify-app.sh status` matches the output of `safari` in step 4.
+8. Stop with `scripts/verify-app.sh stop`. It removes the temporary place and the settings domain of that storage.
 
 ## Updating documentation
 

@@ -43,6 +43,10 @@
 		EBA9D0E7A4B0B6A7E80B19F4 /* SnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80C0CF78F0D5035C43E6715E /* SnapshotStore.swift */; };
 		F09F1BA9D7C605E1425EDE34 /* Parsers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 686EE35B1102CFF96DB96CDE /* Parsers.swift */; };
 		FAF1E62B36124F1796B5D20A /* chrome-get-tree.json in Resources */ = {isa = PBXBuildFile; fileRef = 1AA2B16E34E7FA2170A31B11 /* chrome-get-tree.json */; };
+		16CCB1E215CAFF551A0FC20A /* verify-safari-baseline.plist in Resources */ = {isa = PBXBuildFile; fileRef = A8A777A91C994B64C428BB39 /* verify-safari-baseline.plist */; };
+		5FB871AAE53EC13588DC34A5 /* verify-safari-changed.plist in Resources */ = {isa = PBXBuildFile; fileRef = AF6BD43B0F6AE45CC1F812B4 /* verify-safari-changed.plist */; };
+		4D16DFB8CA69BBA660D300A0 /* verify-chrome-baseline.json in Resources */ = {isa = PBXBuildFile; fileRef = 664D35871CFD21E3FFDF64B6 /* verify-chrome-baseline.json */; };
+		5F7E56782559CFC974B86500 /* verify-chrome-changed.json in Resources */ = {isa = PBXBuildFile; fileRef = E6EE5716519C5FEE4008E296 /* verify-chrome-changed.json */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -93,6 +97,10 @@
 		B068A2E5E94C0B4C0852C372 /* BookmarkBridgeNativeHost */ = {isa = PBXFileReference; includeInIndex = 0; path = BookmarkBridgeNativeHost; sourceTree = BUILT_PRODUCTS_DIR; };
 		C514E9260060FE2A495647D4 /* PreviewModel.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PreviewModel.swift; sourceTree = "<group>"; };
 		E89CB7BB41392D726E956B02 /* safari-sample.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "safari-sample.plist"; sourceTree = "<group>"; };
+		A8A777A91C994B64C428BB39 /* verify-safari-baseline.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "verify-safari-baseline.plist"; sourceTree = "<group>"; };
+		AF6BD43B0F6AE45CC1F812B4 /* verify-safari-changed.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = "verify-safari-changed.plist"; sourceTree = "<group>"; };
+		664D35871CFD21E3FFDF64B6 /* verify-chrome-baseline.json */ = {isa = PBXFileReference; includeInIndex = 1; path = "verify-chrome-baseline.json"; sourceTree = "<group>"; };
+		E6EE5716519C5FEE4008E296 /* verify-chrome-changed.json */ = {isa = PBXFileReference; includeInIndex = 1; path = "verify-chrome-changed.json"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -173,6 +181,10 @@
 			isa = PBXGroup;
 			children = (
 				E89CB7BB41392D726E956B02 /* safari-sample.plist */,
+				A8A777A91C994B64C428BB39 /* verify-safari-baseline.plist */,
+				AF6BD43B0F6AE45CC1F812B4 /* verify-safari-changed.plist */,
+				664D35871CFD21E3FFDF64B6 /* verify-chrome-baseline.json */,
+				E6EE5716519C5FEE4008E296 /* verify-chrome-changed.json */,
 			);
 			name = Tests/Fixtures;
 			path = Tests/Fixtures;
@@ -343,6 +355,10 @@
 				22EC8EE2E65F834B9C5473F2 /* safari-sample.plist in Resources */,
 				40BA4FE271FBE930D2410F3E /* chrome-get-tree.json in Resources */,
 				228932961FCF61AF87C24E02 /* safari-bookmarks.plist in Resources */,
+				16CCB1E215CAFF551A0FC20A /* verify-safari-baseline.plist in Resources */,
+				5FB871AAE53EC13588DC34A5 /* verify-safari-changed.plist in Resources */,
+				4D16DFB8CA69BBA660D300A0 /* verify-chrome-baseline.json in Resources */,
+				5F7E56782559CFC974B86500 /* verify-chrome-changed.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
