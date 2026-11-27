@@ -51,11 +51,9 @@ private struct MenuContent: View {
             Button("Resume Sync") { Task { await model.setSyncOn(true) } }
                 .disabled(!model.canToggleSync)
         } else if model.syncStarted {
+            // Before the first sync starts there is nothing to pause, and Open BookmarkBridge already leads to its review.
             Button("Pause Sync") { Task { await model.setSyncOn(false) } }
                 .disabled(!model.canToggleSync)
-        } else {
-            // The first sync needs its contents reviewed, which only the window can show.
-            Button("Set Up Sync…") { openSyncPage() }
         }
         Divider()
         Button("Quit") { model.stop(); NSApp.terminate(nil) }
