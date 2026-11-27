@@ -114,3 +114,52 @@ private func validateTree(_ tree: ParsedTree, requireBookmarks: Bool = true) thr
     guard !requireBookmarks || tree.nodes.contains(where: { $0.url != nil }) else { throw AcquisitionError.empty }
     return tree
 }
+
+/// A Chrome profile that has the BookmarkBridge extension. Profiles that share a name show their folder name after it.
+struct ChromeProfile: Equatable, Identifiable, Sendable {
+    let directory: String
+    let name: String
+    var id: String { directory }
+}
+
+enum ChromeProfileError: LocalizedError, Equatable {
+    case notFound, unreadable
+
+    var errorDescription: String? {
+        switch self {
+        case .notFound: String(localized: "Google Chrome profiles were not found. Install Google Chrome and open it once.")
+        case .unreadable: String(localized: "Chrome’s profile files could not be read. Chrome may have changed how it saves them; update BookmarkBridge.")
+        }
+    }
+}
+
+enum ChromeProfileReader {
+    /// The profiles in `userData` that have the extension, by name. Chrome saves extension settings in Secure Preferences on macOS,
+    /// and both files are read so that a change in where Chrome protects them does not hide the extension.
+    static func profiles(in userData: URL) throws -> [ChromeProfile] {
+        let localState = userData.appendingPathComponent("Local State")
+        guard FileManager.default.fileExists(atPath: localState.path) else { throw ChromeProfileError.notFound }
+        guard let cache = (try object(at: localState)["profile"] as? [String: Any])?["info_cache"] as? [String: Any] else {
+            throw ChromeProfileError.unreadable
+        }
+        var found: [(directory: String, name: String)] = []
+        for (directory, info) in cache {
+            let hasExtension = try ["Secure Preferences", "Preferences"].contains { file in
+                let url = userData.appendingPathComponent(directory).appendingPathComponent(file)
+                // A newly made profile may not have written its settings yet.
+                guard FileManager.default.fileExists(atPath: url.path) else { return false }
+                return ((try object(at: url)["extensions"] as? [String: Any])?["settings"] as? [String: Any])?[BridgePaths.extensionID] != nil
+            }
+            if hasExtension { found.append((directory, (info as? [String: Any])?["name"] as? String ?? directory)) }
+        }
+        let sharedNames = Dictionary(grouping: found, by: \.name).filter { $0.value.count > 1 }.keys
+        return found.map { ChromeProfile(directory: $0.directory, name: sharedNames.contains($0.name) ? "\($0.name) (\($0.directory))" : $0.name) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    private static func object(at url: URL) throws -> [String: Any] {
+        guard let data = try? Data(contentsOf: url),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ChromeProfileError.unreadable }
+        return object
+    }
+}

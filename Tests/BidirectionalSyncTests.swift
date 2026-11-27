@@ -4,9 +4,12 @@ import XCTest
 
 final class BidirectionalSyncTests: XCTestCase {
     private let safari = SourceKey(source: .safari, profile: "p4")
-    private let chrome = SourceKey(source: .chrome, profile: "p4")
     private let installation = UUID()
+    /// The app keeps Chrome reads per extension installation, under the name the connection gives them.
+    private var connection: ChromeConnection { ChromeConnection(profileDirectory: "Default", installationID: installation) }
+    private var chrome: SourceKey { connection.chromeKey }
     private var directory: URL!
+    private var fakeChrome: FakeChrome!
     private var plist: URL { directory.appendingPathComponent("Bookmarks.plist") }
     private var database: URL { directory.appendingPathComponent("sync.sqlite") }
     private var backups: URL { directory.appendingPathComponent("raw") }
@@ -14,6 +17,7 @@ final class BidirectionalSyncTests: XCTestCase {
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        fakeChrome = try FakeChrome(in: directory)
     }
 
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: directory) }
@@ -30,8 +34,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set("private-profile-key", forKey: "chromeProfile")
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: plist)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: plist, chrome: fakeChrome)
         await model.refreshSafari()
         _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
         await model.enableSync()
@@ -51,7 +54,7 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(finished.syncPhase, .synced)
         XCTAssertEqual(try Data(contentsOf: plist), original)
 
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: plist)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: plist, chrome: fakeChrome)
         let entries = try XCTUnwrap(reopened.syncEvents).entries()
         XCTAssertFalse(entries.contains { entry in
             switch entry.event {
@@ -71,20 +74,22 @@ final class BidirectionalSyncTests: XCTestCase {
         let contents = try await storage.database.read { db in
             try Data.fetchAll(db, sql: "SELECT event FROM sync_events").map { String(decoding: $0, as: UTF8.self) }.joined()
         }
-        for value in [title, "private-sync-log.example", "secret=token", "private-profile-key", "private-safari-id", create.title] {
+        for value in [title, "private-sync-log.example", "secret=token", installation.uuidString, "private-safari-id", create.title] {
             XCTAssertFalse(contents.contains(value))
         }
     }
 
+    /// Sends the tree as the extension installation would. A model not connected to Chrome yet pairs with that installation first.
     @MainActor
     private func receiveChrome(_ tree: ParsedTree, in model: PreviewModel, type: MessageEnvelope.Kind) async throws -> MessageResponse {
+        if model.chromeConnection == nil { try await model.pair(installationID: installation, through: fakeChrome) }
         let grouped = Dictionary(grouping: tree.nodes, by: \.parentID)
         func encode(_ node: ExternalNode) -> ChromeBookmark {
             ChromeBookmark(id: node.externalID, title: node.title, url: node.url, parentId: node.parentID,
                            index: node.position, folderType: tree.syncRoots[node.externalID].map { $0 == .bar ? "bookmarks-bar" : "other" },
                            children: node.url == nil ? (grouped[node.externalID] ?? []).map(encode) : nil)
         }
-        let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type, profileKey: model.profile,
+        let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type,
                                       payload: .init(nodes: (grouped[nil] ?? []).map(encode)), installationID: installation,
                                       executionProtocol: 3)
         let response = await model.receive(try JSONEncoder().encode(message))
@@ -764,7 +769,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let safariWrite = try await poll(actor, chrome: current)
         XCTAssertEqual(safariWrite.1.phase, .waitingForChrome)
         let newSafariID = try XCTUnwrap(SafariReader.read(plist).nodes.first { $0.title == "New" }?.externalID)
-        try await actor.cancelApply()
+        try await actor.cancelApply(connection: connection)
         let editedChrome = chromeTree(a: [leaf("one", "One", "one"), leaf("two", "Two", "two"), leaf("three", "Three", "three"),
                                           leaf("new-chrome", "Renamed after cancel", "new")], extra: 12)
         let preview = try await preview(actor, chrome: editedChrome)
@@ -897,7 +902,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let pending = try XCTUnwrap(state.1.first)
         XCTAssertEqual(pending.sync?.chromePending?.operationID, command.operationID)
         do {
-            try await restarted.cancelApply()
+            try await restarted.cancelApply(connection: connection)
             XCTFail("Ordinary cancellation must keep the unresolved create active")
         } catch {}
         do {
@@ -1211,7 +1216,7 @@ final class BidirectionalSyncTests: XCTestCase {
         try await actor.approveSync(first, largeApproved: false, deletesApproved: false)
         let safariWrite = try await poll(actor, chrome: tree)
         XCTAssertEqual(safariWrite.1.phase, .waitingForChrome)
-        try await actor.cancelApply()
+        try await actor.cancelApply(connection: connection)
 
         let next = try await preview(actor, chrome: tree)
         XCTAssertTrue(next.sync?.initial == true)

@@ -13,6 +13,17 @@ struct SyncScope: Codable, Sendable {
     var ignore: SyncIgnoreSettings? = nil
 }
 
+/// The Chrome profile the app syncs with and the extension installation paired in it.
+struct ChromeConnection: Equatable, Sendable {
+    let profileDirectory: String
+    let installationID: UUID
+
+    /// Chrome reads are kept per installation, since Chrome numbers bookmark IDs within one profile.
+    var chromeKey: SourceKey { SourceKey(source: .chrome, profile: installationID.uuidString) }
+
+    func owns(_ scope: SyncScope) -> Bool { scope.chromeKey == chromeKey && scope.installationID == installationID }
+}
+
 struct ApplyLink: Codable, Sendable {
     let sourceID: String
     let targetID: String
@@ -370,10 +381,13 @@ extension SyncCoordinator {
         try store.exportBackup(id, to: parent)
     }
 
-    func cancelApply() throws {
+    /// A sync approved for another connection can be cancelled even while its write result awaits verification:
+    /// its extension no longer reports, so nothing can verify the result or carry the sync on.
+    func cancelApply(connection: ChromeConnection?) throws {
         guard var run = try store.activeRun() else { return }
 
-        if let batch = run.sync, batch.chromePending != nil || batch.staged || batch.expectedSafari != nil {
+        if connection?.owns(run.scope) == true, let batch = run.sync,
+           batch.chromePending != nil || batch.staged || batch.expectedSafari != nil {
             throw ApplyError.stopped(String(localized: "The write result is awaiting verification. Refresh bookmarks and check History and the backup."), reason: .resultPending)
         }
         if let batch = run.sync { run.links = batch.links(in: run) }

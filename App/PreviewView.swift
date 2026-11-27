@@ -467,7 +467,6 @@ private struct SyncHistoryRowView: View {
             if let backup = run.backupObservedAt {
                 Text("Before apply  \(backup.formatted(date: .numeric, time: .standard))").font(.caption)
             }
-            Text("Chrome profile key  \(run.scope.chromeKey.profile)").font(.caption).textSelection(.enabled)
             Text("Plan ID  \(run.id.uuidString)").font(.caption).textSelection(.enabled)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -844,6 +843,21 @@ private struct AttentionList: View {
         switch item {
         case .safariAccess:
             Button("Allow Access to Safari Bookmarks") { model.requestAccessGuide() }
+        case .connectionChanged:
+            Button("Cancel Approved Sync", role: .destructive) { Task { await model.cancelSync() } }
+                .disabled(model.busyApplying)
+        case .chromePairingFailed:
+            if let pairing = model.chromePairing {
+                HStack {
+                    Button("Connect Again") { Task { await model.connectChrome(to: pairing.profileDirectory) } }
+                        .disabled(!model.canChangeChromeConnection)
+                    if model.chromeConnection != nil {
+                        Button("Keep the Current Connection") { model.keepCurrentChromeConnection() }
+                    }
+                }
+            }
+        case .chooseChromeProfile, .chromeSilent:
+            ChromeProfileList(model: model)
         case .acquisitionReview(let browser, _, _, _):
             if let pending = model.pendingDrop(for: browser) {
                 Button("Confirm Deletion and Save Backup Before Read") {
@@ -998,31 +1012,36 @@ private struct SettingsPage: View {
         TitledSection(title: Text("Chrome Connection")) {
             GroupBox {
                 VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        TextField("Chrome Profile Key", text: $model.profileInput)
-                            .font(.system(.body, design: .monospaced))
-                        Button("Select") { Task { await model.selectProfile() } }
+                    switch model.chromeProfiles {
+                    case .unread:
+                        Text("Reading Chrome profiles…").foregroundStyle(.secondary)
+                    case .unreadable(let reason):
+                        Label(reason, systemImage: "exclamationmark.circle").foregroundStyle(.red)
+                    case .listed(let profiles) where profiles.isEmpty:
+                        Text("No Chrome profile has the BookmarkBridge extension yet. See Needs Your Attention on the Sync page.")
+                            .foregroundStyle(.secondary)
+                    case .listed:
+                        ChromeProfileList(model: model)
                     }
-                    .frame(maxWidth: 460)
-                    Text("Set the same key in the Chrome extension’s connection settings, then send bookmarks to the app.")
-                        .foregroundStyle(.secondary)
+                    if let outcome = model.chromePairingOutcome {
+                        Text(outcome.message).foregroundStyle(.secondary)
+                    }
                     if let error = model.chrome.error {
                         Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red)
                     }
-                    DisclosureGroup("Details") {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Selected key  \(model.profile)").textSelection(.enabled)
-                            if let identity = model.installationID {
-                                Text("Connected extension ID  \(identity.uuidString)").textSelection(.enabled)
-                            }
+                    if let connection = model.chromeConnection {
+                        DisclosureGroup("Details") {
+                            Text("Extension installation ID  \(connection.installationID.uuidString)")
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.top, 4)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 4)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+        .task { await model.refreshChromeProfiles() }
     }
 
     private var startup: some View {
@@ -1378,7 +1397,6 @@ private struct UncertainCreateReview: View {
             }.disabled(model.busyApplying || finding.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             DisclosureGroup("Details") {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("Chrome profile key  \(run.scope.chromeKey.profile)")
                     Text("Operation ID  \(command.operationID.uuidString)")
                 }
                 .font(.caption).textSelection(.enabled)
@@ -1399,5 +1417,73 @@ private struct UncertainCreateEvidence: View {
             Text("Last confirmed step • The Chrome extension recorded the creation attempt")
             Text("Temporary title  \(command.title)")
         }.font(.caption).textSelection(.enabled)
+    }
+}
+
+/// The Chrome profiles with the extension, each with what can be done with it. Changing a connection that exists asks first,
+/// in words that match what happens. Reconnect is offered only while the connection has a problem.
+private struct ChromeProfileList: View {
+    @ObservedObject var model: PreviewModel
+    @State private var change: Change?
+
+    private struct Change: Identifiable {
+        let profile: ChromeProfile
+        let reconnecting: Bool
+        var id: String { profile.directory }
+    }
+
+    var body: some View {
+        if case .listed(let profiles) = model.chromeProfiles {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(profiles) { profile in
+                    HStack(spacing: 8) {
+                        if profiles.count == 1 { Text("Chrome Profile").foregroundStyle(.secondary) }
+                        row(profile)
+                    }
+                }
+                if !model.canChangeChromeConnection {
+                    Text("Finish or cancel the approved sync to change the profile.").foregroundStyle(.secondary)
+                }
+            }
+            .confirmationDialog(change.map { confirmation($0) } ?? "", isPresented: Binding(get: { change != nil }, set: { if !$0 { change = nil } }),
+                                titleVisibility: .visible, presenting: change) { change in
+                Button(change.reconnecting ? "Reconnect" : "Sync with This Profile") {
+                    Task { await model.connectChrome(to: change.profile.directory) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ profile: ChromeProfile) -> some View {
+        let connected = model.chromeConnection?.profileDirectory == profile.directory
+        let connecting = model.chromePairing.map { $0.isWaiting && $0.profileDirectory == profile.directory } ?? false
+        Image(systemName: connected ? (model.chromeConnectionNeedsRepair ? "exclamationmark.triangle" : "checkmark.circle.fill") : "circle")
+            .foregroundStyle(connected ? (model.chromeConnectionNeedsRepair ? Color.orange : .green) : .secondary)
+        Text(profile.name)
+        if connected, let contact = model.chromeLastContact {
+            Text("Last contact  \(contact.shortDisplay)").foregroundStyle(.secondary)
+        }
+        Spacer()
+        if connecting {
+            ProgressView().controlSize(.small)
+            Text("Connecting…").foregroundStyle(.secondary)
+        } else if connected {
+            if model.chromeConnectionNeedsRepair {
+                Button("Reconnect") { choose(profile, reconnecting: true) }.disabled(!model.canChangeChromeConnection)
+            }
+        } else {
+            Button("Sync with This Profile") { choose(profile, reconnecting: false) }.disabled(!model.canChangeChromeConnection)
+        }
+    }
+
+    private func choose(_ profile: ChromeProfile, reconnecting: Bool) {
+        if model.chromeConnection == nil { Task { await model.connectChrome(to: profile.directory) } }
+        else { change = Change(profile: profile, reconnecting: reconnecting) }
+    }
+
+    private func confirmation(_ change: Change) -> String {
+        change.reconnecting
+            ? String(localized: "Reconnect to “\(change.profile.name)”? If the same extension replies, sync continues as it is. If you reinstalled the extension and a new one replies, sync starts again from a first sync, and exclusion rules are not carried over.")
+            : String(localized: "Sync with “\(change.profile.name)”? Sync starts again from a first sync, and exclusion rules are not carried over.")
     }
 }

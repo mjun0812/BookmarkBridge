@@ -5,52 +5,45 @@ for (const element of document.querySelectorAll("[data-message]")) {
   element.textContent = chrome.i18n.getMessage(element.dataset.message);
 }
 
-const profile = document.querySelector("#profile");
 const read = document.querySelector("#send");
 const apply = document.querySelector("#apply");
 const status = document.querySelector("#status");
 const syncStatus = document.querySelector("#sync-status");
 const checkTime = document.querySelector("#check-time");
 const syncTime = document.querySelector("#sync-time");
-let activeProfile;
 let syncMonitor;
 
 function renderSyncStatus() {
-  const monitor = syncMonitor?.profileKey === activeProfile ? syncMonitor : null;
-  const phase = monitor ? monitor.phase ?? "unknown" : "waiting";
+  const phase = syncMonitor ? syncMonitor.phase ?? "unknown" : "waiting";
   syncStatus.textContent = chrome.i18n.getMessage(`sync_${phase}`) || chrome.i18n.getMessage("sync_unknown");
   syncStatus.dataset.phase = phase;
-  checkTime.textContent = monitor
-    ? chrome.i18n.getMessage("lastCheck", new Date(monitor.checkedAt).toLocaleString(language)) : "";
-  syncTime.textContent = monitor?.lastSyncedAt == null
+  checkTime.textContent = syncMonitor
+    ? chrome.i18n.getMessage("lastCheck", new Date(syncMonitor.checkedAt).toLocaleString(language)) : "";
+  syncTime.textContent = syncMonitor?.lastSyncedAt == null
     ? chrome.i18n.getMessage("noSyncRecord")
-    : chrome.i18n.getMessage("lastSync", new Date(monitor.lastSyncedAt).toLocaleString(language));
+    : chrome.i18n.getMessage("lastSync", new Date(syncMonitor.lastSyncedAt).toLocaleString(language));
 }
 
 renderSyncStatus();
-chrome.storage.local.get(["profileKey", "syncMonitor"]).then(stored => {
-  profile.value = stored.profileKey || "chrome-default";
-  activeProfile = profile.value;
+chrome.storage.local.get("syncMonitor").then(stored => {
   syncMonitor = stored.syncMonitor;
   renderSyncStatus();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== "local") return;
-  if (changes.profileKey) activeProfile = changes.profileKey.newValue;
-  if (changes.syncMonitor) syncMonitor = changes.syncMonitor.newValue;
+  if (area !== "local" || !changes.syncMonitor) return;
+  syncMonitor = changes.syncMonitor.newValue;
   renderSyncStatus();
 });
 read.addEventListener("click", () => run("read"));
 apply.addEventListener("click", () => run("apply"));
 
 async function run(action) {
-  profile.disabled = read.disabled = apply.disabled = true;
+  read.disabled = apply.disabled = true;
   status.textContent = chrome.i18n.getMessage(action === "read" ? "reading" : "checking");
   try {
-    const result = await chrome.runtime.sendMessage({ action, profileKey: profile.value });
+    const result = await chrome.runtime.sendMessage({ action });
     if (result.syncMonitor) {
       syncMonitor = result.syncMonitor;
-      activeProfile = syncMonitor.profileKey;
       renderSyncStatus();
       status.textContent = "";
       return;
@@ -61,6 +54,6 @@ async function run(action) {
   } catch {
     status.textContent = chrome.i18n.getMessage(action === "read" ? "readFailed" : "sync_failed");
   } finally {
-    profile.disabled = read.disabled = apply.disabled = false;
+    read.disabled = apply.disabled = false;
   }
 }

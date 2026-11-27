@@ -4,11 +4,13 @@ import GRDB
 
 final class BookmarkTests: XCTestCase {
     private var directory: URL!
+    private var fakeChrome: FakeChrome!
     private let key = SourceKey(source: .chrome, profile: "profile-a")
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        fakeChrome = try FakeChrome(in: directory)
     }
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: directory) }
 
@@ -358,62 +360,556 @@ final class BookmarkTests: XCTestCase {
     }
     @MainActor
     func testFramedNativeHostToAppRoundtripAndFailedRefresh() async throws {
-        let model = PreviewModel(directory: directory)
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
         let server = try IPCServer(path: directory.appendingPathComponent("bridge.sock").path)
         server.run { data in await model.receive(data) }
         defer { server.stop() }
-        let host = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/BookmarkBridgeNativeHost")
-        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: host.path))
-        let profile = model.profile
+        let installation = UUID()
+        try await model.pair(installationID: installation, through: fakeChrome)
         let sample = try JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json"))
-        func request(_ type: String, payload: Any? = nil, profileKey: String? = nil) throws -> Data {
+        func request(_ type: String, payload: Any? = nil, installationID: UUID = installation) throws -> Data {
             var body: [String: Any] = ["protocolVersion": 1, "requestId": UUID().uuidString,
-                                       "type": type, "profileKey": profileKey ?? profile]
+                                       "type": type, "installationID": installationID.uuidString]
             body["payload"] = payload
             return try JSONSerialization.data(withJSONObject: body)
         }
-        func run(_ body: Data, origin: String = BridgePaths.origin) async throws -> (Int32, Data) {
-            let path = directory.path
-            return try await Task.detached {
-                let process = Process()
-                process.executableURL = host
-                process.arguments = [origin]
-                process.environment = ProcessInfo.processInfo.environment.merging(["BOOKMARKBRIDGE_HOME": path]) { _, new in new }
-                let input = Pipe(), output = Pipe(), error = Pipe()
-                process.standardInput = input; process.standardOutput = output; process.standardError = error
-                try process.run()
-                try FramedTransport.send(body, to: input.fileHandleForWriting.fileDescriptor, limit: FramedTransport.requestLimit)
-                try input.fileHandleForWriting.close()
-                let response = output.fileHandleForReading.readDataToEndOfFile()
-                process.waitUntilExit()
-                return (process.terminationStatus, response)
-            }.value
-        }
-        func decode(_ bytes: Data) throws -> MessageResponse {
-            XCTAssertGreaterThan(bytes.count, 4)
-            let length = bytes.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }
-            XCTAssertEqual(Int(length), bytes.count - 4)
-            return try JSONDecoder().decode(MessageResponse.self, from: bytes.dropFirst(4))
-        }
-        let ping = try await run(request("ping"))
-        XCTAssertEqual(ping.0, 0)
-        XCTAssertEqual(try decode(ping.1).type, "pong")
-        let accepted = try await run(request("snapshot", payload: ["nodes": sample]))
-        XCTAssertEqual(accepted.0, 0)
-        XCTAssertTrue(try decode(accepted.1).accepted)
+        let ping = try await runNativeHost(request("ping"))
+        XCTAssertEqual(ping.status, 0)
+        XCTAssertEqual(try decodeFramed(ping.output).type, "pong")
+        let accepted = try await runNativeHost(request("snapshot", payload: ["nodes": sample]))
+        XCTAssertEqual(accepted.status, 0)
+        XCTAssertTrue(try decodeFramed(accepted.output).accepted)
         XCTAssertEqual(model.chrome.observation?.current.nodes.count, 8)
         XCTAssertTrue(model.chrome.canPreview)
         let trusted = model.chrome.observation?.current
-        let failed = try await run(request("snapshot", payload: ["nodes": []]))
-        XCTAssertFalse(try decode(failed.1).accepted)
+        let failed = try await runNativeHost(request("snapshot", payload: ["nodes": []]))
+        XCTAssertFalse(try decodeFramed(failed.output).accepted)
         XCTAssertFalse(model.chrome.canPreview)
         XCTAssertEqual(model.chrome.observation?.current, trusted)
-        let wrong = try await run(request("snapshot", payload: ["nodes": sample], profileKey: "another-profile"))
-        XCTAssertFalse(try decode(wrong.1).accepted)
+        let unselected = try await runNativeHost(request("snapshot", payload: ["nodes": sample], installationID: UUID()))
+        let refused = try decodeFramed(unselected.output)
+        XCTAssertFalse(refused.accepted)
+        XCTAssertEqual(refused.syncPhase, .notSelected)
         XCTAssertEqual(model.chrome.observation?.current, trusted)
-        let blocked = try await run(request("ping"), origin: "chrome-extension://unauthorized/")
-        XCTAssertNotEqual(blocked.0, 0)
-        XCTAssertTrue(blocked.1.isEmpty)
+        let blocked = try await runNativeHost(request("ping"), origin: "chrome-extension://unauthorized/")
+        XCTAssertNotEqual(blocked.status, 0)
+        XCTAssertTrue(blocked.output.isEmpty)
+    }
+
+    @MainActor
+    func testNativeHostRequiresAnInstallationAndAPairingToken() async throws {
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        let server = try IPCServer(path: directory.appendingPathComponent("bridge.sock").path)
+        server.run { data in await model.receive(data) }
+        defer { server.stop() }
+        let installation = UUID()
+        try await model.pair(installationID: installation, through: fakeChrome)
+        let nodes = try JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json"))
+        func request(_ fields: [String: Any]) throws -> Data {
+            try JSONSerialization.data(withJSONObject: ["protocolVersion": 1, "requestId": UUID().uuidString].merging(fields) { _, new in new })
+        }
+        let snapshot = try await runNativeHost(request(["type": "snapshot", "installationID": installation.uuidString, "payload": ["nodes": nodes]]))
+        XCTAssertEqual(snapshot.status, 0)
+        XCTAssertTrue(try decodeFramed(snapshot.output).accepted)
+        let read = try XCTUnwrap(model.chrome.observation?.current)
+        XCTAssertEqual(read.nodes.count, 8)
+
+        var changed = try XCTUnwrap(nodes as? [[String: Any]])
+        changed[0]["title"] = "Changed"
+        let withoutInstallation = try await runNativeHost(request(["type": "snapshot", "payload": ["nodes": changed]]))
+        XCTAssertNotEqual(withoutInstallation.status, 0)
+        XCTAssertTrue(withoutInstallation.output.isEmpty)
+        let pairingWithoutToken = try await runNativeHost(request(["type": "pair", "installationID": UUID().uuidString]))
+        XCTAssertNotEqual(pairingWithoutToken.status, 0)
+        XCTAssertTrue(pairingWithoutToken.output.isEmpty)
+        XCTAssertEqual(model.chrome.observation?.current, read)
+        XCTAssertTrue(model.chrome.canPreview)
+        XCTAssertEqual(model.chromeConnection?.installationID, installation)
+    }
+
+    func testChromeProfilesListProfilesWithTheExtensionByName() throws {
+        try fakeChrome.write([
+            .init(directory: "Profile 2", name: "Work"),
+            .init(directory: "Default", name: "Work", extensionIn: "Preferences"),
+            .init(directory: "Profile 1", name: "Personal"),
+            .init(directory: "Profile 3", name: "Alpha", extensionIn: nil),
+        ])
+        XCTAssertEqual(try ChromeProfileReader.profiles(in: fakeChrome.userData), [
+            ChromeProfile(directory: "Profile 1", name: "Personal"),
+            ChromeProfile(directory: "Default", name: "Work (Default)"),
+            ChromeProfile(directory: "Profile 2", name: "Work (Profile 2)"),
+        ])
+    }
+
+    @MainActor
+    func testChromeProfilesExplainMissingOrUnreadableFiles() async throws {
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        let localState = fakeChrome.userData.appendingPathComponent("Local State")
+        let securePreferences = fakeChrome.userData.appendingPathComponent("Default/Secure Preferences")
+        let cases: [(String, () throws -> Void, ChromeProfileError)] = [
+            ("no Local State", { try FileManager.default.removeItem(at: localState) }, .notFound),
+            ("broken Local State", { try Data("{\"profile\":".utf8).write(to: localState) }, .unreadable),
+            ("no profile list", { try JSONSerialization.data(withJSONObject: ["profile": [String: Any]()]).write(to: localState) }, .unreadable),
+            ("broken Secure Preferences", { try Data("{\"extensions\":".utf8).write(to: securePreferences) }, .unreadable),
+        ]
+        for (name, breakFiles, error) in cases {
+            try fakeChrome.write([.init(directory: "Default", name: "Person 1")])
+            try breakFiles()
+            await model.refreshChromeProfiles()
+            XCTAssertEqual(model.attention, [.chromeUnavailable(reason: error.localizedDescription)], name)
+            XCTAssertTrue(model.needsAttention, name)
+        }
+        XCTAssertNotEqual(ChromeProfileError.notFound.localizedDescription, ChromeProfileError.unreadable.localizedDescription)
+        XCTAssertTrue(fakeChrome.launches.isEmpty)
+    }
+
+    @MainActor
+    func testChromeProfilesWithoutTheExtensionAskToInstallIt() async throws {
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        await model.refreshChromeProfiles()
+        XCTAssertEqual(model.chromeProfiles, .listed([]))
+        XCTAssertEqual(model.attention, [.installExtension])
+        XCTAssertTrue(model.needsAttention)
+        XCTAssertTrue(fakeChrome.launches.isEmpty)
+        // Once the extension is added, the next read pairs with it.
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1")])
+        await model.refreshChromeProfiles()
+        XCTAssertEqual(fakeChrome.launches.count, 1)
+        XCTAssertTrue(model.attention.isEmpty)
+    }
+
+    @MainActor
+    func testSingleChromeProfileConnectsThroughThePairingPage() async throws {
+        let (model, input, defaults) = try syncModel(safari: safariSample())
+        await model.refreshChromeProfiles()
+        let launch = try XCTUnwrap(fakeChrome.launches.first)
+        XCTAssertEqual(launch.profileDirectory, "Default")
+        XCTAssertTrue(launch.url.absoluteString.hasPrefix("chrome-extension://\(BridgePaths.extensionID)/pair.html?token="))
+        await model.refreshChromeProfiles()
+        XCTAssertEqual(fakeChrome.launches.count, 1, "a waiting pairing is not opened again by the next read")
+        XCTAssertNil(model.chromeConnection)
+
+        let identity = UUID()
+        let paired = try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: identity)
+        XCTAssertTrue(paired.accepted)
+        let connection = ChromeConnection(profileDirectory: "Default", installationID: identity)
+        XCTAssertEqual(model.chromeConnection, connection)
+        XCTAssertNil(model.chromePairing)
+        XCTAssertNil(model.chromePairingOutcome, "a first connection has no earlier sync to start again")
+        XCTAssertEqual(PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome).chromeConnection, connection)
+        let read = try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
+        XCTAssertTrue(read.accepted)
+        XCTAssertTrue(model.chrome.canPreview)
+        XCTAssertEqual(try store().observation(for: SourceKey(source: .chrome, profile: identity.uuidString))?.current.nodes,
+                       model.chrome.observation?.current.nodes)
+        XCTAssertTrue(model.attention.isEmpty)
+        XCTAssertEqual(fakeChrome.launches.count, 1)
+    }
+
+    @MainActor
+    func testPairingOpensChromeAgainThenOffersARetry() async throws {
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        await model.refreshChromeProfiles()
+        let openedAt = Date()
+        XCTAssertEqual(fakeChrome.launches.count, 1)
+        await model.checkChromePairing(now: openedAt.addingTimeInterval(9))
+        XCTAssertEqual(fakeChrome.launches.count, 1)
+        await model.checkChromePairing(now: openedAt.addingTimeInterval(10))
+        XCTAssertEqual(fakeChrome.launches.count, 2)
+        await model.checkChromePairing(now: openedAt.addingTimeInterval(20))
+        XCTAssertEqual(fakeChrome.launches.count, 3)
+        XCTAssertEqual(Set(fakeChrome.launches.map(\.url)).count, 1, "every page opened again carries the same token")
+        await model.checkChromePairing(now: openedAt.addingTimeInterval(39))
+        XCTAssertTrue(model.attention.isEmpty)
+        await model.checkChromePairing(now: openedAt.addingTimeInterval(40))
+        XCTAssertEqual(fakeChrome.launches.count, 3)
+        guard case .chromePairingFailed(let reason) = model.attention.first else { return XCTFail("Unexpected attention: \(model.attention)") }
+        XCTAssertTrue(reason.contains("chrome://extensions"))
+        XCTAssertTrue(reason.contains("Applications"))
+        XCTAssertTrue(model.needsAttention)
+        let expired = try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: UUID())
+        XCTAssertFalse(expired.accepted)
+        XCTAssertNil(model.chromeConnection)
+
+        await model.refreshChromeProfiles()
+        await model.checkChromePairing(now: openedAt.addingTimeInterval(80))
+        XCTAssertEqual(fakeChrome.launches.count, 3, "a pairing that got no reply is not opened again on its own")
+        await model.connectChrome(to: "Default")
+        XCTAssertEqual(fakeChrome.launches.count, 4)
+        XCTAssertNotEqual(fakeChrome.launches.last?.url, fakeChrome.launches.first?.url)
+        XCTAssertTrue(model.attention.isEmpty)
+    }
+
+    @MainActor
+    func testPairingTokenIsAcceptedFromOneInstallationUntilPairingEnds() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let log = try XCTUnwrap(model.syncEvents)
+        let connected = UUID(), other = UUID()
+        await model.refreshChromeProfiles()
+        let token = try XCTUnwrap(fakeChrome.lastToken)
+        let unknown = try await model.sendPairingToken(UUID(), from: other)
+        XCTAssertFalse(unknown.accepted)
+        XCTAssertNil(model.chromeConnection)
+        let paired = try await model.sendPairingToken(token, from: connected)
+        XCTAssertTrue(paired.accepted)
+        XCTAssertNil(model.chromePairingOutcome)
+        // The second page a retry opened sends the same token again.
+        let resent = try await model.sendPairingToken(token, from: connected)
+        XCTAssertTrue(resent.accepted)
+        let used = try await model.sendPairingToken(token, from: other)
+        XCTAssertFalse(used.accepted)
+        XCTAssertEqual(model.chromeConnection?.installationID, connected)
+        XCTAssertEqual(try log.entries().count, 0)
+
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: connected)
+        let scope = try XCTUnwrap(model.scope)
+        await model.connectChrome(to: "Default")
+        let reconnected = try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: connected)
+        XCTAssertTrue(reconnected.accepted)
+        XCTAssertEqual(model.chromePairingOutcome, .sameExtension)
+        let launches = fakeChrome.launches.count
+        for seconds in [10.0, 20, 40] { await model.checkChromePairing(now: Date().addingTimeInterval(seconds)) }
+        XCTAssertEqual(fakeChrome.launches.count, launches)
+        XCTAssertTrue(model.attention.isEmpty)
+        XCTAssertEqual(model.chromeConnection?.installationID, connected)
+        XCTAssertEqual(model.scope?.id, scope.id)
+        XCTAssertTrue(model.chrome.canPreview)
+        XCTAssertTrue(model.syncIsOn)
+
+        await model.connectChrome(to: "Default")
+        let reinstalled = try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: other)
+        XCTAssertTrue(reinstalled.accepted)
+        XCTAssertEqual(model.chromePairingOutcome, .newExtension)
+        XCTAssertEqual(model.chromeConnection?.installationID, other)
+    }
+
+    @MainActor
+    func testFailedPairingWithAnotherProfileKeepsTheConnection() async throws {
+        try fakeChrome.write([.init(directory: "Default", name: "Work"), .init(directory: "Profile 1", name: "Personal")])
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let connected = UUID()
+        await model.refreshChromeProfiles()
+        await model.connectChrome(to: "Default")
+        try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: connected)
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: connected)
+        let scope = try XCTUnwrap(model.scope)
+        func pairWithoutReply(_ profile: String) async {
+            await model.connectChrome(to: profile)
+            let openedAt = Date()
+            for seconds in [10.0, 20, 40] { await model.checkChromePairing(now: openedAt.addingTimeInterval(seconds)) }
+        }
+
+        await pairWithoutReply("Profile 1")
+        guard case .chromePairingFailed = model.attention.first else { return XCTFail("Unexpected attention: \(model.attention)") }
+        XCTAssertFalse(model.chromeConnectionNeedsRepair, "the connected profile still reports")
+        model.keepCurrentChromeConnection()
+        XCTAssertTrue(model.attention.isEmpty)
+        XCTAssertNil(model.chromePairing)
+        XCTAssertEqual(model.chromeConnection, ChromeConnection(profileDirectory: "Default", installationID: connected))
+        XCTAssertEqual(model.scope?.id, scope.id)
+        XCTAssertTrue(model.syncIsOn)
+
+        // A pairing with the connected profile that gets no reply is a problem with the connection.
+        await pairWithoutReply("Default")
+        XCTAssertTrue(model.chromeConnectionNeedsRepair)
+    }
+
+    @MainActor
+    func testPairingExplainsWhyChromeCouldNotOpen() async throws {
+        fakeChrome.failLaunches(with: ChromeLaunchError.notFound)
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        await model.refreshChromeProfiles()
+        XCTAssertEqual(fakeChrome.launches.count, 1)
+        XCTAssertEqual(model.attention, [.chromePairingFailed(reason: ChromeLaunchError.notFound.localizedDescription)])
+        XCTAssertTrue(model.needsAttention)
+    }
+
+    @MainActor
+    func testSeveralChromeProfilesWaitForTheirChoice() async throws {
+        try fakeChrome.write([.init(directory: "Default", name: "Work"), .init(directory: "Profile 1", name: "Personal")])
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        await model.refreshChromeProfiles()
+        XCTAssertTrue(fakeChrome.launches.isEmpty)
+        XCTAssertEqual(model.chromeProfiles, .listed([ChromeProfile(directory: "Profile 1", name: "Personal"),
+                                                      ChromeProfile(directory: "Default", name: "Work")]))
+        XCTAssertEqual(model.attention.first, .chooseChromeProfile)
+        await model.connectChrome(to: "Profile 1")
+        XCTAssertEqual(fakeChrome.launches.map(\.profileDirectory), ["Profile 1"])
+        // Chrome would make a new profile for a folder name it does not have.
+        await model.connectChrome(to: "Profile 9")
+        XCTAssertEqual(fakeChrome.launches.count, 1)
+    }
+
+    @MainActor
+    func testUnselectedInstallationIsRefusedWithoutAReadOrAHistoryEntry() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let connected = UUID(), unselected = UUID()
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: connected)
+        let read = model.chrome.observation?.current
+        let log = try XCTUnwrap(model.syncEvents)
+        let events = try log.entries().count
+        let otherTree = try chromeSample(other: [chromeLeaf("20", "Unselected", "https://unselected.test/")])
+        for type in [MessageEnvelope.Kind.ping, .snapshot, .readError, .applyPoll] {
+            let response = try await sendChrome(otherTree, to: model, type, installationID: unselected)
+            XCTAssertFalse(response.accepted, "\(type)")
+            XCTAssertEqual(response.syncPhase, .notSelected, "\(type)")
+        }
+        XCTAssertEqual(model.chrome.phase, .fresh)
+        XCTAssertEqual(model.chrome.observation?.current, read)
+        XCTAssertNil(try store().observation(for: SourceKey(source: .chrome, profile: unselected.uuidString)))
+        XCTAssertEqual(try log.entries().count, events)
+        XCTAssertEqual(model.chromeConnection?.installationID, connected)
+        // The same tree from the connected installation is taken in.
+        let accepted = try await sendChrome(otherTree, to: model, .snapshot, installationID: connected)
+        XCTAssertTrue(accepted.accepted)
+        XCTAssertNotEqual(model.chrome.observation?.current, read)
+    }
+
+    @MainActor
+    func testSilentConnectedInstallationIsReportedWithoutSwitching() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let connected = UUID(), other = UUID()
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: connected)
+        // While the connected installation's read is fresh, another profile's extension reporting changes nothing.
+        try await sendChrome(chromeSample(), to: model, installationID: other)
+        XCTAssertTrue(model.attention.isEmpty)
+        model.expireChrome(now: Date().addingTimeInterval(301))
+        XCTAssertEqual(model.attention, [.chromeSilent(profile: "Person 1")])
+        XCTAssertFalse(model.needsAttention)
+        XCTAssertTrue(model.chromeConnectionNeedsRepair)
+        XCTAssertEqual(model.chromeConnection?.installationID, connected)
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: connected)
+        XCTAssertTrue(model.attention.isEmpty)
+        XCTAssertFalse(model.chromeConnectionNeedsRepair)
+        // A stale read alone is not reported; only another installation reporting after the connected one last did.
+        model.expireChrome(now: Date().addingTimeInterval(301))
+        XCTAssertTrue(model.attention.isEmpty)
+        try await sendChrome(chromeSample(), to: model, .ping, installationID: other)
+        XCTAssertEqual(model.attention, [.chromeSilent(profile: "Person 1")])
+        XCTAssertEqual(model.chromeConnection?.installationID, connected)
+
+        // A chosen profile that is gone from Chrome is reported even while its last read is fresh.
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: connected)
+        XCTAssertTrue(model.attention.isEmpty)
+        try fakeChrome.write([.init(directory: "Profile 1", name: "Other")])
+        await model.refreshChromeProfiles()
+        XCTAssertEqual(model.attention, [.chromeSilent(profile: "Default")])
+        XCTAssertFalse(model.needsAttention)
+        XCTAssertEqual(model.chromeConnection?.installationID, connected)
+        XCTAssertEqual(fakeChrome.launches.count, 1)
+    }
+
+    @MainActor
+    func testChangingTheChromeConnectionWaitsForAnApprovedSync() async throws {
+        try fakeChrome.write([.init(directory: "Default", name: "Work"), .init(directory: "Profile 1", name: "Personal")])
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let connected = UUID()
+        await model.refreshChromeProfiles()
+        await model.connectChrome(to: "Default")
+        try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: connected)
+        try await approveFirstSync(model, chrome: chromeSample(other: [chromeLeaf("20", "Chrome only", "https://chrome-only.test/")]),
+                                   installationID: connected)
+        let launches = fakeChrome.launches.count
+        func tryEveryChange() async {
+            await model.refreshChromeProfiles()
+            await model.connectChrome(to: "Profile 1")
+            await model.connectChrome(to: "Default")
+        }
+        XCTAssertFalse(model.canChangeChromeConnection)
+        await tryEveryChange()
+        XCTAssertEqual(fakeChrome.launches.count, launches)
+        XCTAssertNil(model.chromePairing)
+
+        await model.cancelSync()
+        XCTAssertTrue(model.canChangeChromeConnection)
+        model.busyApplying = true
+        XCTAssertFalse(model.canChangeChromeConnection)
+        await tryEveryChange()
+        XCTAssertEqual(fakeChrome.launches.count, launches)
+        model.busyApplying = false
+        // Once nothing holds it, the same choice opens Chrome.
+        await model.connectChrome(to: "Profile 1")
+        XCTAssertEqual(fakeChrome.launches.count, launches + 1)
+        XCTAssertEqual(model.chromeConnection?.installationID, connected)
+    }
+
+    @MainActor
+    func testPairingThatArrivesAfterAnApprovalKeepsTheConnection() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let connected = UUID()
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(other: [chromeLeaf("20", "Chrome only", "https://chrome-only.test/")]), to: model, .snapshot,
+                             installationID: connected)
+        await model.setSyncOn(true)
+        await model.syncContentsSettled()
+        await model.connectChrome(to: "Default")
+        let token = try XCTUnwrap(fakeChrome.lastToken)
+        await model.approveSync()
+        let approved = try XCTUnwrap(model.applyHistory.first { $0.status == "prepared" })
+        let response = try await model.sendPairingToken(token, from: UUID())
+        XCTAssertFalse(response.accepted)
+        XCTAssertEqual(response.error, ChromePairingOutcome.keptForApprovedSync.message)
+        XCTAssertEqual(model.chromePairingOutcome, .keptForApprovedSync)
+        XCTAssertNil(model.chromePairing)
+        XCTAssertEqual(model.chromeConnection?.installationID, connected)
+        XCTAssertEqual(model.chromeConnection.map { $0.owns(approved.scope) }, true)
+        for seconds in [10.0, 20, 40] { await model.checkChromePairing(now: Date().addingTimeInterval(seconds)) }
+        XCTAssertFalse(model.attention.contains { if case .chromePairingFailed = $0 { true } else { false } })
+    }
+
+    /// Saves, as a version with profile keys did, a sync approved under the key `chrome-default` whose Chrome write awaits its result.
+    private func approvedSyncOfAProfileKey(installationID: UUID) async throws -> UUID {
+        let actor = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"))
+        let safari = try await actor.ingestForSync(SafariReader.parse(safariSample(menu: [safariLeaf("safari-only", "Safari only", "https://safari-only.test/")])),
+                                                   for: SourceKey(source: .safari, profile: "default")).current
+        let chrome = try await actor.ingestForSync(ChromeReader.parse(chromeSample()), for: SourceKey(source: .chrome, profile: "chrome-default"),
+                                                   installationID: installationID).current
+        _ = try await actor.enableSync(safari: safari, chrome: chrome, installationID: installationID)
+        let plan = try await actor.previewSync(safari: safari, chrome: chrome, installationID: installationID)
+        try await actor.approveSync(plan, largeApproved: true, deletesApproved: false)
+        let dispatched = try await actor.poll(safari: safari, chrome: chrome, installationID: installationID, receipt: nil,
+                                              executionProtocol: 3, attempt: nil)
+        XCTAssertEqual(dispatched.0?.phase, "create")
+        return plan.id
+    }
+
+    @MainActor
+    func testApprovedSyncOfAnotherConnectionCanBeCancelledBeforeConnecting() async throws {
+        // The extension keeps its installation ID across updates, so the same installation pairs after the update.
+        let installation = UUID()
+        let planID = try await approvedSyncOfAProfileKey(installationID: installation)
+        let (model, _, _) = try syncModel(safari: safariSample())
+        try await model.restoreSavedState()
+        XCTAssertNotNil(model.applyHistory.first { $0.id == planID }?.sync?.chromePending)
+        await model.refreshChromeProfiles()
+        XCTAssertTrue(fakeChrome.launches.isEmpty)
+        XCTAssertNil(model.chromePairing)
+        XCTAssertEqual(model.attention, [.connectionChanged])
+        XCTAssertTrue(model.needsAttention)
+
+        await model.cancelSync()
+        XCTAssertNil(model.actionError)
+        XCTAssertEqual(model.applyHistory.first { $0.id == planID }?.status, "held")
+        XCTAssertEqual(fakeChrome.launches.count, 1)
+        try await model.pair(installationID: installation, through: fakeChrome)
+        XCTAssertEqual(model.chromeConnection?.installationID, installation)
+        XCTAssertTrue(model.attention.isEmpty)
+    }
+
+    @MainActor
+    func testPendingResultOfThisConnectionStillCannotBeCancelled() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample(menu: [safariLeaf("safari-only", "Safari only", "https://safari-only.test/")]))
+        let identity = UUID()
+        try await approveFirstSync(model, chrome: chromeSample(), installationID: identity)
+        let dispatched = try await sendChrome(chromeSample(), to: model, installationID: identity)
+        XCTAssertEqual(dispatched.command?.phase, "create")
+        await model.cancelSync()
+        XCTAssertEqual(model.applyHistory.first?.status, "prepared")
+        XCTAssertNotNil(model.actionError)
+    }
+
+    @MainActor
+    func testDataSavedBeforeThisVersionIsLeftUntouched() async throws {
+        let installation = UUID()
+        let actor = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"))
+        let oldKey = SourceKey(source: .chrome, profile: "chrome-default")
+        let safari = try await actor.ingestForSync(SafariReader.parse(safariSample()), for: SourceKey(source: .safari, profile: "default")).current
+        let chrome = try await actor.ingestForSync(ChromeReader.parse(chromeSample()), for: oldKey, installationID: installation).current
+        _ = try await actor.enableSync(safari: safari, chrome: chrome, installationID: installation)
+        let plan = try await actor.previewSync(safari: safari, chrome: chrome, installationID: installation)
+        try await actor.approveSync(plan, largeApproved: true, deletesApproved: false)
+        let finished = try await actor.poll(safari: safari, chrome: chrome, installationID: installation, receipt: nil,
+                                            executionProtocol: 3, attempt: nil)
+        XCTAssertEqual(finished.1.phase, .synced)
+        func oldRows() throws -> [String] {
+            try store().database.read { db in
+                try String.fetchAll(db, sql: "SELECT CAST(payload AS TEXT) FROM observations WHERE source = 'chrome' AND profile = ?",
+                                    arguments: [oldKey.profile])
+                    + String.fetchAll(db, sql: "SELECT externalID || ' ' || canonicalID FROM mappings WHERE source = 'chrome' AND profile = ? ORDER BY externalID",
+                                      arguments: [oldKey.profile])
+            }
+        }
+        let before = try oldRows()
+        XCTAssertGreaterThan(before.count, 1)
+
+        let input = directory.appendingPathComponent("safari.plist")
+        try safariSample().write(to: input)
+        let defaults = try isolatedDefaults()
+        defaults.set(oldKey.profile, forKey: "chromeProfile")
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
+        try await model.restoreSavedState()
+        XCTAssertNil(model.chrome.observation)
+        let rows = model.historyRows(try XCTUnwrap(model.syncEvents).entries())
+        XCTAssertTrue(rows.contains { row in
+            guard case .sync(let id, _, let status, let events) = row else { return false }
+            return id == plan.id && status == .synced && events.map(\.event) == [.approved, .completed]
+        })
+        XCTAssertTrue(rows.contains { row in
+            guard case .event(let entry, _, _) = row else { return false }
+            return entry.event == .syncEnabled
+        })
+
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(other: [chromeLeaf("20", "New", "https://new.test/")]), to: model, .snapshot, installationID: installation)
+        XCTAssertTrue(model.chrome.canPreview)
+        XCTAssertFalse(model.syncScopeMatches)
+        XCTAssertEqual(try oldRows(), before)
+        XCTAssertEqual(defaults.string(forKey: "chromeProfile"), oldKey.profile)
+    }
+
+    @MainActor
+    func testIsolatedStorageRecordsChromeLaunchesInsteadOfOpeningChrome() async throws {
+        let home = directory.appendingPathComponent("isolated", isDirectory: true)
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        setEnvironment("BOOKMARKBRIDGE_HOME", home.path)
+        XCTAssertEqual(BridgePaths.chromeUserData.path, home.appendingPathComponent("Chrome").path)
+        let url = BridgePaths.pairingURL(token: UUID())
+        try await ChromeLauncher.open(profileDirectory: "Profile 1", url: url)
+        let record = try JSONSerialization.jsonObject(with: Data(contentsOf: home.appendingPathComponent("chrome-launch.json"))) as? [String: String]
+        XCTAssertEqual(record, ["profileDirectory": "Profile 1", "url": url.absoluteString])
+
+        setEnvironment("BOOKMARKBRIDGE_HOME", nil)
+        do {
+            try await ChromeLauncher.open(profileDirectory: "Default", url: url)
+            XCTFail("Chrome must not open while tests run")
+        } catch ChromeLaunchError.testHost {}
+    }
+
+    /// Runs the built Native Host as Chrome would, with the app's storage in the test directory.
+    private func runNativeHost(_ body: Data, origin: String = BridgePaths.origin) async throws -> (status: Int32, output: Data) {
+        let host = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/BookmarkBridgeNativeHost")
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: host.path))
+        let path = directory.path
+        return try await Task.detached {
+            let process = Process()
+            process.executableURL = host
+            process.arguments = [origin]
+            process.environment = ProcessInfo.processInfo.environment.merging(["BOOKMARKBRIDGE_HOME": path]) { _, new in new }
+            let input = Pipe(), output = Pipe(), error = Pipe()
+            process.standardInput = input; process.standardOutput = output; process.standardError = error
+            try process.run()
+            try FramedTransport.send(body, to: input.fileHandleForWriting.fileDescriptor, limit: FramedTransport.requestLimit)
+            try input.fileHandleForWriting.close()
+            let response = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            return (process.terminationStatus, response)
+        }.value
+    }
+
+    private func decodeFramed(_ bytes: Data) throws -> MessageResponse {
+        XCTAssertGreaterThan(bytes.count, 4)
+        let length = bytes.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }
+        XCTAssertEqual(Int(length), bytes.count - 4)
+        return try JSONDecoder().decode(MessageResponse.self, from: bytes.dropFirst(4))
+    }
+
+    /// Settings of the test's own, so a Chrome connection saved by one test never reaches another.
+    private func isolatedDefaults() throws -> UserDefaults {
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        return defaults
     }
 
     private var registrationHome: URL { directory.appendingPathComponent("home") }
@@ -445,7 +941,7 @@ final class BookmarkTests: XCTestCase {
 
     @MainActor
     func testRegistersTheBundledNativeHostForChrome() throws {
-        let model = PreviewModel(directory: directory)
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
         let app = try makeApp("Applications/BookmarkBridge/BookmarkBridge.app")
         XCTAssertFalse(FileManager.default.fileExists(atPath: registrationHome.appendingPathComponent("Library/Application Support/Google").path))
         model.registerNativeHost(app: app, home: registrationHome, environment: [:])
@@ -462,7 +958,7 @@ final class BookmarkTests: XCTestCase {
 
     @MainActor
     func testRegistrationReplacesAnEarlierRegistrationAndKeepsAMatchingOne() throws {
-        let model = PreviewModel(directory: directory)
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
         let app = try makeApp("Applications/BookmarkBridge/BookmarkBridge.app")
         // The form the earlier registration script wrote, pointing at a Native Host installed beside the app.
         let earlier: [String: Any] = ["name": "com.mjun0812.bookmarkbridge", "description": "Bookmark snapshots and approved Chrome changes for BookmarkBridge",
@@ -486,7 +982,7 @@ final class BookmarkTests: XCTestCase {
 
     @MainActor
     func testAppOutsideApplicationsLeavesTheRegistrationAlone() throws {
-        let model = PreviewModel(directory: directory)
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
         try FileManager.default.createDirectory(at: registrationHome.appendingPathComponent("Applications"), withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: chromeRegistration.deletingLastPathComponent(), withIntermediateDirectories: true)
         let contents = Data(#"{"name":"com.mjun0812.bookmarkbridge","path":"/Applications/BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost"}"#.utf8)
@@ -510,7 +1006,7 @@ final class BookmarkTests: XCTestCase {
 
     @MainActor
     func testIsolatedStorageNeverRegisters() throws {
-        let model = PreviewModel(directory: directory)
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
         for location in ["Applications/BookmarkBridge/BookmarkBridge.app", "Build/Products/Debug/BookmarkBridge.app"] {
             model.registerNativeHost(app: try makeApp(location), home: registrationHome, environment: ["BOOKMARKBRIDGE_HOME": directory.path])
             XCTAssertFalse(FileManager.default.fileExists(atPath: chromeRegistration.deletingLastPathComponent().path), location)
@@ -520,7 +1016,7 @@ final class BookmarkTests: XCTestCase {
 
     @MainActor
     func testRegistrationFailureIsListed() throws {
-        let model = PreviewModel(directory: directory)
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
         let app = try makeApp("Applications/BookmarkBridge/BookmarkBridge.app")
         let hosts = chromeRegistration.deletingLastPathComponent()
         try FileManager.default.createDirectory(at: hosts.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -904,20 +1400,17 @@ final class BookmarkTests: XCTestCase {
         let plist = directory.appendingPathComponent("Bookmarks.plist")
         let original = try fixture("safari-sample", "plist")
         try original.write(to: plist)
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: plist)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: plist, chrome: fakeChrome)
         await model.refreshSafari()
 
         let identity = UUID()
         func send(_ data: Data, type: MessageEnvelope.Kind = .snapshot) async throws -> MessageResponse {
-            let nodes = try JSONDecoder().decode([ChromeBookmark].self, from: data)
-            let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type,
-                                          profileKey: model.profile, payload: .init(nodes: nodes), installationID: identity)
-            return try JSONDecoder().decode(MessageResponse.self, from: await model.receive(JSONEncoder().encode(message)))
+            try await sendChrome(data, to: model, type, installationID: identity)
         }
         let full = try await send(fixture("chrome-get-tree", "json"))
         XCTAssertTrue(full.accepted)
         await model.enableSync()
-        XCTAssertTrue(model.syncEnabled)
+        XCTAssertTrue(model.syncScopeMatches)
         let reduced = Data("""
             [{"id":"0","title":"","children":[
               {"id":"1","title":"Bar","parentId":"0","folderType":"bookmarks-bar","children":[
@@ -975,10 +1468,11 @@ final class BookmarkTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = PreviewModel(directory: directory, defaults: defaults,
-                                 safariURL: directory.appendingPathComponent("Bookmarks.plist"))
+                                 safariURL: directory.appendingPathComponent("Bookmarks.plist"), chrome: fakeChrome)
+        let identity = UUID()
         func send(accountBar: Bool) async throws -> MessageResponse {
             let account = accountBar ? #"{"id":"20","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","children":[]},"# : ""
-            let nodes = try JSONDecoder().decode([ChromeBookmark].self, from: Data("""
+            return try await sendChrome(Data("""
                 [{"id":"0","title":"","children":[
                   {"id":"1","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","children":[
                     {"id":"5","title":"News","parentId":"1","url":"https://news.test/"}
@@ -986,10 +1480,7 @@ final class BookmarkTests: XCTestCase {
                   \(account)
                   {"id":"2","title":"Other bookmarks","parentId":"0","folderType":"other","children":[]}
                 ]}]
-                """.utf8))
-            let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot,
-                                          profileKey: model.profile, payload: .init(nodes: nodes))
-            return try JSONDecoder().decode(MessageResponse.self, from: await model.receive(JSONEncoder().encode(message)))
+                """.utf8), to: model, .snapshot, installationID: identity)
         }
         let initial = try await send(accountBar: true)
         XCTAssertTrue(initial.accepted)
@@ -1009,17 +1500,15 @@ final class BookmarkTests: XCTestCase {
 
     @MainActor
     func testAnotherProfilesMessageDoesNotInvalidateSelectedObservation() async throws {
-        let model = PreviewModel(directory: directory)
-        let sample = try JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json"))
-        let accepted = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot,
-                                       profileKey: model.profile, payload: .init(nodes: sample))
-        _ = await model.receive(try JSONEncoder().encode(accepted))
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        let sample = try fixture("chrome-get-tree", "json")
+        try await sendChrome(sample, to: model, .snapshot, installationID: UUID())
         XCTAssertTrue(model.chrome.canPreview)
         let trusted = model.chrome.observation?.current
-        let other = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot,
-                                    profileKey: model.profile + "-other", payload: .init(nodes: sample))
-        let response = try JSONDecoder().decode(MessageResponse.self, from: await model.receive(JSONEncoder().encode(other)))
+        let response = try await sendChrome(chromeSample(other: [chromeLeaf("20", "Other profile", "https://other.test/")]), to: model, .snapshot,
+                                            installationID: UUID())
         XCTAssertFalse(response.accepted)
+        XCTAssertEqual(response.syncPhase, .notSelected)
         XCTAssertTrue(model.chrome.canPreview)
         XCTAssertNil(model.chrome.error)
         XCTAssertEqual(model.chrome.observation?.current, trusted)
@@ -1031,31 +1520,26 @@ final class BookmarkTests: XCTestCase {
             let suite = "BookmarkBridgeTests-" + UUID().uuidString
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
-            defaults.set("profile-b", forKey: "chromeProfile")
+            let first = UUID(), second = UUID()
             let repository = DeferredObservationRepository(url: directory.appendingPathComponent(suite).appendingPathComponent("observations.sqlite"))
-            _ = try await repository.ingest(tree(), for: key)
-            _ = try await repository.ingest(tree(), for: SourceKey(source: .chrome, profile: "profile-b"))
-            let model = PreviewModel(repository: repository, defaults: defaults)
+            _ = try await repository.ingest(tree(), for: SourceKey(source: .chrome, profile: second.uuidString))
+            let model = PreviewModel(directory: directory, repository: repository, defaults: defaults, chrome: fakeChrome)
+            try await model.pair(installationID: first, through: fakeChrome)
+            _ = await model.receive(try snapshotMessage(installationID: first, title: "First"))
+            let firstRead = try XCTUnwrap(model.chrome.observation?.current)
             let gate = await repository.holdNext(.saved, failing: fails)
-            model.profileInput = "profile-a"
-            let older = Task { await model.selectProfile() }
+            // Pairing with another installation restores that installation's saved read, which is held here.
+            let older = Task { try await model.pair(installationID: second, through: fakeChrome) }
             await gate.waitUntilPaused()
-            var newerNodes = try tree().nodes
-            newerNodes.append(ExternalNode(externalID: "new", title: "Newest", url: "https://new.test", parentID: "2", position: 0, protectedRoot: false))
-            _ = try await repository.ingest(ParsedTree(nodes: newerNodes, warnings: []), for: key)
-            model.profileInput = "profile-b"
-            await model.selectProfile()
-            XCTAssertEqual(model.chrome.observation?.current.key.profile, "profile-b")
-            model.profileInput = "profile-a"
-            await model.selectProfile()
-            let newest = model.chrome.observation?.current
-            XCTAssertEqual(newest?.nodes.count, 9)
+            XCTAssertEqual(model.chromeConnection?.installationID, second)
+            try await model.pair(installationID: first, through: fakeChrome)
+            XCTAssertEqual(model.chrome.observation?.current, firstRead)
             await gate.release()
-            await older.value
-            XCTAssertEqual(model.profile, "profile-a")
+            _ = try await older.value
+            XCTAssertEqual(model.chromeConnection?.installationID, first)
             XCTAssertTrue(model.chrome.phase == .saved)
             XCTAssertNil(model.chrome.error)
-            XCTAssertEqual(model.chrome.observation?.current, newest)
+            XCTAssertEqual(model.chrome.observation?.current, firstRead)
         }
     }
 
@@ -1065,24 +1549,23 @@ final class BookmarkTests: XCTestCase {
             let suite = "BookmarkBridgeTests-" + UUID().uuidString
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
-            defaults.set("profile-a", forKey: "chromeProfile")
+            let first = UUID(), second = UUID()
             let repository = DeferredObservationRepository(url: directory.appendingPathComponent(suite).appendingPathComponent("observations.sqlite"))
-            let model = PreviewModel(repository: repository, defaults: defaults)
-            _ = await model.receive(try snapshotMessage(profile: "profile-a", title: "Initial"))
+            let model = PreviewModel(directory: directory, repository: repository, defaults: defaults, chrome: fakeChrome)
+            try await model.pair(installationID: first, through: fakeChrome)
+            _ = await model.receive(try snapshotMessage(installationID: first, title: "Initial"))
             let gate = await repository.holdNext(.ingest, failing: fails)
-            let oldMessage = try snapshotMessage(profile: "profile-a", title: "Older")
+            let oldMessage = try snapshotMessage(installationID: first, title: "Older")
             let older = Task { await model.receive(oldMessage) }
             await gate.waitUntilPaused()
-            model.profileInput = "profile-b"
-            await model.selectProfile()
+            try await model.pair(installationID: second, through: fakeChrome)
             XCTAssertNil(model.chrome.observation)
-            model.profileInput = "profile-a"
-            await model.selectProfile()
-            _ = await model.receive(try snapshotMessage(profile: "profile-a", title: "Newest"))
+            try await model.pair(installationID: first, through: fakeChrome)
+            _ = await model.receive(try snapshotMessage(installationID: first, title: "Newest"))
             let newest = model.chrome.observation?.current
             await gate.release()
             _ = await older.value
-            XCTAssertEqual(model.profile, "profile-a")
+            XCTAssertEqual(model.chromeConnection?.installationID, first)
             XCTAssertTrue(model.chrome.canPreview)
             XCTAssertNil(model.chrome.error)
             XCTAssertEqual(model.chrome.observation?.current, newest)
@@ -1101,7 +1584,7 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
         await model.refreshSafari()
         XCTAssertFalse(model.canEnableSync)
         await model.enableSync()
@@ -1111,18 +1594,15 @@ final class BookmarkTests: XCTestCase {
         var roots = try XCTUnwrap(tree[0]["children"] as? [[String: Any]])
         roots[1]["children"] = [["id": "20", "title": "Chrome only", "parentId": "2", "index": 0, "children": [[String: Any]]()]]
         tree[0]["children"] = roots
-        var message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot, profileKey: model.profile,
-                                      payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: JSONSerialization.data(withJSONObject: tree))))
-        message.installationID = UUID()
-        _ = await model.receive(try JSONEncoder().encode(message))
-        XCTAssertFalse(model.syncEnabled)
+        try await sendChrome(JSONSerialization.data(withJSONObject: tree), to: model, .snapshot, installationID: UUID())
+        XCTAssertFalse(model.syncScopeMatches)
         XCTAssertNil(model.syncRootIssue)
         XCTAssertTrue(model.canEnableSync)
         await model.syncContentsSettled()
         XCTAssertNil(model.applyPlan)
 
         await model.enableSync()
-        XCTAssertTrue(model.syncEnabled)
+        XCTAssertTrue(model.syncScopeMatches)
         XCTAssertFalse(model.canEnableSync)
         XCTAssertEqual(model.attention, [.firstSync])
         XCTAssertEqual(model.statusLine, SyncAttention.firstSync.title)
@@ -1137,7 +1617,7 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(plan.sync?.safariEdits.filter { $0.kind == .added }.compactMap(\.after?.title), ["Chrome only"])
         XCTAssertEqual(plan.sync?.chromeEdits.filter { $0.kind == .added }.compactMap(\.after?.title), ["Safari only"])
 
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
         await reopened.restoreApplyState()
         XCTAssertEqual(reopened.scope?.id, model.scope?.id)
     }
@@ -1149,15 +1629,11 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
         await model.refreshSafari()
         let identity = UUID()
-        func send(_ nodes: [ChromeBookmark]) async throws {
-            var message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot, profileKey: model.profile, payload: .init(nodes: nodes))
-            message.installationID = identity
-            _ = await model.receive(try JSONEncoder().encode(message))
-        }
-        try await send(JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json")))
+        func send(_ tree: Data) async throws { try await sendChrome(tree, to: model, .snapshot, installationID: identity) }
+        try await send(fixture("chrome-get-tree", "json"))
         XCTAssertNil(model.syncRootIssue)
         XCTAssertTrue(model.canEnableSync)
 
@@ -1165,7 +1641,7 @@ final class BookmarkTests: XCTestCase {
         var roots = try XCTUnwrap(tree[0]["children"] as? [[String: Any]])
         roots.append(["id": "30", "title": "Bookmarks Bar", "parentId": "0", "index": 2, "folderType": "bookmarks-bar", "children": [[String: Any]]()])
         tree[0]["children"] = roots
-        try await send(JSONDecoder().decode([ChromeBookmark].self, from: JSONSerialization.data(withJSONObject: tree)))
+        try await send(JSONSerialization.data(withJSONObject: tree))
         XCTAssertTrue(model.canReviewSync)
         XCTAssertNotNil(model.syncRootIssue)
         XCTAssertFalse(model.canEnableSync)
@@ -1181,12 +1657,9 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
         await model.refreshSafari()
-        var message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot, profileKey: model.profile,
-                                      payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json"))))
-        message.installationID = UUID()
-        _ = await model.receive(try JSONEncoder().encode(message))
+        try await sendChrome(fixture("chrome-get-tree", "json"), to: model, .snapshot, installationID: UUID())
         await model.enableSync()
         await model.syncContentsSettled()
         XCTAssertNotNil(model.applyPlan)
@@ -1204,7 +1677,7 @@ final class BookmarkTests: XCTestCase {
         let excluded = try XCTUnwrap(model.applyPlan?.sync?.preview?.excluded)
         XCTAssertEqual(Set(excluded.filter { $0.browser == .chrome }.map(\.node.externalID)), ["6", "7", "8", "9"])
 
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
         await reopened.restoreApplyState()
         XCTAssertEqual(reopened.scope?.ignore?.rules, [folder, .domain("bookmarkbridge.example")])
         let folderRemoved = await reopened.editIgnoreRule(folder, adding: false)
@@ -1221,17 +1694,15 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
         await model.refreshSafari()
-        var message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot, profileKey: model.profile,
-                                      payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json"))))
-        message.installationID = UUID()
-        _ = await model.receive(try JSONEncoder().encode(message))
+        let identity = UUID(), chromeTree = try fixture("chrome-get-tree", "json")
+        try await sendChrome(chromeTree, to: model, .snapshot, installationID: identity)
         await model.enableSync()
         await model.syncContentsSettled()
         let planID = try XCTUnwrap(model.applyPlan?.id)
         await model.refreshSafari()
-        _ = await model.receive(try JSONEncoder().encode(message))
+        try await sendChrome(chromeTree, to: model, .snapshot, installationID: identity)
         await model.syncContentsSettled()
         XCTAssertEqual(model.applyPlan?.id, planID)
         try FileManager.default.removeItem(at: input)
@@ -1247,8 +1718,8 @@ final class BookmarkTests: XCTestCase {
         XCTAssertFalse(model.paused)
         await model.setPaused(true)
         await model.refreshSafari()
-        _ = await model.receive(try JSONEncoder().encode(message))
-        XCTAssertTrue(model.syncEnabled)
+        try await sendChrome(chromeTree, to: model, .snapshot, installationID: identity)
+        XCTAssertTrue(model.syncScopeMatches)
         await model.checkContentsWhilePaused()
         await model.syncContentsSettled()
         XCTAssertNotNil(model.applyPlan)
@@ -1263,7 +1734,7 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
 
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
         await model.refreshSafari()
@@ -1285,7 +1756,7 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        return (PreviewModel(directory: directory, defaults: defaults, safariURL: input), input)
+        return (PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome), input)
     }
 
     @MainActor
@@ -1376,16 +1847,18 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
-        _ = await model.receive(try snapshotMessage(profile: model.profile, title: "Fresh"))
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
+        let identity = UUID()
+        try await model.pair(installationID: identity, through: fakeChrome)
+        _ = await model.receive(try snapshotMessage(installationID: identity, title: "Fresh"))
         await model.setPaused(true)
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
         XCTAssertTrue(reopened.paused)
         XCTAssertFalse(reopened.syncIsOn)
         await model.setPaused(false)
         XCTAssertTrue(model.safari.canPreview)
         XCTAssertFalse(model.chrome.canPreview)
-        _ = await model.receive(try snapshotMessage(profile: model.profile, title: "Fresh"))
+        _ = await model.receive(try snapshotMessage(installationID: identity, title: "Fresh"))
         XCTAssertTrue(model.chrome.canPreview)
         await model.wake()
         XCTAssertFalse(model.chrome.canPreview)
@@ -1401,7 +1874,7 @@ final class BookmarkTests: XCTestCase {
             let input = directory.appendingPathComponent(suite + ".plist")
             try fixture("safari-sample", "plist").write(to: input)
             let repository = DeferredObservationRepository(url: directory.appendingPathComponent(suite).appendingPathComponent("observations.sqlite"))
-            let model = PreviewModel(repository: repository, defaults: defaults, safariURL: input)
+            let model = PreviewModel(directory: directory, repository: repository, defaults: defaults, safariURL: input, chrome: fakeChrome)
             let gate = await repository.holdNext(.ingest, failing: false)
             let earlier = Task { await model.refreshSafari() }
             await gate.waitUntilPaused()
@@ -1479,16 +1952,18 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input,
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome,
                                  isSafariRunning: { _ in safariRunning })
         return (model, input, defaults)
     }
 
+    /// Sends the tree as the extension installation would. A model not connected to Chrome yet pairs with that installation first.
     @MainActor
     @discardableResult
     private func sendChrome(_ tree: Data, to model: PreviewModel, _ type: MessageEnvelope.Kind = .applyPoll, installationID: UUID,
                             executionProtocol: Int? = 3, attempt: ApplyAttempt? = nil) async throws -> MessageResponse {
-        let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type, profileKey: model.profile,
+        if model.chromeConnection == nil { try await model.pair(installationID: installationID, through: fakeChrome) }
+        let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type,
                                       payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: tree)),
                                       installationID: installationID, executionProtocol: executionProtocol, attempt: attempt)
         return try JSONDecoder().decode(MessageResponse.self, from: await model.receive(JSONEncoder().encode(message)))
@@ -1619,17 +2094,23 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
-    func testEnabledSyncIsRecognizedBeforeChromeConnects() async throws {
+    func testChromeConnectionSurvivesRelaunch() async throws {
         let (model, input, defaults) = try syncModel(safari: safariSample())
+        let identity = UUID()
         await model.refreshSafari()
-        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
         await model.enableSync()
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
-        await reopened.restoreApplyState()
-        XCTAssertNil(reopened.installationID)
+        let read = try XCTUnwrap(model.chrome.observation?.current)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
+        try await reopened.restoreSavedState()
+        XCTAssertEqual(reopened.chromeConnection, ChromeConnection(profileDirectory: "Default", installationID: identity))
+        XCTAssertEqual(reopened.chrome.observation?.current, read)
+        XCTAssertEqual(reopened.chrome.phase, .saved)
         XCTAssertTrue(reopened.syncScopeMatches)
         XCTAssertNotEqual(reopened.statusLine, String(localized: "Sync is off"))
         XCTAssertEqual(reopened.statusLine, String(localized: "Waiting for Chrome"))
+        await reopened.refreshChromeProfiles()
+        XCTAssertEqual(fakeChrome.launches.count, 1, "a saved connection needs no new pairing")
     }
 
     @MainActor
@@ -1782,7 +2263,7 @@ final class BookmarkTests: XCTestCase {
         XCTAssertTrue(model.needsSyncReview)
         XCTAssertEqual(model.attention, [.firstSync])
         XCTAssertEqual(model.syncState, .needsAttention)
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
         await reopened.restoreApplyState()
         XCTAssertEqual(reopened.scope?.id, try XCTUnwrap(model.scope).id)
     }
@@ -1827,14 +2308,14 @@ final class BookmarkTests: XCTestCase {
         await model.setSyncOn(false)
         XCTAssertTrue(model.paused)
         XCTAssertFalse(model.syncIsOn)
-        let reopenedWhilePaused = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
+        let reopenedWhilePaused = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
         await reopenedWhilePaused.restoreApplyState()
         XCTAssertTrue(reopenedWhilePaused.paused)
         XCTAssertFalse(reopenedWhilePaused.syncIsOn)
         await model.setSyncOn(true)
         XCTAssertFalse(model.paused)
         XCTAssertTrue(model.syncIsOn)
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome)
         await reopened.restoreApplyState()
         XCTAssertFalse(reopened.paused)
         XCTAssertTrue(reopened.syncIsOn)
@@ -1859,12 +2340,15 @@ final class BookmarkTests: XCTestCase {
         let (model, _, _) = try syncModel(safari: safariSample())
         try await finishFirstSync(model, chrome: chromeSample(), installationID: UUID())
         XCTAssertTrue(model.syncIsOn)
-        XCTAssertFalse(model.attention.contains(.connectionChanged))
-        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
+        let reinstalled = UUID()
+        let paired = try await model.pair(installationID: reinstalled, through: fakeChrome)
+        XCTAssertTrue(paired.accepted)
+        XCTAssertEqual(model.chromeConnection?.installationID, reinstalled)
+        XCTAssertEqual(model.chromePairingOutcome, .newExtension)
         XCTAssertFalse(model.syncIsOn)
-        XCTAssertEqual(model.attention, [.connectionChanged])
-        XCTAssertFalse(model.needsAttention)
+        XCTAssertTrue(model.attention.isEmpty)
         XCTAssertEqual(model.statusLine, String(localized: "Sync is off"))
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: reinstalled)
         XCTAssertTrue(model.canToggleSync)
         await model.setSyncOn(true)
         await model.syncContentsSettled()
@@ -2318,8 +2802,7 @@ final class BookmarkTests: XCTestCase {
         let model = try modelReadingSafari(Data("not a property list".utf8), permissions: 0o600).model
         let log = try XCTUnwrap(model.syncEvents)
         for _ in 1...3 { await model.refreshSafari() }
-        model.profileInput = "not a valid key"
-        await model.selectProfile()
+        try await sendChrome(chromeSample(), to: model, .readError, installationID: UUID())
         await model.refreshSafari()
         let entries = try log.entries()
         XCTAssertEqual(entries.count, 5)
@@ -2339,7 +2822,7 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults)
+        let model = PreviewModel(directory: directory, defaults: defaults, chrome: fakeChrome)
         await model.refreshSafari()
         XCTAssertEqual(model.safari.observation?.current.nodes.count, 67)
 
@@ -2368,9 +2851,9 @@ final class BookmarkTests: XCTestCase {
         setEnvironment("BOOKMARKBRIDGE_HOME", home)
         let input = directory.appendingPathComponent("Bookmarks.plist")
         try fixture("verify-safari-baseline", "plist").write(to: input)
-        await PreviewModel(safariURL: input).setPaused(true)
+        await PreviewModel(safariURL: input, chromeUserData: BridgePaths.chromeUserData, openChrome: fakeChrome.open).setPaused(true)
         XCTAssertEqual(UserDefaults(suiteName: suite)?.object(forKey: "monitorPaused") as? Bool, true)
-        XCTAssertTrue(PreviewModel(safariURL: input).paused)
+        XCTAssertTrue(PreviewModel(safariURL: input, chromeUserData: BridgePaths.chromeUserData, openChrome: fakeChrome.open).paused)
         XCTAssertEqual(other.object(forKey: "monitorPaused") as? Bool, false)
         XCTAssertEqual(UserDefaults.standard.object(forKey: "monitorPaused") as? Bool, appSetting as? Bool)
 
@@ -2485,11 +2968,11 @@ final class BookmarkTests: XCTestCase {
         return (scenario.model, scenario.input, scenario.responses + [read])
     }
 
-    private func snapshotMessage(profile: String, title: String) throws -> Data {
+    private func snapshotMessage(installationID: UUID, title: String) throws -> Data {
         var nodes = try JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json")) as! [[String: Any]]
         nodes[0]["title"] = title
         return try JSONSerialization.data(withJSONObject: [
-            "protocolVersion": 1, "requestId": UUID().uuidString, "type": "snapshot", "profileKey": profile,
+            "protocolVersion": 1, "requestId": UUID().uuidString, "type": "snapshot", "installationID": installationID.uuidString,
             "payload": ["nodes": nodes],
         ])
     }
@@ -2498,9 +2981,86 @@ final class BookmarkTests: XCTestCase {
 
 
 extension PreviewModel {
+    /// A model whose Chrome is `chrome`, so it never reads or opens the person's Chrome.
+    convenience init(directory: URL, repository: (any ObservationRepository)? = nil, defaults: UserDefaults, safariURL: URL? = nil,
+                     chrome: FakeChrome, isSafariRunning: @escaping @Sendable (URL) -> Bool = { SafariWriter.isSafariRunningForLivePlist($0) }) {
+        self.init(directory: directory, repository: repository, defaults: defaults, safariURL: safariURL,
+                  chromeUserData: chrome.userData, openChrome: chrome.open, isSafariRunning: isSafariRunning)
+    }
+
     /// Waits until the model has made the sync contents from the reads it holds, without a fixed delay.
     func syncContentsSettled() async {
         while buildingSyncContents { await Task.yield() }
+    }
+
+    /// Pairs the way the extension installation does from the page the model asked `chrome` to open in `profile`.
+    @discardableResult
+    func pair(installationID: UUID, through chrome: FakeChrome, profile: String = "Default") async throws -> MessageResponse {
+        await refreshChromeProfiles()
+        if chromePairing?.isWaiting != true { await connectChrome(to: profile) }
+        return try await sendPairingToken(XCTUnwrap(chrome.lastToken), from: installationID)
+    }
+
+    func sendPairingToken(_ token: UUID, from installationID: UUID) async throws -> MessageResponse {
+        let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .pair, payload: nil, installationID: installationID,
+                                      pairingToken: token)
+        return try JSONDecoder().decode(MessageResponse.self, from: await receive(JSONEncoder().encode(message)))
+    }
+}
+
+/// A Chrome user data folder in a temporary place and an opener that records each launch, so no test reads or opens
+/// the person's Chrome.
+final class FakeChrome: @unchecked Sendable {
+    struct Profile {
+        let directory: String
+        let name: String
+        /// The settings file that lists the BookmarkBridge extension, or nil for a profile without it.
+        var extensionIn: String? = "Secure Preferences"
+    }
+
+    let userData: URL
+    private let lock = NSLock()
+    private var recorded: [(profileDirectory: String, url: URL)] = []
+    private var failure: Error?
+
+    init(in directory: URL, profiles: [Profile] = [Profile(directory: "Default", name: "Person 1")]) throws {
+        userData = directory.appendingPathComponent("Chrome", isDirectory: true)
+        try write(profiles)
+    }
+
+    /// Writes the profile list the way Chrome does, each profile's settings listing another extension besides this one.
+    func write(_ profiles: [Profile]) throws {
+        try FileManager.default.createDirectory(at: userData, withIntermediateDirectories: true)
+        let cache = Dictionary(uniqueKeysWithValues: profiles.map { ($0.directory, ["name": $0.name]) })
+        try JSONSerialization.data(withJSONObject: ["profile": ["info_cache": cache]]).write(to: userData.appendingPathComponent("Local State"))
+        for profile in profiles {
+            let folder = userData.appendingPathComponent(profile.directory, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for file in ["Secure Preferences", "Preferences"] {
+                var settings: [String: Any] = ["aapocclcgogkmnckokdopfmhonfmgoek": ["state": 1]]
+                if profile.extensionIn == file { settings[BridgePaths.extensionID] = ["state": 1] }
+                try JSONSerialization.data(withJSONObject: ["extensions": ["settings": settings]]).write(to: folder.appendingPathComponent(file))
+            }
+        }
+    }
+
+    var launches: [(profileDirectory: String, url: URL)] { lock.withLock { recorded } }
+
+    /// The token in the pairing page Chrome was last asked to open.
+    var lastToken: UUID? {
+        launches.last.flatMap { URLComponents(url: $0.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "token" }?.value }
+            .flatMap(UUID.init(uuidString:))
+    }
+
+    func failLaunches(with error: Error?) { lock.withLock { failure = error } }
+
+    var open: ChromeOpener {
+        { [self] directory, url in
+            try lock.withLock {
+                recorded.append((directory, url))
+                if let failure { throw failure }
+            }
+        }
     }
 }
 
@@ -2563,6 +3123,7 @@ private actor DeferredObservationRepository: ObservationRepository {
 
 final class ChromeApplyTests: XCTestCase {
     private var directory: URL!
+    private var fakeChrome: FakeChrome!
     private let safariKey = SourceKey(source: .safari, profile: "test-safari")
     private let chromeKey = SourceKey(source: .chrome, profile: "test-chrome")
     private let installation = UUID()
@@ -2571,6 +3132,7 @@ final class ChromeApplyTests: XCTestCase {
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        fakeChrome = try FakeChrome(in: directory)
     }
     override func tearDownWithError() throws { try FileManager.default.removeItem(at: directory) }
 
@@ -2717,17 +3279,18 @@ final class ChromeApplyTests: XCTestCase {
         let suite = "BookmarkBridgeApply-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: file)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: file, chrome: fakeChrome)
         await model.refreshSafari()
         let initial = Data("""
             [{"id":"0","title":"","children":[{"id":"1","title":"Bar","parentId":"0","index":0,"folderType":"bookmarks-bar","children":[{"id":"5","title":"Managed","parentId":"1","index":0,"children":[]}]},{"id":"2","title":"Other","parentId":"0","index":1,"folderType":"other","children":[]},{"id":"3","title":"Mobile","parentId":"0","index":2,"folderType":"mobile","children":[{"id":"9","title":"Outside","url":"https://outside.test/","parentId":"3","index":0}]}]}]
             """.utf8)
         func request(_ type: MessageEnvelope.Kind, tree: Data, receipt: ApplyReceipt? = nil) async throws -> MessageResponse {
             let nodes = try JSONDecoder().decode([ChromeBookmark].self, from: tree)
-            let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type, profileKey: model.profile,
+            let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type,
                                           payload: .init(nodes: nodes), installationID: installation, receipt: receipt, executionProtocol: 3)
             return try JSONDecoder().decode(MessageResponse.self, from: await model.receive(JSONEncoder().encode(message)))
         }
+        try await model.pair(installationID: installation, through: fakeChrome)
         let observed = try await request(.snapshot, tree: initial)
         XCTAssertTrue(observed.accepted)
         XCTAssertNil(observed.command)

@@ -131,6 +131,16 @@
         }
       }
     },
+    "A sync from the previous connection remains": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前の接続の同期が残っています"
+          }
+        }
+      }
+    },
     "A synced item in %@ is inside a folder that could not be matched. Move the item out of that folder, or remove the duplicate folders. %@": {
       "localizations": {
         "ja": {
@@ -207,6 +217,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "URL・ドメインの除外ルールを追加"
+          }
+        }
+      }
+    },
+    "Add the extension to Chrome": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeに拡張を入れてください"
           }
         }
       }
@@ -317,6 +337,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "承認済みの同期が残っています。"
+          }
+        }
+      }
+    },
+    "An approved sync remains, so the connection was not changed. Finish or cancel the sync, then connect again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承認した同期が残っているので、つなぎ直しませんでした。同期を終えるか中止してから、もう一度つないでください。"
           }
         }
       }
@@ -611,6 +641,16 @@
         }
       }
     },
+    "Cancel it to connect to Chrome. Sync then starts again from a first sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中止すると、Chromeとつなげます。その後は最初の同期からやり直します。"
+          }
+        }
+      }
+    },
     "Cancelled": {
       "localizations": {
         "ja": {
@@ -637,6 +677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "読み取れません"
+          }
+        }
+      }
+    },
+    "Can’t read Chrome profiles": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeのプロファイルを読み取れません"
           }
         }
       }
@@ -891,6 +941,16 @@
         }
       }
     },
+    "Choose the Chrome profile to sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期するChromeのプロファイルを選んでください"
+          }
+        }
+      }
+    },
     "Choose where to save the backup of both browsers’ bookmarks and the record of this sync.": {
       "localizations": {
         "ja": {
@@ -921,12 +981,12 @@
         }
       }
     },
-    "Chrome Profile Key": {
+    "Chrome Profile": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeプロファイルキー"
+            "value": "Chromeのプロファイル"
           }
         }
       }
@@ -951,6 +1011,16 @@
         }
       }
     },
+    "Chrome is not opened while tests run.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "テストの実行中は、Chromeを開きません。"
+          }
+        }
+      }
+    },
     "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Turning sync on starts again from a first sync.": {
       "localizations": {
         "ja": {
@@ -971,22 +1041,22 @@
         }
       }
     },
-    "Chrome profile key  %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeプロファイルキー  %@"
-          }
-        }
-      }
-    },
     "Chrome reported a result, but the latest bookmark tree has not changed.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "Chromeから結果を受け取りましたが、読み直したブックマークは変更の前と同じです。"
+          }
+        }
+      }
+    },
+    "Chrome’s profile files could not be read. Chrome may have changed how it saves them; update BookmarkBridge.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeのプロファイルのファイルを読み取れません。Chromeが保存の形を変えた可能性があります。BookmarkBridgeを更新してください。"
           }
         }
       }
@@ -1081,12 +1151,42 @@
         }
       }
     },
-    "Connected extension ID  %@": {
+    "Connect Again": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "接続中の拡張ID  %@"
+            "value": "もう一度つなぐ"
+          }
+        }
+      }
+    },
+    "Connected to a new extension. Sync starts again from a first sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しい拡張とつながりました。最初の同期からやり直します。"
+          }
+        }
+      }
+    },
+    "Connected to the same extension. Sync continues as before.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同じ拡張とつながりました。同期はそのまま続きます。"
+          }
+        }
+      }
+    },
+    "Connecting…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "つないでいます…"
           }
         }
       }
@@ -1157,6 +1257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "消えた項目を確認できませんでした"
+          }
+        }
+      }
+    },
+    "Could not connect to Chrome": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeとつなげませんでした"
           }
         }
       }
@@ -1561,6 +1671,16 @@
         }
       }
     },
+    "Extension installation ID  %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拡張のインストールID  %@"
+          }
+        }
+      }
+    },
     "Favorites": {
       "localizations": {
         "ja": {
@@ -1597,6 +1717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeで確認した結果"
+          }
+        }
+      }
+    },
+    "Finish or cancel the approved sync to change the profile.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承認した同期を完了するか中止すると、プロファイルを変えられます。"
           }
         }
       }
@@ -1641,6 +1771,36 @@
         }
       }
     },
+    "Google Chrome could not be opened. %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Chromeを開けませんでした。%@"
+          }
+        }
+      }
+    },
+    "Google Chrome profiles were not found. Install Google Chrome and open it once.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Chromeのプロファイルが見つかりません。Google Chromeを入れて、一度開いてください。"
+          }
+        }
+      }
+    },
+    "Google Chrome was not found. Install Google Chrome, then try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Google Chromeが見つかりません。Google Chromeを入れてから、もう一度つないでください。"
+          }
+        }
+      }
+    },
     "History": {
       "localizations": {
         "ja": {
@@ -1677,6 +1837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "オンにしても許可を確認できない場合は、BookmarkBridgeを再起動してください。"
+          }
+        }
+      }
+    },
+    "In the Chrome profile to sync, open chrome://extensions, turn on Developer mode, choose Load unpacked, and select the ChromeExtension folder in the repository. Once the extension is added, the app connects within seconds.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期するChromeのプロファイルで chrome://extensions を開き、デベロッパーモードをオンにして、「パッケージ化されていない拡張機能を読み込む」でリポジトリの ChromeExtension を選びます。拡張が入ると、数秒でつなぎます。"
           }
         }
       }
@@ -1761,6 +1931,16 @@
         }
       }
     },
+    "Keep the Current Connection": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今の接続のまま続ける"
+          }
+        }
+      }
+    },
     "Keep the folder and its contents": {
       "localizations": {
         "ja": {
@@ -1777,6 +1957,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "最後に確認できた段階 • Chrome拡張が作成の試行を記録"
+          }
+        }
+      }
+    },
+    "Last contact  %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最後の連絡  %@"
           }
         }
       }
@@ -1871,6 +2061,16 @@
         }
       }
     },
+    "No Chrome profile has the BookmarkBridge extension yet. See Needs Your Attention on the Sync page.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BookmarkBridgeの拡張が入っているChromeのプロファイルがまだありません。「同期」のページの「確認が必要なこと」を確かめてください。"
+          }
+        }
+      }
+    },
     "No changes": {
       "localizations": {
         "ja": {
@@ -1937,6 +2137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "まだ同期していません。"
+          }
+        }
+      }
+    },
+    "No word from the synced Chrome profile": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期しているプロファイルの拡張から連絡がありません"
           }
         }
       }
@@ -2161,6 +2371,16 @@
         }
       }
     },
+    "Reading Chrome profiles…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeのプロファイルを読み取っています…"
+          }
+        }
+      }
+    },
     "Reading the browsers…": {
       "localizations": {
         "ja": {
@@ -2177,6 +2397,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "ブラウザごとの直近の変化"
+          }
+        }
+      }
+    },
+    "Reconnect": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "つなぎ直す"
+          }
+        }
+      }
+    },
+    "Reconnect to “%@”? If the same extension replies, sync continues as it is. If you reinstalled the extension and a new one replies, sync starts again from a first sync, and exclusion rules are not carried over.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」とつなぎ直します。同じ拡張とつながったときは、同期はそのまま続きます。拡張を入れ直していて、新しい拡張とつながったときは、最初の同期からやり直し、除外ルールは引き継ぎません。"
           }
         }
       }
@@ -2501,32 +2741,12 @@
         }
       }
     },
-    "Select": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選択"
-          }
-        }
-      }
-    },
     "Select a Folder": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "フォルダを選択"
-          }
-        }
-      }
-    },
-    "Selected key  %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選択中のキー  %@"
           }
         }
       }
@@ -2547,16 +2767,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "正式なタイトルにする"
-          }
-        }
-      }
-    },
-    "Set the same key in the Chrome extension’s connection settings, then send bookmarks to the app.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chrome拡張の「接続設定」で同じキーを設定し、「ブックマークを取得してアプリに送信」を押してください。"
           }
         }
       }
@@ -2931,6 +3141,26 @@
         }
       }
     },
+    "Sync with This Profile": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このプロファイルと同期"
+          }
+        }
+      }
+    },
+    "Sync with “%@”? Sync starts again from a first sync, and exclusion rules are not carried over.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」と同期します。最初の同期からやり直し、除外ルールは引き継ぎません。"
+          }
+        }
+      }
+    },
     "Synced": {
       "localizations": {
         "ja": {
@@ -2981,12 +3211,12 @@
         }
       }
     },
-    "The Chrome connection changed": {
+    "The Chrome connection does not match the sync settings.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeとの接続が変わりました"
+            "value": "Chromeとの接続が、同期の設定と合いません。"
           }
         }
       }
@@ -3037,16 +3267,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期するChromeのフォルダが変わりました。「同期」のページで、同期をもう一度オンにしてください。"
-          }
-        }
-      }
-    },
-    "The Chrome profile key does not match. Check the app and extension settings.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeのプロファイルキーが一致しません。アプリと拡張の設定を確認してください。"
           }
         }
       }
@@ -3137,6 +3357,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "内容が変わりました。もう一度確かめてください。"
+          }
+        }
+      }
+    },
+    "The extension in the “%@” profile did not reply. In that profile, open chrome://extensions, check that the BookmarkBridge extension is on, and reload it so that it is the same version as this app. If it still does not connect, open BookmarkBridge again from the Applications folder.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」のプロファイルの拡張から返事がありませんでした。そのプロファイルで chrome://extensions を開き、BookmarkBridgeの拡張が有効になっているか確かめ、再読み込みしてこのアプリと同じ版にしてください。それでもつながらないときは、BookmarkBridgeを Applications の下から起動し直してください。"
+          }
+        }
+      }
+    },
+    "The extension in “%@” has not reported. Open this profile in Chrome. If you reinstalled the extension or made the profile again, reconnect.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」の拡張から連絡がありません。Chromeでこのプロファイルを開くか、拡張を入れ直したときやプロファイルを作り直したときは、つなぎ直してください。"
           }
         }
       }
@@ -3351,12 +3591,32 @@
         }
       }
     },
+    "These profiles have the BookmarkBridge extension. When you choose one, Chrome opens a tab in that profile, and the tab closes on its own once connected.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BookmarkBridgeの拡張が入っているプロファイルです。選ぶと、Chromeでそのプロファイルにタブが開き、つながると自動で閉じます。"
+          }
+        }
+      }
+    },
     "This exclusion rule already exists.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "同じ除外ルールが登録されています。"
+          }
+        }
+      }
+    },
+    "This pairing page is no longer valid. Connect again from BookmarkBridge.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この結び付けのページは使えなくなりました。BookmarkBridgeからもう一度つないでください。"
           }
         }
       }
@@ -3461,16 +3721,6 @@
         }
       }
     },
-    "Turning sync on starts again from a first sync.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "オンにすると、最初の同期からやり直します。"
-          }
-        }
-      }
-    },
     "URL": {
       "localizations": {
         "ja": {
@@ -3567,16 +3817,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@を採用"
-          }
-        }
-      }
-    },
-    "Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores for the profile key.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "プロファイルキーは英数字・ハイフン・アンダースコアの1〜64文字にしてください。"
           }
         }
       }

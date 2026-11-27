@@ -8,7 +8,7 @@ struct BookmarkBridgeApp: App {
 
     // The guide must open from model state alone: a menu bar app has no view on screen at launch to call openWindow.
     init() {
-        let model = PreviewModel()
+        let model = PreviewModel(chromeUserData: BridgePaths.chromeUserData, openChrome: ChromeLauncher.open)
         _model = StateObject(wrappedValue: model)
         accessGuide = AccessGuideWindowController(model: model)
     }

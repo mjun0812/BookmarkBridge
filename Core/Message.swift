@@ -18,20 +18,22 @@ struct MessageEnvelope: Codable {
     let protocolVersion: Int
     let requestId: UUID
     let type: Kind
-    let profileKey: String
     let payload: Payload?
-    var installationID: UUID? = nil
+    /// Each Chrome profile keeps its own extension installation, so this tells the profiles apart.
+    let installationID: UUID
+    /// The token from the pairing page's URL, sent only with `pair`.
+    var pairingToken: UUID? = nil
     var receipt: ApplyReceipt? = nil
     var executionProtocol: Int? = nil
     var attempt: ApplyAttempt? = nil
 
-    enum Kind: String, Codable { case ping, snapshot, readError, applyPoll }
+    enum Kind: String, Codable { case ping, snapshot, readError, applyPoll, pair }
     struct Payload: Codable { let nodes: [ChromeBookmark] }
 
     func validate() throws {
         guard protocolVersion == 1,
-              profileKey.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil,
-              ![.snapshot, .applyPoll].contains(type) || payload != nil else { throw AcquisitionError.malformed }
+              ![.snapshot, .applyPoll].contains(type) || payload != nil,
+              type != .pair || pairingToken != nil else { throw AcquisitionError.malformed }
     }
 }
 
@@ -51,6 +53,8 @@ struct MessageResponse: Codable {
 enum SyncPhase: String, Codable, Sendable {
     case waitingForApproval, waitingForSafari, waitingForChrome, paused, safariUnavailable, acquisitionReview
     case applying, synced, upToDate, review, reloadExtension
+    /// The message came from an extension installation in a Chrome profile the app does not sync with.
+    case notSelected
 }
 
 enum BridgePaths {
@@ -74,7 +78,17 @@ enum BridgePaths {
         let digest = SHA256.hash(data: Data(home.utf8)).map { String(format: "%02x", $0) }.joined()
         return "com.mjun0812.BookmarkBridge.isolated." + digest.prefix(16)
     }
-    static let origin = "chrome-extension://hgimejephbekmgjfehlmgafofnamihog/"
+    /// Fixed by the `key` in the extension's manifest, so it is the same in every Chrome profile.
+    static let extensionID = "hgimejephbekmgjfehlmgafofnamihog"
+    static let origin = "chrome-extension://\(extensionID)/"
+    /// Separate storage gets a Chrome folder of its own, so a verification instance never reads the person's Chrome profiles.
+    static var chromeUserData: URL {
+        if let path = ProcessInfo.processInfo.environment["BOOKMARKBRIDGE_HOME"] {
+            return URL(fileURLWithPath: path).appendingPathComponent("Chrome", isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Google/Chrome", isDirectory: true)
+    }
+    static func pairingURL(token: UUID) -> URL { URL(string: origin + "pair.html?token=" + token.uuidString)! }
 }
 
 struct ApplyReceipt: Codable, Sendable {

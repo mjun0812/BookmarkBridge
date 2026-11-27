@@ -14,12 +14,6 @@
   "readAndSend": {
     "message": "ブックマークを取得してアプリに送信"
   },
-  "connectionSettings": {
-    "message": "接続設定"
-  },
-  "profileKey": {
-    "message": "プロファイルキー (Macアプリと同じ値)"
-  },
   "lastCheck": {
     "message": "最終確認: $value$",
     "placeholders": {
@@ -45,9 +39,6 @@
   "checking": {
     "message": "同期を確認中…"
   },
-  "invalidProfile": {
-    "message": "プロファイルキーは英数字・ハイフン・アンダースコアの1〜64文字にしてください。"
-  },
   "readAccepted": {
     "message": "アプリが$value$件を受信しました。ブックマークは変更していません。",
     "placeholders": {
@@ -57,7 +48,7 @@
     }
   },
   "readFailed": {
-    "message": "ブックマークを送信できませんでした。プロファイルキーとNative Hostの接続を確認し、アプリでエラーを確認してください。"
+    "message": "ブックマークを送信できませんでした。アプリの起動とNative Hostの接続を確認し、アプリでエラーを確認してください。"
   },
   "alreadyRunning": {
     "message": "取得または反映を実行中です。処理が終わってからやり直してください。"
@@ -98,10 +89,22 @@
   "sync_reloadExtension": {
     "message": "chrome://extensions でBookmarkBridge拡張を再読み込みし、やり直してください。"
   },
+  "sync_notSelected": {
+    "message": "このChromeプロファイルは、BookmarkBridgeの同期の相手に選ばれていません。アプリの「設定」の「Chromeとの接続」で選べます。"
+  },
   "sync_failed": {
-    "message": "同期を確認できませんでした。アプリの起動、プロファイルキーの一致、Native Hostの接続を確認してください。"
+    "message": "同期を確認できませんでした。アプリの起動とNative Hostの接続を確認してください。"
   },
   "sync_unknown": {
     "message": "アプリから同期状態を取得できませんでした。アプリを更新し、拡張を再読み込みしてください。"
+  },
+  "pairConnecting": {
+    "message": "BookmarkBridgeとつないでいます…"
+  },
+  "pairConnected": {
+    "message": "BookmarkBridgeとつなぎました。このタブは自動で閉じます。"
+  },
+  "pairFailed": {
+    "message": "BookmarkBridgeとつなげませんでした。"
   }
 }

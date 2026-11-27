@@ -42,14 +42,14 @@ You can also open `BookmarkBridge.xcodeproj` in Xcode and run the shared `Bookma
    If reading Safari fails with a permission error, an access guide window opens automatically and shows how to grant Full Disk Access. In the access guide, click **Open Full Disk Access Settings** and turn on `BookmarkBridge` in the list. If it is not in the list, click the add button (+) and add the installed `BookmarkBridge.app`, which **Show in Finder** reveals. Within a few seconds of granting access, the access guide shows that access is confirmed and Safari is read again. The access guide then closes by itself. If it does not change, click **Restart BookmarkBridge** in the access guide. After you close the access guide, you can reopen it from the status line in the menu, or from **Allow Access to Safari Bookmarks** in **Needs Your Attention** on the **Sync** page, while the permission error remains.
 
 3. Open `chrome://extensions` in the Chrome profile you want to sync. Enable **Developer mode**, choose **Load unpacked**, and select the repository’s `ChromeExtension/` folder. The extension contacts the app as soon as it is loaded.
-4. Use the same profile key in the app and extension. The default is `chrome-default` in both.
-   To change the key, enter it under **Chrome Connection** on the **Settings** page of the app and click **Select**.
-   Enter the same key under **Connection Settings** in the extension. Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores.
-5. In the app, choose **Open BookmarkBridge** from the menu to open the window. The app reads Safari when it starts and about every two minutes.
-   In the Chrome profile from step 3, open the extension and click **Read and Send to App**.
-   The connection is ready when the extension shows the number of items received and the top of the **Sync** page shows a check mark and an item count for both browsers.
+4. In the app, choose **Open BookmarkBridge** from the menu to open the window. Within seconds, the app finds the Chrome profiles that have the extension.
+   When only one profile has the extension, the app opens a tab in that profile in Chrome to connect. Once connected, the tab closes on its own.
+   When two or more profiles have it, **Needs Your Attention** on the **Sync** page lists the profiles by name. Click **Sync with This Profile** for the profile you want to sync.
+5. Once connected, the extension sends the Chrome bookmarks to the app. The app reads Safari when it starts and about every two minutes.
+   The connection is ready when the top of the **Sync** page shows a check mark and an item count for both browsers.
+   To send them without waiting for Chrome’s next check, open the extension in the connected profile and click **Read and Send to App**.
 
-If you cannot connect, check the read status and **Needs Your Attention** on the **Sync** page. If Chrome fails to update, verify that the app is open and the extension is loaded in the correct profile. Make sure the profile keys match. If **Needs Your Attention** shows **BookmarkBridge is not registered with Chrome**, follow its description.
+If you cannot connect, check the read status and **Needs Your Attention** on the **Sync** page. If the app gets no reply about 10 seconds after opening Chrome, it opens Chrome again. If it still gets no reply after opening Chrome three times, **Needs Your Attention** shows **Could not connect to Chrome** with **Connect Again**. Check on `chrome://extensions` in the chosen profile that the extension is on, reload it, and click **Connect Again**. If it still does not connect, open BookmarkBridge again from the `Applications` folder. If Chrome fails to update, verify that the app is open and that the extension is loaded in the profile chosen under **Chrome Connection** on the **Settings** page. If **Needs Your Attention** shows **BookmarkBridge is not registered with Chrome**, follow its description.
 
 ### Reconnect after an update or move
 
@@ -58,6 +58,8 @@ If the **History** page shows a sync marked **Waiting to sync** or **Stopped**, 
 A plan whose write result is awaiting verification cannot be cancelled. Refresh both browsers to let it continue.
 If item creation in Chrome cannot be verified, **Unverified Item Creation in Chrome** appears instead of the cancel button. Enter what you found in Chrome under **Findings from Chrome** and click **Record Findings and Close Plan for Review**.
 The folder pair, sync baseline, and exclusion rules from the earlier version are not carried over. After the update, wait for both browsers to be read, turn on the switch on the **Sync** page, and start again from a first sync.
+
+When you update to the version in which the app chooses the Chrome profile from an earlier version, update the app and the extension together. Before the update, let any approved sync finish or cancel it. The Chrome reads, sync baseline, and exclusion rules saved by the earlier version are not carried over. After the update, choose the Chrome profile again and start from a first sync. If an approved sync remains when you update, **Needs Your Attention** shows **A sync from the previous connection remains**, and the app does not connect to Chrome. Click **Cancel Approved Sync** in that item to cancel it, even while its write result awaits verification, and the app then connects to Chrome. Changes the sync already wrote appear in the next first sync as the current state of both browsers. If Chrome still has an item with a temporary title that starts with `BookmarkBridge pending`, it also appears in the first sync, so check it and clean it up in Chrome.
 
 Quit the app before replacing the app under `Applications` with a new build. If the new build is in the same place, the Chrome registration still works. Reload the extension on `chrome://extensions` in the relevant profile after updating it. If you moved `ChromeExtension/`, load it from the new location. If Safari reports a permission error after an update or move, follow the access guide to check Full Disk Access for the current app and restart it.
 
@@ -79,13 +81,21 @@ The extension also reads the full tree at startup, when bookmarks change, and on
 
 The extension ID is `hgimejephbekmgjfehlmgafofnamihog`. The Native Host name is `com.mjun0812.bookmarkbridge`. Each time the app starts from under `~/Applications` or `/Applications`, it places `com.mjun0812.bookmarkbridge.json` in the per-user location of standard Google Chrome, `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`. The registration points to the Native Host inside the app that started and restricts `allowed_origins` to that extension ID. The app leaves a registration with the same contents as it is and replaces one with different contents. Chrome reads the registration each time the extension contacts the app, so the extension connects at its next contact without restarting Chrome. The app does not register with browsers other than standard Google Chrome, such as Chrome Beta, Chrome Canary, or Chromium. The P0 test extension shares the ID. Load the product extension and the P0 extension in separate profiles.
 
-To switch Chrome profiles, choose a different profile key and stop sending bookmarks from the old profile. A profile key is a label you choose to tell profiles apart. Chrome does not authenticate the profile. Sync is tied to the extension installation that was connected when you turned on sync.
+The app reads profile names from `Local State` in Google Chrome’s user data folder, `~/Library/Application Support/Google/Chrome`. It reads `Secure Preferences` and `Preferences` in each profile to find whether the extension is there. It reads them again every 10 seconds until Chrome is connected, and after that about every two minutes and when the **Settings** page opens. Other Chrome channels, such as Chrome Beta, and other Chromium-based browsers are not supported. When the files are missing or cannot be read, **Needs Your Attention** shows the reason. When no profile has the extension, it shows how to add it.
+
+The app pairs with the extension in the chosen profile by opening a page. The app makes a one-time token and has Chrome open the extension’s pairing page in that profile. Only that profile’s extension receives the token from the page, and it sends the token back to the app with its installation ID. The app saves that profile and installation ID as the Chrome connection in its settings, which keeps it across restarts. The app neither accepts nor records in **History** what other installations of the extension report. The extension popup in such a profile says that the profile is not the one BookmarkBridge syncs with.
 
 If Chrome policy restricts Developer mode or Native Messaging, check with your administrator.
 
+### Several profiles
+
+When two or more profiles have the extension, click **Sync with This Profile** for the profile to sync, either in **Needs Your Attention** on the **Sync** page or under **Chrome Connection** on the **Settings** page. The list shows the profile names you gave in Chrome. Profiles that share a name show their folder name after it. Choosing another profile after connecting asks you to confirm first. A different profile starts again from a first sync, and exclusion rules are not carried over.
+
+The extension runs only while its profile is open in Chrome. When the synced profile’s extension has not reported while another profile’s extension has, or when the chosen profile is gone from Chrome, **Needs Your Attention** shows **No word from the synced Chrome profile**. The app never switches profiles on its own, and the menu bar icon does not change for it. Opening the synced profile in Chrome clears it. If you reinstalled the extension or made the profile again, click **Reconnect** in that item or under **Chrome Connection**. When the same extension replies, sync continues as it is. When a new extension replies, sync starts again from a first sync. **Chrome Connection** shows which of the two happened in one line. While an approved sync remains or sync is processing, the profile cannot be changed.
+
 ## Menu bar and Needs Your Attention
 
-The menu bar menu has a status line and four items: **Open BookmarkBridge**, **Sync Now**, **Pause Sync**, and **Quit**. The status line shows only the most urgent matter. When something needs you, it shows that. Otherwise it shows whichever applies of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, and **Synced · Last sync** with the time. When something needs you, the menu bar icon changes from the book to a warning sign. Clicking the status line then opens the **Sync** page, or the access guide when Safari needs access. The icon stays the same while the app waits for Chrome, while BookmarkBridge is not registered with Chrome, while sync is paused or off (including when it turned off because the Chrome connection or the Chrome folders to sync changed), and when the only matter is items that can’t be matched. **Last sync** in the app is the last time the app confirmed that both browsers match, including checks that found nothing to change.
+The menu bar menu has a status line and four items: **Open BookmarkBridge**, **Sync Now**, **Pause Sync**, and **Quit**. The status line shows only the most urgent matter. When something needs you, it shows that. Otherwise it shows whichever applies of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, and **Synced · Last sync** with the time. When something needs you, the menu bar icon changes from the book to a warning sign. Clicking the status line then opens the **Sync** page, or the access guide when Safari needs access. The icon stays the same while the app waits for Chrome, while BookmarkBridge is not registered with Chrome, while sync is paused or off (including when it turned off because the Chrome connection or the Chrome folders to sync changed), while the synced Chrome profile has not reported, and when the only matter is items that can’t be matched. **Last sync** in the app is the last time the app confirmed that both browsers match, including checks that found nothing to change.
 
 **Open BookmarkBridge** opens the **Sync** page. **Sync Now** reads Safari again. Chrome syncs at the extension’s next check, within about 2 minutes. **Sync Now** is available only while sync is on. The third item reads **Resume Sync** while sync is paused. **Pause Sync** and **Resume Sync** flip the same switch as the **Sync** page. Before sync is first turned on, the item reads **Turn On Sync…** and opens the **Sync** page.
 
@@ -93,17 +103,18 @@ From the top, the **Sync** page shows the read status of both browsers, the sync
 
 1. BookmarkBridge could not start
 2. Safari needs access, or Safari can’t be read
-3. The Chrome extension needs checking (a failed read or a needed reload)
-4. BookmarkBridge is not registered with Chrome (the app was opened from outside `Applications`, or the registration file could not be written)
-5. A read in which many bookmarks disappeared
-6. An item creation in Chrome that could not be verified
-7. A failure that stops sync, such as a synced item moved outside sync scope
-8. Safari needs to quit
-9. The root folders cannot be identified
-10. The Chrome connection changed, or The Chrome folders to sync changed (turning sync on starts again from a first sync)
-11. Conflicts to choose and changes to fix before sync
-12. Deletions to review, the first sync to review, and other approvals
-13. Items that can’t be matched
+3. The Chrome connection (Chrome profiles can’t be read, a sync from the previous connection remains, the app could not connect, the extension needs adding, a profile needs choosing, or the synced profile has not reported)
+4. The Chrome extension needs checking (a failed read or a needed reload)
+5. BookmarkBridge is not registered with Chrome (the app was opened from outside `Applications`, or the registration file could not be written)
+6. A read in which many bookmarks disappeared
+7. An item creation in Chrome that could not be verified
+8. A failure that stops sync, such as a synced item moved outside sync scope
+9. Safari needs to quit
+10. The root folders cannot be identified
+11. The Chrome folders to sync changed (turning sync on starts again from a first sync)
+12. Conflicts to choose and changes to fix before sync
+13. Deletions to review, the first sync to review, and other approvals
+14. Items that can’t be matched
 
 When a read fails, the app drops guidance left from earlier sync checks and shows the read failure first. Items whose contents you need to see, such as conflicts and deletions, show those contents and their actions in place. One approval button follows the list. When it cannot be clicked yet, the reason appears beside it. When nothing needs you, sync is on, and both browsers match, the page shows **Everything is in sync**.
 
@@ -124,7 +135,7 @@ The window switches between four pages in the sidebar. It opens on the **Sync** 
 | History   | One list of sync rows and event rows, newest first, and **Recent Changes in Each Browser**, which shows additions, updates, moves, reorders, and deletions between the last two successful reads for the same browser and profile. |
 | Settings  | What syncs, exclusion rules, the Chrome connection, and **Open at Login**.                                                                                                                                          |
 
-On the **Sync**, **History**, and **Settings** pages, plan IDs, operation IDs, the extension ID, the selected profile key, backup retention, and the share of items a change affects appear under the collapsed **Details** sections. ID differences from the baseline appear under **Details** in the contents shown by **Check Current Contents** while sync is paused.
+On the **Sync**, **History**, and **Settings** pages, plan IDs, operation IDs, the extension installation ID, backup retention, and the share of items a change affects appear under the collapsed **Details** sections. ID differences from the baseline appear under **Details** in the contents shown by **Check Current Contents** while sync is paused.
 
 The first read establishes the starting point and shows no changes. When an item changes and moves, both appear in **Recent Changes in Each Browser**. The sync contents on the **Sync** page show which items match and where changes would apply.
 
@@ -158,7 +169,7 @@ If the app cannot identify the roots, the switch cannot be turned on, and the ap
 If the roots cannot be identified after sync is turned on, sync is put on hold, and both the menu bar status line and **Needs Your Attention** show it. In both cases, reading and comparison keep working.
 Turning the switch off pauses sync. **Pause Sync** in the menu does the same. There is no way to disable sync.
 
-After upgrading the extension, reload it at `chrome://extensions`. The app ties sync to the Chrome profile key and the extension installation ID that were in use when you turned it on. If you change the profile key, or clear the extension’s storage so that the installation ID changes, the switch turns off, and **Needs Your Attention** explains that turning sync on starts again from a first sync. When you turn the switch on again, sync starts over from a first sync with no exclusion rules.
+After upgrading the extension, reload it at `chrome://extensions`. The app ties sync to the Chrome connection, the profile and the extension installation ID, that was in use when you turned it on. If you choose another profile, or reinstall the extension so that its installation ID changes and connect to the new extension with **Reconnect**, the switch turns off. When you turn the switch on again, sync starts over from a first sync with no exclusion rules.
 
 Signing in to or out of Chrome can also change the Chrome folders to sync. The switch then turns off, and **Needs Your Attention** shows **The Chrome folders to sync changed**. As when the connection changes, turning sync on starts over from a first sync. If signing out removes the bookmarks saved to your Google Account from Chrome, BookmarkBridge does not delete any Safari bookmarks. The app asks you to confirm the removal as a read in which many bookmarks disappeared, even when Chrome has no bookmarks saved only on this device.
 
@@ -174,7 +185,7 @@ Sync pauses after a failed read or while a large drop awaits confirmation. After
 
 Before writing, the app saves snapshots of both browsers and operation IDs in SQLite. In Chrome, it creates an item with a temporary title and reads Chrome again to confirm the item ID before setting the final title. If the connection drops, the app compares the extension’s recorded attempt with a new bookmark tree before continuing. If it cannot verify that the item was created, it stops retries to prevent duplicates.
 
-If that happens, use the affected item and temporary title shown in **Needs Your Attention** on the **Sync** page to find the item in the Chrome profile you sync. The profile key is under **Details** in the same section. If you find an item with the temporary title, check whether it is the intended item. Set the final title in Chrome or clear out duplicates as appropriate. Record what you found and click **Record Findings and Close Plan for Review**. The row for that sync on the **History** page keeps the operation ID, recorded attempt, findings, and pre-apply backup. Choose **Sync Now** from the menu and click **Read and Send to App** to read both sides again. Review the contents the app makes again, then click **Approve and Sync**. A mismatch between the planned and actual URL also puts sync on hold.
+If that happens, use the affected item and temporary title shown in **Needs Your Attention** on the **Sync** page to find the item in the Chrome profile you sync. If you find an item with the temporary title, check whether it is the intended item. Set the final title in Chrome or clear out duplicates as appropriate. Record what you found and click **Record Findings and Close Plan for Review**. The row for that sync on the **History** page keeps the operation ID, recorded attempt, findings, and pre-apply backup. Choose **Sync Now** from the menu and click **Read and Send to App** to read both sides again. Review the contents the app makes again, then click **Approve and Sync**. A mismatch between the planned and actual URL also puts sync on hold.
 
 ### Excluding items from sync
 
@@ -209,7 +220,7 @@ After waking the Mac, the app pauses comparison and refreshes Safari. Chrome ref
 
 Backups store the full trees of both browsers before changes are applied. The app normally keeps the last 30 versions. If stored snapshots exceed 100 MiB, the app deletes the oldest completed records first. It can keep more than 30 versions to retain evidence for active plans or unresolved operations. If protected records reach the limit on their own, the app stops approving new plans that require backups. This limit applies to SQLite snapshots. The Safari Writer keeps copies of the original plist in `Safari Backups/`.
 
-Find the sync row for the right version on the **History** page. Each row shows counts by change type. Expand the row and open **Details** to see the pre-apply observation time and the Chrome profile key.
+Find the sync row for the right version on the **History** page. Each row shows counts by change type. Expand the row and open **Details** to see the pre-apply observation time.
 
 1. Choose **Pause Sync** from the menu. Before importing a backup, check the results of commands already sent and complete or cancel any running plan. If item creation cannot be verified, record your findings and close the plan for review.
 2. Expand the sync row for the version you want to recover, click **Export Backup**, and choose a location. The app creates a folder whose name starts with `BookmarkBridge-backup-` and writes `safari.html` and `chrome.html` with each browser’s full tree. The same folder also holds `journal.json`, `safari.json`, and `chrome.json`. They contain the full trees, item IDs, and plan details.
@@ -240,13 +251,13 @@ A sync row stands for one approved sync, including a sync that started automatic
 | **Cancelled**          | The approved sync was cancelled.                                                                           |
 | **Checked and closed** | The findings about an item creation in Chrome were recorded and the sync was closed.                       |
 
-Expand a sync row to see its changes and its steps from approval to verification, each with its time. The expanded row also has **Export Backup** and **Details**. **Details** shows the plan ID, the Chrome profile key, operation IDs, and the pre-apply observation time.
+Expand a sync row to see its changes and its steps from approval to verification, each with its time. The expanded row also has **Export Backup** and **Details**. **Details** shows the plan ID, operation IDs, and the pre-apply observation time.
 
 An event row describes, in one line, an event that belongs to no sync. Examples are turning sync on, pausing and resuming, failed reads, reads waiting for confirmation, and deletions or conflicts waiting for approval. Events of a sync whose approval failed, or whose record was removed by the retention limit, also appear as event rows. When the same event appears several times in a row on the same day, the list shows it once with the number of times and when it first happened. The app does not record when a read starts or succeeds, or when it makes sync contents. Such events recorded by earlier versions do not appear in the list either.
 
 **Recent Changes in Each Browser** below the list shows what changed in each browser between its last two reads.
 
-The event record stores the time and type of each event. Depending on the event, it also records the browser and counts, a categorized reason, or a plan ID. It excludes bookmark titles, URLs, domains, and folder paths. It also excludes profile keys, item IDs, raw errors, and manual findings. The latest 5,000 events are kept in SQLite on this Mac and survive app restarts. Records of approved syncs and backups contain the titles and URLs needed for recovery.
+The event record stores the time and type of each event. Depending on the event, it also records the browser and counts, a categorized reason, or a plan ID. It excludes bookmark titles, URLs, domains, and folder paths. It also excludes extension installation IDs, item IDs, raw errors, and manual findings. The latest 5,000 events are kept in SQLite on this Mac and survive app restarts. Records of approved syncs and backups contain the titles and URLs needed for recovery.
 
 To inspect Apple Logger diagnostics during development, run the following command.
 
@@ -258,7 +269,7 @@ log stream --info --predicate 'subsystem == "com.mjun0812.BookmarkBridge"'
 
 Observations and ID mappings live in `~/Library/Application Support/BookmarkBridge/observations.sqlite`, using GRDB and SQLite WAL mode. The directory is private to the user and the app writes to the database. The app assigns UUIDs by browser, profile, and external ID and keeps the previous and most recent observations. The database stores the browsers for which sync is turned on, exclusion rules, synced item mappings, and baselines. It also stores approved plans with operation IDs, pre-apply snapshots, and the event record. The database and exported backups contain bookmark titles and URLs.
 
-The Chrome extension sends the tree to the app on the same Mac through the Native Host. Chrome stores the profile key, installation ID, write attempts, and results. If the browsers are configured to sync through iCloud or a Google account, they handle updates to other devices.
+The Chrome extension sends the tree to the app on the same Mac through the Native Host. Chrome stores the installation ID, write attempts, and results. The app keeps the Chrome connection, the profile’s folder name and the extension installation ID, in its settings, and keeps Chrome reads apart for each connected installation. If the browsers are configured to sync through iCloud or a Google account, they handle updates to other devices.
 
 ## Uninstall
 
@@ -271,7 +282,7 @@ To remove observations, sync records, and backups, export any backups you need a
 
 ## Development and testing
 
-To isolate test data, set `BOOKMARKBRIDGE_HOME` to the same absolute path for the app and the Native Host. Keep the full path with `/bridge.sock` at or below 103 bytes for the UNIX socket. Standard Chrome registration cannot pass environment variables, so use a Native Host launcher wrapper for tests. An app started with `BOOKMARKBRIDGE_HOME` set does not register with Chrome wherever it is, and does not list the registration item in **Needs Your Attention**. With `BOOKMARKBRIDGE_HOME` set, the app also keeps its settings (whether sync is paused and the Chrome profile key) apart from your usual settings, in the domain `com.mjun0812.BookmarkBridge.isolated.<identifier>`. The identifier is the first 16 hexadecimal characters of the SHA-256 of the `BOOKMARKBRIDGE_HOME` value, so each storage path gets its own domain. Set `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` to an absolute path to make the app read and write that file as the Safari bookmarks instead of `~/Library/Safari/Bookmarks.plist`.
+To isolate test data, set `BOOKMARKBRIDGE_HOME` to the same absolute path for the app and the Native Host. Keep the full path with `/bridge.sock` at or below 103 bytes for the UNIX socket. Standard Chrome registration cannot pass environment variables, so use a Native Host launcher wrapper for tests. An app started with `BOOKMARKBRIDGE_HOME` set does not register with Chrome wherever it is, and does not list the registration item in **Needs Your Attention**. With `BOOKMARKBRIDGE_HOME` set, the app also keeps its settings (whether sync is paused and the Chrome connection) apart from your usual settings, in the domain `com.mjun0812.BookmarkBridge.isolated.<identifier>`. The identifier is the first 16 hexadecimal characters of the SHA-256 of the `BOOKMARKBRIDGE_HOME` value, so each storage path gets its own domain. With `BOOKMARKBRIDGE_HOME` set, the app reads Chrome profiles from `$BOOKMARKBRIDGE_HOME/Chrome`. When pairing, it does not open Chrome and instead writes the profile folder name and the pairing page URL it would open to `$BOOKMARKBRIDGE_HOME/chrome-launch.json`. Tests pass their own Chrome folder and their own way to open Chrome, so they never open your Chrome or read its files. Set `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` to an absolute path to make the app read and write that file as the Safari bookmarks instead of `~/Library/Safari/Bookmarks.plist`.
 
 A development build started from outside `~/Applications` and `/Applications`, such as a run from Xcode or the `xcodebuild` output directory, does not register with Chrome. The extension then connects through the Native Host of whichever build the existing registration points to, so it may not connect to a build that changed the messages the Native Host decodes. To point the registration to a new build, place that build under `Applications`, for example in `~/Applications/BookmarkBridge/`, and open it.
 
@@ -300,7 +311,7 @@ Report bugs on [GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues
 
 ### Checking the app window with a verification instance
 
-`scripts/verify-app.sh` lets you check the sync contents and conflicts in the app window without your real bookmarks. The script starts a verification instance that reads the verification trees (`Tests/Fixtures/verify-*`). It always replaces the storage with `/tmp/bookmarkbridge-verify` and the Safari file with a copy of the baseline tree there. It sends Chrome trees through the Native Host inside the built app in the same messages the extension uses, and while the instance runs, it sends the last tree again every 60 seconds. Each subcommand prints its result as one line of JSON, so you can check it with `jq`. The script requires Python 3. The verification instance starts with `BOOKMARKBRIDGE_HOME` set, so it leaves the Chrome registration alone.
+`scripts/verify-app.sh` lets you check the sync contents and conflicts in the app window without your real bookmarks. The script starts a verification instance that reads the verification trees (`Tests/Fixtures/verify-*`). It always replaces the storage with `/tmp/bookmarkbridge-verify` and the Safari file with a copy of the baseline tree there. On start, it places a sample Chrome profile (`Chrome/Local State` and `Chrome/Default/Secure Preferences`) there. It sends the token the app wrote to `chrome-launch.json` through the Native Host inside the built app to pair, and never opens your Chrome. It sends Chrome trees through the same Native Host in the same messages the extension uses, and while the instance runs, it sends the last tree again every 60 seconds. Each subcommand prints its result as one line of JSON, so you can check it with `jq`. The script requires Python 3. The verification instance starts with `BOOKMARKBRIDGE_HOME` set, so it leaves the Chrome registration alone.
 
 The verification instance cannot run alongside your usual BookmarkBridge. `start` stops without changing anything while any BookmarkBridge process is running or while the previous `stop` has not finished. Before verifying, quit your usual BookmarkBridge with **Quit** in its menu, and open it again afterward. The Open at Login registration is not separated from the verification instance, so do not switch **Open at Login** while verifying.
 

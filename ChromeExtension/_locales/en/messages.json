@@ -14,12 +14,6 @@
   "readAndSend": {
     "message": "Read and Send to App"
   },
-  "connectionSettings": {
-    "message": "Connection Settings"
-  },
-  "profileKey": {
-    "message": "Profile key (same as Mac app)"
-  },
   "lastCheck": {
     "message": "Last check: $value$",
     "placeholders": {
@@ -45,9 +39,6 @@
   "checking": {
     "message": "Checking sync…"
   },
-  "invalidProfile": {
-    "message": "Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores for the profile key."
-  },
   "readAccepted": {
     "message": "Items received by the app: $value$. Bookmarks were preserved.",
     "placeholders": {
@@ -57,7 +48,7 @@
     }
   },
   "readFailed": {
-    "message": "Could not send bookmarks. Check the profile key and Native Host connection, then see the error in the app."
+    "message": "Could not send bookmarks. Check that the app is open and the Native Host is connected, then see the error in the app."
   },
   "alreadyRunning": {
     "message": "A read or apply is already running. Try again when it finishes."
@@ -98,10 +89,22 @@
   "sync_reloadExtension": {
     "message": "Reload the BookmarkBridge extension in chrome://extensions and try again."
   },
+  "sync_notSelected": {
+    "message": "This Chrome profile is not the one BookmarkBridge syncs with. You can choose it under Chrome Connection in the app’s Settings."
+  },
   "sync_failed": {
-    "message": "The sync check failed. Check that the app is open, the profile key matches, and the Native Host is connected."
+    "message": "The sync check failed. Check that the app is open and the Native Host is connected."
   },
   "sync_unknown": {
     "message": "The app did not report a sync status. Update the app and reload the extension."
+  },
+  "pairConnecting": {
+    "message": "Connecting to BookmarkBridge…"
+  },
+  "pairConnected": {
+    "message": "Connected to BookmarkBridge. This tab closes on its own."
+  },
+  "pairFailed": {
+    "message": "Could not connect to BookmarkBridge."
   }
 }
