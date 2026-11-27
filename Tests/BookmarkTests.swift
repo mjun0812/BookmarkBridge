@@ -362,7 +362,7 @@ final class BookmarkTests: XCTestCase {
         let server = try IPCServer(path: directory.appendingPathComponent("bridge.sock").path)
         server.run { data in await model.receive(data) }
         defer { server.stop() }
-        let host = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("BookmarkBridgeNativeHost")
+        let host = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/BookmarkBridgeNativeHost")
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: host.path))
         let profile = model.profile
         let sample = try JSONSerialization.jsonObject(with: fixture("chrome-get-tree", "json"))
@@ -414,6 +414,123 @@ final class BookmarkTests: XCTestCase {
         let blocked = try await run(request("ping"), origin: "chrome-extension://unauthorized/")
         XCTAssertNotEqual(blocked.0, 0)
         XCTAssertTrue(blocked.1.isEmpty)
+    }
+
+    private var registrationHome: URL { directory.appendingPathComponent("home") }
+    private var chromeRegistration: URL {
+        registrationHome.appendingPathComponent("Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json")
+    }
+
+    private func makeApp(_ relativePath: String) throws -> URL {
+        let app = registrationHome.appendingPathComponent(relativePath)
+        try FileManager.default.createDirectory(at: app.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
+        FileManager.default.createFile(atPath: app.appendingPathComponent("Contents/MacOS/BookmarkBridgeNativeHost").path, contents: Data())
+        return app
+    }
+
+    /// The file number and modification time, which change whenever the file is written again.
+    private func fileIdentity(_ url: URL) throws -> String {
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        return "\(attributes[.systemFileNumber] ?? "none") \(attributes[.modificationDate] ?? "none")"
+    }
+
+    private func backdate(_ url: URL) throws {
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000_000)], ofItemAtPath: url.path)
+    }
+
+    @MainActor
+    private func registrationReason(_ model: PreviewModel) -> String? {
+        model.attention.lazy.compactMap { if case .chromeNotRegistered(let reason) = $0 { reason } else { nil } }.first
+    }
+
+    @MainActor
+    func testRegistersTheBundledNativeHostForChrome() throws {
+        let model = PreviewModel(directory: directory)
+        let app = try makeApp("Applications/BookmarkBridge/BookmarkBridge.app")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: registrationHome.appendingPathComponent("Library/Application Support/Google").path))
+        model.registerNativeHost(app: app, home: registrationHome, environment: [:])
+        let manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: chromeRegistration)) as? [String: Any])
+        XCTAssertEqual(manifest["name"] as? String, "com.mjun0812.bookmarkbridge")
+        XCTAssertEqual(manifest["type"] as? String, "stdio")
+        XCTAssertEqual(manifest["allowed_origins"] as? [String], ["chrome-extension://hgimejephbekmgjfehlmgafofnamihog/"])
+        let path = try XCTUnwrap(manifest["path"] as? String)
+        XCTAssertTrue(path.hasPrefix("/"))
+        XCTAssertEqual(URL(fileURLWithPath: path).resolvingSymlinksInPath(),
+                       app.appendingPathComponent("Contents/MacOS/BookmarkBridgeNativeHost").resolvingSymlinksInPath())
+        XCTAssertNil(registrationReason(model))
+    }
+
+    @MainActor
+    func testRegistrationReplacesAnEarlierRegistrationAndKeepsAMatchingOne() throws {
+        let model = PreviewModel(directory: directory)
+        let app = try makeApp("Applications/BookmarkBridge/BookmarkBridge.app")
+        // The form the earlier registration script wrote, pointing at a Native Host installed beside the app.
+        let earlier: [String: Any] = ["name": "com.mjun0812.bookmarkbridge", "description": "Bookmark snapshots and approved Chrome changes for BookmarkBridge",
+                                      "path": registrationHome.appendingPathComponent("Applications/BookmarkBridge/BookmarkBridgeNativeHost").path,
+                                      "type": "stdio", "allowed_origins": ["chrome-extension://hgimejephbekmgjfehlmgafofnamihog/"]]
+        try FileManager.default.createDirectory(at: chromeRegistration.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONSerialization.data(withJSONObject: earlier, options: .prettyPrinted).write(to: chromeRegistration)
+        model.registerNativeHost(app: app, home: registrationHome, environment: [:])
+        let manifest = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: chromeRegistration)) as? [String: Any])
+        XCTAssertEqual(URL(fileURLWithPath: try XCTUnwrap(manifest["path"] as? String)).resolvingSymlinksInPath(),
+                       app.appendingPathComponent("Contents/MacOS/BookmarkBridgeNativeHost").resolvingSymlinksInPath())
+        XCTAssertNil(registrationReason(model))
+        try backdate(chromeRegistration)
+        let registered = try fileIdentity(chromeRegistration)
+        let contents = try Data(contentsOf: chromeRegistration)
+        model.registerNativeHost(app: app, home: registrationHome, environment: [:])
+        XCTAssertEqual(try fileIdentity(chromeRegistration), registered)
+        XCTAssertEqual(try Data(contentsOf: chromeRegistration), contents)
+        XCTAssertNil(registrationReason(model))
+    }
+
+    @MainActor
+    func testAppOutsideApplicationsLeavesTheRegistrationAlone() throws {
+        let model = PreviewModel(directory: directory)
+        try FileManager.default.createDirectory(at: registrationHome.appendingPathComponent("Applications"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: chromeRegistration.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let contents = Data(#"{"name":"com.mjun0812.bookmarkbridge","path":"/Applications/BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost"}"#.utf8)
+        try contents.write(to: chromeRegistration)
+        try backdate(chromeRegistration)
+        let registered = try fileIdentity(chromeRegistration)
+        let statusLine = model.statusLine
+        let marked = model.needsAttention
+        for location in ["Library/Developer/Xcode/DerivedData/BookmarkBridge/Build/Products/Debug/BookmarkBridge.app",
+                         "ApplicationsOld/BookmarkBridge.app"] {
+            model.registerNativeHost(app: try makeApp(location), home: registrationHome, environment: [:])
+            XCTAssertEqual(try fileIdentity(chromeRegistration), registered, location)
+            XCTAssertEqual(try Data(contentsOf: chromeRegistration), contents, location)
+            let reason = String(localized: "BookmarkBridge registers with Chrome only from the Applications folder. Move it to Applications in your home folder or to /Applications, then open it again.")
+            XCTAssertEqual(registrationReason(model), reason, location)
+            XCTAssertFalse(SyncAttention.chromeNotRegistered(reason: reason).needsAction)
+            XCTAssertEqual(model.statusLine, statusLine, location)
+            XCTAssertEqual(model.needsAttention, marked, location)
+        }
+    }
+
+    @MainActor
+    func testIsolatedStorageNeverRegisters() throws {
+        let model = PreviewModel(directory: directory)
+        for location in ["Applications/BookmarkBridge/BookmarkBridge.app", "Build/Products/Debug/BookmarkBridge.app"] {
+            model.registerNativeHost(app: try makeApp(location), home: registrationHome, environment: ["BOOKMARKBRIDGE_HOME": directory.path])
+            XCTAssertFalse(FileManager.default.fileExists(atPath: chromeRegistration.deletingLastPathComponent().path), location)
+            XCTAssertNil(registrationReason(model), location)
+        }
+    }
+
+    @MainActor
+    func testRegistrationFailureIsListed() throws {
+        let model = PreviewModel(directory: directory)
+        let app = try makeApp("Applications/BookmarkBridge/BookmarkBridge.app")
+        let hosts = chromeRegistration.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: hosts.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("not a folder".utf8).write(to: hosts)
+        model.registerNativeHost(app: app, home: registrationHome, environment: [:])
+        let reason = try XCTUnwrap(registrationReason(model))
+        let failure = String(localized: "Could not register BookmarkBridge with Chrome. \("")")
+        XCTAssertTrue(reason.hasPrefix(failure), reason)
+        XCTAssertGreaterThan(reason.count, failure.count, "The item explains why the registration could not be written.")
+        XCTAssertEqual(try Data(contentsOf: hosts), Data("not a folder".utf8))
     }
 
     func testFramingRejectsOversizedAndTruncatedRequests() throws {

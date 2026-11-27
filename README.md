@@ -12,9 +12,9 @@ The Mac app follows the app language in macOS. The Chrome extension follows the 
 
 ## Build and run
 
-Build the app and its Chrome Native Host from source. The Xcode project targets macOS 14 or later. Manual testing used macOS 27.2.1 and Xcode 27.2 on Apple Silicon. The first build requires an internet connection so Swift Package Manager can fetch GRDB 6.29.3. To connect Chrome, you also need Google Chrome and Python 3.
+Build the app from source. The Chrome Native Host is built into the app at `BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost`. The Xcode project targets macOS 14 or later. Manual testing used macOS 27.2.1 and Xcode 27.2 on Apple Silicon. The first build requires an internet connection so Swift Package Manager can fetch GRDB 6.29.3. To connect Chrome, you also need Google Chrome.
 
-Choose a permanent location for the repository before building. Chrome loads the extension from its `ChromeExtension/` folder. After building, copy the app and the Native Host to a fixed location. The examples use `~/Applications/BookmarkBridge/`.
+Choose a permanent location for the repository before building. Chrome loads the extension from its `ChromeExtension/` folder. After building, copy the app under `~/Applications` or `/Applications` before you open it. The app registers its Native Host with Chrome only when you open it from one of these locations. The examples use `~/Applications/BookmarkBridge/`.
 
 ```sh
 git clone https://github.com/mjun0812/BookmarkBridge.git
@@ -28,37 +28,28 @@ You can also open `BookmarkBridge.xcodeproj` in Xcode and run the shared `Bookma
 
 ## First connection
 
-1. Quit any running instance of BookmarkBridge. Run the following from the repository root to install the app and Native Host.
+1. Quit any running instance of BookmarkBridge. Run the following from the repository root to place the app in `~/Applications/BookmarkBridge/`.
 
    ```sh
    products="$PWD/.build/DerivedData/Build/Products/Debug"
    install_dir="$HOME/Applications/BookmarkBridge"
    mkdir -p "$install_dir"
    ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
-   install -m 755 "$products/BookmarkBridgeNativeHost" "$install_dir/BookmarkBridgeNativeHost"
    ```
 
-2. Launch the installed `BookmarkBridge.app` without arguments. Choose **Open BookmarkBridge** from the menu to open the window, and check the Safari read status at the top of the **Sync** page.
+2. Launch the installed `BookmarkBridge.app` without arguments. When it starts, the app registers itself with Chrome, so you do not need to register anything in Terminal. Choose **Open BookmarkBridge** from the menu to open the window, and check the Safari read status at the top of the **Sync** page.
 
    If reading Safari fails with a permission error, an access guide window opens automatically and shows how to grant Full Disk Access. In the access guide, click **Open Full Disk Access Settings** and turn on `BookmarkBridge` in the list. If it is not in the list, click the add button (+) and add the installed `BookmarkBridge.app`, which **Show in Finder** reveals. Within a few seconds of granting access, the access guide shows that access is confirmed and Safari is read again. The access guide then closes by itself. If it does not change, click **Restart BookmarkBridge** in the access guide. After you close the access guide, you can reopen it from the status line in the menu, or from **Allow Access to Safari Bookmarks** in **Needs Your Attention** on the **Sync** page, while the permission error remains.
 
-3. Open `chrome://extensions` in the Chrome profile you want to sync. Enable **Developer mode**, choose **Load unpacked**, and select the repository’s `ChromeExtension/` folder.
-4. From the repository root, register the Native Host using its absolute path. This example uses the standard per-user registration directory for Chrome. For a test browser, use its own `NativeMessagingHosts` directory.
-
-   ```sh
-   scripts/register-native-host.sh \
-     "$HOME/Applications/BookmarkBridge/BookmarkBridgeNativeHost" \
-     "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
-   ```
-
-5. Use the same profile key in the app and extension. The default is `chrome-default` in both.
+3. Open `chrome://extensions` in the Chrome profile you want to sync. Enable **Developer mode**, choose **Load unpacked**, and select the repository’s `ChromeExtension/` folder. The extension contacts the app as soon as it is loaded.
+4. Use the same profile key in the app and extension. The default is `chrome-default` in both.
    To change the key, enter it under **Chrome Connection** on the **Settings** page of the app and click **Select**.
    Enter the same key under **Connection Settings** in the extension. Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores.
-6. In the app, choose **Open BookmarkBridge** from the menu to open the window. The app reads Safari when it starts and about every two minutes.
+5. In the app, choose **Open BookmarkBridge** from the menu to open the window. The app reads Safari when it starts and about every two minutes.
    In the Chrome profile from step 3, open the extension and click **Read and Send to App**.
    The connection is ready when the extension shows the number of items received and the top of the **Sync** page shows a check mark and an item count for both browsers.
 
-If you cannot connect, check the read status and **Needs Your Attention** on the **Sync** page. If Chrome fails to update, verify that the app is open and the extension is loaded in the correct profile. Make sure the profile keys match and the Native Host is registered with the correct absolute path.
+If you cannot connect, check the read status and **Needs Your Attention** on the **Sync** page. If Chrome fails to update, verify that the app is open and the extension is loaded in the correct profile. Make sure the profile keys match. If **Needs Your Attention** shows **BookmarkBridge is not registered with Chrome**, follow its description.
 
 ### Reconnect after an update or move
 
@@ -68,11 +59,11 @@ A plan whose write result is awaiting verification cannot be cancelled. Refresh 
 If item creation in Chrome cannot be verified, **Unverified Item Creation in Chrome** appears instead of the cancel button. Enter what you found in Chrome under **Findings from Chrome** and click **Record Findings and Close Plan for Review**.
 The folder pair, sync baseline, and exclusion rules from the earlier version are not carried over. After the update, wait for both browsers to be read, turn on the switch on the **Sync** page, and start again from a first sync.
 
-Quit the app before replacing the installed app and Native Host with a new build. The Native Host registration still works if its absolute path stays the same. Reload the extension on `chrome://extensions` in the relevant profile after updating it. If you moved `ChromeExtension/`, load it from the new location. If Safari reports a permission error after an update or move, follow the access guide to check Full Disk Access for the current app and restart it.
+Quit the app before replacing the app under `Applications` with a new build. If the new build is in the same place, the Chrome registration still works. Reload the extension on `chrome://extensions` in the relevant profile after updating it. If you moved `ChromeExtension/`, load it from the new location. If Safari reports a permission error after an update or move, follow the access guide to check Full Disk Access for the current app and restart it.
 
-If you moved the Native Host, locate `com.mjun0812.bookmarkbridge.json` in the registration directory and move it aside. The registration script stops if a registration file already exists. Repeat step 4 with the new absolute path.
+If you move the app to another place under `Applications`, open it again there. The app updates the Chrome registration to point to the moved app. The app also replaces a Chrome registration that an earlier version created in Terminal the first time it starts. After that, a Native Host that an earlier version placed apart from the app, such as `~/Applications/BookmarkBridge/BookmarkBridgeNativeHost`, is no longer used, and you can delete it.
 
-After the update or move, launch the app and repeat step 6 to check the connection.
+After the update or move, launch the app and repeat step 5 to check the connection.
 
 ## Reading Safari
 
@@ -86,7 +77,7 @@ BookmarkBridge works with one Chrome profile at a time. Load `ChromeExtension/` 
 
 The extension also reads the full tree at startup, when bookmarks change, and on an alarm about every two minutes. Reads and writes run serially, and overlapping change events are combined. **Read and Send to App** reads the bookmarks. **Check and Apply Sync** reads them and checks for sync changes. The extension uses the bookmarks API to apply changes from approved plans or plans that qualify for automatic sync.
 
-The extension ID is `hgimejephbekmgjfehlmgafofnamihog`. The Native Host name is `com.mjun0812.bookmarkbridge`. The registration script restricts `allowed_origins` to that extension ID and stops if a registration already exists. The P0 test extension shares the ID. Load the product extension and the P0 extension in separate profiles.
+The extension ID is `hgimejephbekmgjfehlmgafofnamihog`. The Native Host name is `com.mjun0812.bookmarkbridge`. Each time the app starts from under `~/Applications` or `/Applications`, it places `com.mjun0812.bookmarkbridge.json` in the per-user location of standard Google Chrome, `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`. The registration points to the Native Host inside the app that started and restricts `allowed_origins` to that extension ID. The app leaves a registration with the same contents as it is and replaces one with different contents. Chrome reads the registration each time the extension contacts the app, so the extension connects at its next contact without restarting Chrome. The app does not register with browsers other than standard Google Chrome, such as Chrome Beta, Chrome Canary, or Chromium. The P0 test extension shares the ID. Load the product extension and the P0 extension in separate profiles.
 
 To switch Chrome profiles, choose a different profile key and stop sending bookmarks from the old profile. A profile key is a label you choose to tell profiles apart. Chrome does not authenticate the profile. Sync is tied to the extension installation that was connected when you turned on sync.
 
@@ -94,7 +85,7 @@ If Chrome policy restricts Developer mode or Native Messaging, check with your a
 
 ## Menu bar and Needs Your Attention
 
-The menu bar menu has a status line and four items: **Open BookmarkBridge**, **Sync Now**, **Pause Sync**, and **Quit**. The status line shows only the most urgent matter. When something needs you, it shows that. Otherwise it shows whichever applies of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, and **Synced · Last sync** with the time. When something needs you, the menu bar icon changes from the book to a warning sign. Clicking the status line then opens the **Sync** page, or the access guide when Safari needs access. The icon stays the same while the app waits for Chrome, while sync is paused or off (including when it turned off because the Chrome connection or the Chrome folders to sync changed), and when the only matter is items that can’t be matched. **Last sync** in the app is the last time the app confirmed that both browsers match, including checks that found nothing to change.
+The menu bar menu has a status line and four items: **Open BookmarkBridge**, **Sync Now**, **Pause Sync**, and **Quit**. The status line shows only the most urgent matter. When something needs you, it shows that. Otherwise it shows whichever applies of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, and **Synced · Last sync** with the time. When something needs you, the menu bar icon changes from the book to a warning sign. Clicking the status line then opens the **Sync** page, or the access guide when Safari needs access. The icon stays the same while the app waits for Chrome, while BookmarkBridge is not registered with Chrome, while sync is paused or off (including when it turned off because the Chrome connection or the Chrome folders to sync changed), and when the only matter is items that can’t be matched. **Last sync** in the app is the last time the app confirmed that both browsers match, including checks that found nothing to change.
 
 **Open BookmarkBridge** opens the **Sync** page. **Sync Now** reads Safari again. Chrome syncs at the extension’s next check, within about 2 minutes. **Sync Now** is available only while sync is on. The third item reads **Resume Sync** while sync is paused. **Pause Sync** and **Resume Sync** flip the same switch as the **Sync** page. Before sync is first turned on, the item reads **Turn On Sync…** and opens the **Sync** page.
 
@@ -103,15 +94,16 @@ From the top, the **Sync** page shows the read status of both browsers, the sync
 1. BookmarkBridge could not start
 2. Safari needs access, or Safari can’t be read
 3. The Chrome extension needs checking (a failed read or a needed reload)
-4. A read in which many bookmarks disappeared
-5. An item creation in Chrome that could not be verified
-6. A failure that stops sync, such as a synced item moved outside sync scope
-7. Safari needs to quit
-8. The root folders cannot be identified
-9. The Chrome connection changed, or The Chrome folders to sync changed (turning sync on starts again from a first sync)
-10. Conflicts to choose and changes to fix before sync
-11. Deletions to review, the first sync to review, and other approvals
-12. Items that can’t be matched
+4. BookmarkBridge is not registered with Chrome (the app was opened from outside `Applications`, or the registration file could not be written)
+5. A read in which many bookmarks disappeared
+6. An item creation in Chrome that could not be verified
+7. A failure that stops sync, such as a synced item moved outside sync scope
+8. Safari needs to quit
+9. The root folders cannot be identified
+10. The Chrome connection changed, or The Chrome folders to sync changed (turning sync on starts again from a first sync)
+11. Conflicts to choose and changes to fix before sync
+12. Deletions to review, the first sync to review, and other approvals
+13. Items that can’t be matched
 
 When a read fails, the app drops guidance left from earlier sync checks and shows the read failure first. Items whose contents you need to see, such as conflicts and deletions, show those contents and their actions in place. One approval button follows the list. When it cannot be clicked yet, the reason appears beside it. When nothing needs you, sync is on, and both browsers match, the page shows **Everything is in sync**.
 
@@ -272,23 +264,25 @@ The Chrome extension sends the tree to the app on the same Mac through the Nativ
 
 1. Turn off **Open at Login** on the **Settings** page and quit BookmarkBridge.
 2. Remove the BookmarkBridge extension on `chrome://extensions`.
-3. Delete `com.mjun0812.bookmarkbridge.json` from the registration directory. Standard Chrome uses `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`.
-4. Remove the built app and Native Host. If you granted Full Disk Access, revoke it in System Settings.
+3. Delete the registration the app placed for Chrome, `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json`.
+4. Remove the app you placed under `Applications`. If an earlier version placed a Native Host apart from the app, remove it too. If you granted Full Disk Access, revoke it in System Settings.
 
 To remove observations, sync records, and backups, export any backups you need and delete `~/Library/Application Support/BookmarkBridge/` after quitting the app. Use the browser’s bookmark manager to edit any bookmarks the app applied.
 
 ## Development and testing
 
-To isolate test data, set `BOOKMARKBRIDGE_HOME` to the same absolute path for the app and the Native Host. Keep the full path with `/bridge.sock` at or below 103 bytes for the UNIX socket. Standard Chrome registration cannot pass environment variables, so use a Native Host launcher wrapper for tests. With `BOOKMARKBRIDGE_HOME` set, the app also keeps its settings (whether sync is paused and the Chrome profile key) apart from your usual settings, in the domain `com.mjun0812.BookmarkBridge.isolated.<identifier>`. The identifier is the first 16 hexadecimal characters of the SHA-256 of the `BOOKMARKBRIDGE_HOME` value, so each storage path gets its own domain. Set `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` to an absolute path to make the app read and write that file as the Safari bookmarks instead of `~/Library/Safari/Bookmarks.plist`.
+To isolate test data, set `BOOKMARKBRIDGE_HOME` to the same absolute path for the app and the Native Host. Keep the full path with `/bridge.sock` at or below 103 bytes for the UNIX socket. Standard Chrome registration cannot pass environment variables, so use a Native Host launcher wrapper for tests. An app started with `BOOKMARKBRIDGE_HOME` set does not register with Chrome wherever it is, and does not list the registration item in **Needs Your Attention**. With `BOOKMARKBRIDGE_HOME` set, the app also keeps its settings (whether sync is paused and the Chrome profile key) apart from your usual settings, in the domain `com.mjun0812.BookmarkBridge.isolated.<identifier>`. The identifier is the first 16 hexadecimal characters of the SHA-256 of the `BOOKMARKBRIDGE_HOME` value, so each storage path gets its own domain. Set `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` to an absolute path to make the app read and write that file as the Safari bookmarks instead of `~/Library/Safari/Bookmarks.plist`.
 
-GitHub Actions runs the shared scheme tests, verifies the signatures and bundled licenses, and runs the Safari parser and Chrome extension tests. Local checks require Xcode, `jq`, and Node.js. The shared scheme covers tree structure, duplicates, and diffs. It also checks that the app retains observations after failure and handles profile isolation, WAL, and Safari permission errors. Other tests use synthetic trees and temporary plists to verify recovery after interruption, conflict and deletion approval, and two-way sync. An integration test launches the Native Host as a subprocess and sends a length-prefixed message through the UNIX socket to the app.
+A development build started from outside `~/Applications` and `/Applications`, such as a run from Xcode or the `xcodebuild` output directory, does not register with Chrome. The extension then connects through the Native Host of whichever build the existing registration points to, so it may not connect to a build that changed the messages the Native Host decodes. To point the registration to a new build, place that build under `Applications`, for example in `~/Applications/BookmarkBridge/`, and open it.
+
+GitHub Actions runs the shared scheme tests, verifies the signatures of the app and the Native Host inside it, checks the bundled licenses, and runs the Safari parser and Chrome extension tests. Local checks require Xcode, `jq`, and Node.js. The shared scheme covers tree structure, duplicates, and diffs. It also checks that the app retains observations after failure and handles profile isolation, WAL, and Safari permission errors. Other tests use synthetic trees and temporary plists to verify recovery after interruption, conflict and deletion approval, and two-way sync. An integration test launches the Native Host inside the app as a subprocess and sends a length-prefixed message through the UNIX socket to the app.
 
 ```sh
 xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -configuration Debug -destination 'platform=macOS' \
   -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
 codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
-codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridgeNativeHost
+codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost
 scripts/check-safari.sh
 ```
 
@@ -306,7 +300,7 @@ Report bugs on [GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues
 
 ### Checking the app window with a verification instance
 
-`scripts/verify-app.sh` lets you check the sync contents and conflicts in the app window without your real bookmarks. The script starts a verification instance that reads the verification trees (`Tests/Fixtures/verify-*`). It always replaces the storage with `/tmp/bookmarkbridge-verify` and the Safari file with a copy of the baseline tree there. It sends Chrome trees through the built Native Host in the same messages the extension uses, and while the instance runs, it sends the last tree again every 60 seconds. Each subcommand prints its result as one line of JSON, so you can check it with `jq`. The script requires Python 3.
+`scripts/verify-app.sh` lets you check the sync contents and conflicts in the app window without your real bookmarks. The script starts a verification instance that reads the verification trees (`Tests/Fixtures/verify-*`). It always replaces the storage with `/tmp/bookmarkbridge-verify` and the Safari file with a copy of the baseline tree there. It sends Chrome trees through the Native Host inside the built app in the same messages the extension uses, and while the instance runs, it sends the last tree again every 60 seconds. Each subcommand prints its result as one line of JSON, so you can check it with `jq`. The script requires Python 3. The verification instance starts with `BOOKMARKBRIDGE_HOME` set, so it leaves the Chrome registration alone.
 
 The verification instance cannot run alongside your usual BookmarkBridge. `start` stops without changing anything while any BookmarkBridge process is running or while the previous `stop` has not finished. Before verifying, quit your usual BookmarkBridge with **Quit** in its menu, and open it again afterward. The Open at Login registration is not separated from the verification instance, so do not switch **Open at Login** while verifying.
 

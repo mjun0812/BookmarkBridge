@@ -16,13 +16,13 @@ MacアプリはmacOSのアプリ言語設定に、Chrome拡張はChromeの表示
 
 ## ビルドと起動
 
-ソースからアプリとChrome用のNative Hostをビルドする。
+ソースからアプリをビルドする。Chrome用のNative Hostは、アプリの中の `BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost` に入る。
 Xcodeプロジェクトの実行対象はmacOS 14以降で、手動検証はApple SiliconのmacOS 27.2.1とXcode 27.2で行った。
 初回ビルドではSwift Package ManagerがGRDB 6.29.3を取得するため、インターネット接続が必要。
-Chromeに接続する場合はGoogle ChromeとPython 3も用意する。
+Chromeに接続する場合はGoogle Chromeも用意する。
 
 ビルド前にリポジトリを置く場所を決める。Chromeはそのリポジトリの `ChromeExtension/` から拡張を読み込む。
-アプリとNative Hostはビルド後に固定の場所へコピーする。以下の手順では `~/Applications/BookmarkBridge/` を使う。
+ビルドしたアプリは、`~/Applications` か `/Applications` の下へコピーしてから開く。アプリは、この場所から開いたときだけ、自分の中のNative HostをChromeに登録する。以下の手順では `~/Applications/BookmarkBridge/` を使う。
 
 ```sh
 git clone https://github.com/mjun0812/BookmarkBridge.git
@@ -37,43 +37,35 @@ Xcodeで `BookmarkBridge.xcodeproj` を開き、共有スキーム `BookmarkBrid
 
 ## 初回の接続
 
-1. 起動中のBookmarkBridgeを終了する。リポジトリのルートで次のコマンドを実行し、アプリとNative Hostを配置する。
+1. 起動中のBookmarkBridgeを終了する。リポジトリのルートで次のコマンドを実行し、アプリを `~/Applications/BookmarkBridge/` に置く。
 
    ```sh
    products="$PWD/.build/DerivedData/Build/Products/Debug"
    install_dir="$HOME/Applications/BookmarkBridge"
    mkdir -p "$install_dir"
    ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
-   install -m 755 "$products/BookmarkBridgeNativeHost" "$install_dir/BookmarkBridgeNativeHost"
    ```
 
-2. 配置した `BookmarkBridge.app` を引数なしで起動する。メニューの「BookmarkBridgeを開く」でウィンドウを開き、「同期」のページの上部でSafariの読み取りの状態を確認する。
+2. 置いた `BookmarkBridge.app` を引数なしで起動する。アプリは起動すると、Chromeに自分を登録する。端末での登録の操作は要らない。メニューの「BookmarkBridgeを開く」でウィンドウを開き、「同期」のページの上部でSafariの読み取りの状態を確認する。
 
    Safariの読み取りが権限エラーになると、フルディスクアクセスの付け方を示す案内ウィンドウが自動で開く。
    案内ウィンドウの「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオンにする。
-   一覧に無い場合は、追加ボタン(+)から、「Finderで表示」で示された配置済みの `BookmarkBridge.app` を追加する。
+   一覧に無い場合は、追加ボタン(+)から、「Finderで表示」で示された `BookmarkBridge.app` を追加する。
    許可すると、数秒で案内ウィンドウに許可を確認できたと表示され、Safariを読み直す。案内ウィンドウは、その表示の後に自動で閉じる。
    表示が変わらなければ、案内ウィンドウの「BookmarkBridgeを再起動」を押す。
    案内ウィンドウを閉じた後も、権限エラーが続く間は、メニューバーの状態の1行か、「同期」のページの「確認が必要なこと」にある「Safariのブックマークへのアクセスを許可」から開き直せる。
 
-3. 同期に使うChromeプロファイルで `chrome://extensions` を開く。デベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」でリポジトリの `ChromeExtension/` を選ぶ。
-4. リポジトリのルートで、配置したNative Hostの絶対パスを登録する。以下は通常版Chromeのユーザー単位の登録例。試験用ブラウザでは専用の `NativeMessagingHosts` ディレクトリを指定する。
-
-   ```sh
-   scripts/register-native-host.sh \
-     "$HOME/Applications/BookmarkBridge/BookmarkBridgeNativeHost" \
-     "$HOME/Library/Application Support/Google/Chrome/NativeMessagingHosts"
-   ```
-
-5. アプリと拡張のプロファイルキーをそろえる。初期値は両方とも `chrome-default`。
+3. 同期に使うChromeプロファイルで `chrome://extensions` を開く。デベロッパーモードを有効にし、「パッケージ化されていない拡張機能を読み込む」でリポジトリの `ChromeExtension/` を選ぶ。拡張は読み込まれるとすぐにアプリへ連絡する。
+4. アプリと拡張のプロファイルキーをそろえる。初期値は両方とも `chrome-default`。
    変更する場合は、アプリの「設定」のページの「Chromeとの接続」でキーを入力して「選択」を押す。
    拡張の「接続設定」で同じキーを入力する。キーは英数字、ハイフン、アンダースコアで1〜64文字にする。
-6. アプリのメニューの「BookmarkBridgeを開く」でウィンドウを開く。アプリは、起動したときと約2分ごとにSafariを読み取る。
+5. アプリのメニューの「BookmarkBridgeを開く」でウィンドウを開く。アプリは、起動したときと約2分ごとにSafariを読み取る。
    Chromeでは手順3のプロファイルで拡張を開き、「ブックマークを取得してアプリに送信」を押す。
    拡張に受信件数が表示され、アプリの「同期」のページの上部で、両ブラウザに ✓ と項目の数が表示されれば接続できている。
 
 接続できない場合は、「同期」のページの読み取りの状態と「確認が必要なこと」を確認する。
-Chromeの取得状態が更新されない場合は、アプリが起動しているか、拡張を読み込んだプロファイルと両側のキーが正しいかを確認する。登録先とNative Hostの絶対パスも確認する。
+Chromeの取得状態が更新されない場合は、アプリが起動しているか、拡張を読み込んだプロファイルと両側のキーが正しいかを確認する。
+「確認が必要なこと」に「BookmarkBridgeがChromeに登録されていません」が出ている場合は、その説明に従う。
 
 ### 更新・移設後の再接続
 
@@ -83,14 +75,15 @@ Chromeの取得状態が更新されない場合は、アプリが起動して�
 Chromeでの作成の結果を確認できない計画では、中止のボタンの代わりに「結果を確認できないChromeの作成」が出る。Chromeで確かめた内容を「Chromeで確認した結果」に入力し、「確認結果を記録して計画を保留終了」を押す。
 以前の版で選んだフォルダの組、同期の基準、除外ルールは引き継がない。更新の後は、両ブラウザの読み取りが済んでから「同期」のページのスイッチをオンにし、最初の同期から始める。
 
-更新時はアプリを終了し、固定の場所にあるアプリとNative Hostを新しいビルドで置き換える。同じ絶対パスにNative Hostを置く場合、登録はそのまま使える。
+更新時はアプリを終了し、`Applications` の下にあるアプリを新しいビルドで置き換える。同じ場所に置けば、Chromeの登録はそのまま使える。
 拡張を更新した場合は対象プロファイルの `chrome://extensions` で再読み込みする。`ChromeExtension/` の場所を移した場合は、新しいディレクトリを読み込む。
 アプリの更新や移設後にSafariの権限エラーが出たら、案内ウィンドウに沿って現在のアプリの許可を確認し、再起動する。
 
-Native Hostを移した場合は、登録先の `com.mjun0812.bookmarkbridge.json` を確認して別の場所に移す。登録スクリプトは既存ファイルがあると停止する。
-手順4のコマンドを新しいNative Hostの絶対パスで実行する。
+アプリを別の `Applications` の下へ移した場合は、移した先で開き直す。アプリが、Chromeの登録を移した先のアプリへ書き換える。
+以前の版で端末から作ったChromeの登録も、アプリを最初に起動したときに置き換わる。
+以前の版でアプリと別に置いた `~/Applications/BookmarkBridge/BookmarkBridgeNativeHost` は、置き換わった後は使われないので削除してよい。
 
-更新や移設が終わったら、アプリを起動し、手順6で再接続を確認する。
+更新や移設が終わったら、アプリを起動し、手順5で再接続を確認する。
 
 ## Safariの取得
 
@@ -113,7 +106,10 @@ Chrome Web Storeへの登録は不要。リポジトリの `ChromeExtension/` �
 アプリで計画が承認済みか、自動反映の条件を満たしていれば、拡張はブックマークAPIで変更を適用する。
 
 拡張IDは `hgimejephbekmgjfehlmgafofnamihog`、ホスト名は `com.mjun0812.bookmarkbridge`。
-ホストの登録スクリプトは `allowed_origins` にこのIDの拡張だけを登録する。登録ファイルがすでにあれば処理を中止する。
+アプリは、`~/Applications` か `/Applications` の下から起動するたびに、通常版のGoogle Chromeのユーザー単位の場所 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/` に `com.mjun0812.bookmarkbridge.json` を置く。
+この登録は、起動したアプリの中のNative Hostを指し、`allowed_origins` にはこのIDの拡張だけを入れる。すでに同じ内容があれば書き直さず、内容が違えば置き換える。
+Chromeは拡張が連絡するたびに登録を読むので、登録の後にChromeを再起動しなくても、拡張の次の連絡でつながる。
+通常版のGoogle Chrome以外のブラウザ(Beta、Canary、Chromiumなど)には登録しない。
 P0の拡張も同じIDなので、同じプロファイルへ同時に読み込まない。
 プロファイルを切り替えるときは別のキーを指定し、以前のプロファイルの拡張からの送信を止める。
 キーは利用者がプロファイルを区別するために付ける。Chromeによるプロファイル認証は行わない。
@@ -126,7 +122,7 @@ Chromeの管理ポリシーで開発用拡張やNative Messagingが制限され�
 メニューバーのメニューは、状態の1行と、「BookmarkBridgeを開く」「今すぐ同期」「同期を一時停止」「終了」の4項目からなる。
 状態の1行には、いちばん優先する事柄を1つだけ表示する。対応の要る事柄があればその内容を表示する。無ければ「一時停止中」「同期はオフです」「Chromeの接続を待っています」「同期しています…」「同期済み · 最終同期 時刻」のうち、当てはまるものを表示する。
 対応が要るときは、メニューバーのアイコンが本から注意の印に変わる。このときに状態の1行を押すと、「同期」のページを開く。Safariへのアクセスの許可が要るときは、許可の案内ウィンドウを開く。
-Chromeの接続を待っているとき、一時停止中、同期がオフのとき(Chromeとの接続や、同期するChromeのフォルダが変わってオフに戻ったときを含む)、対応付けを決められない項目があるだけのときは、アイコンを変えない。
+Chromeの接続を待っているとき、BookmarkBridgeがChromeに登録されていないとき、一時停止中、同期がオフのとき(Chromeとの接続や、同期するChromeのフォルダが変わってオフに戻ったときを含む)、対応付けを決められない項目があるだけのときは、アイコンを変えない。
 アプリの画面の「最終同期」は、両ブラウザが一致していると最後に確かめた時刻である。変更が無いことを確かめたときも進む。
 
 「BookmarkBridgeを開く」は「同期」のページを開く。「今すぐ同期」はSafariを読み直す。Chromeとの同期は、Chrome拡張の次の確認(約2分以内)で行う。
@@ -139,15 +135,16 @@ Chromeの接続を待っているとき、一時停止中、同期がオフの�
 1. BookmarkBridgeを開始できない
 2. Safariへのアクセスの許可、またはSafariを読み取れない
 3. Chromeの拡張の確認(読み取れない、再読み込みが要る)
-4. ブックマークが大きく減った読み取りの確認
-5. 結果を確認できないChromeの作成
-6. 同期を止めている失敗(同期済みの項目が同期の対象の外へ移された、など)
-7. Safariの終了
-8. ルートのフォルダを決められない
-9. Chromeとの接続、または同期するChromeのフォルダが変わった(オンにすると、最初の同期からやり直す)
-10. 競合の選択と、同期する前に直す必要がある項目
-11. 削除の確認、最初の同期の確認、そのほかの承認
-12. 対応付けを決められない項目
+4. BookmarkBridgeがChromeに登録されていない(`Applications` の外から起動した、登録のファイルを書けなかった)
+5. ブックマークが大きく減った読み取りの確認
+6. 結果を確認できないChromeの作成
+7. 同期を止めている失敗(同期済みの項目が同期の対象の外へ移された、など)
+8. Safariの終了
+9. ルートのフォルダを決められない
+10. Chromeとの接続、または同期するChromeのフォルダが変わった(オンにすると、最初の同期からやり直す)
+11. 競合の選択と、同期する前に直す必要がある項目
+12. 削除の確認、最初の同期の確認、そのほかの承認
+13. 対応付けを決められない項目
 
 読み取りに失敗したときは、それより前の同期の確認から来た案内を消し、読み取りの失敗を先に表示する。
 競合や削除のように内容を見る必要がある項目は、その場に内容と操作を表示する。承認のボタンは、確認が必要なことの一覧の最後に1つだけ置く。押せないときは、その理由をボタンの隣に表示する。
@@ -403,8 +400,8 @@ Chrome拡張は取得したデータをNative Host経由で同じMac上のアプ
 
 1. 「設定」のページで「ログイン時に起動」をオフにし、BookmarkBridgeを終了する。
 2. Chromeの `chrome://extensions` からBookmarkBridge拡張を削除する。
-3. 登録先の `com.mjun0812.bookmarkbridge.json` を削除する。通常版Chromeの登録先は `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`。
-4. ビルドしたアプリとNative Hostを削除する。フルディスクアクセスを許可した場合は、システム設定からBookmarkBridgeの許可を取り消す。
+3. アプリがChromeに置いた登録 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json` を削除する。
+4. `Applications` の下に置いたアプリを削除する。以前の版でアプリと別に置いたNative Hostがあれば、それも削除する。フルディスクアクセスを許可した場合は、システム設定からBookmarkBridgeの許可を取り消す。
 
 観測、同期の記録、反映前のバックアップも消す場合は、必要なバックアップを書き出してアプリを終了する。その後、`~/Library/Application Support/BookmarkBridge/` を削除する。
 アプリで反映したブックマークはブラウザの画面で管理する。
@@ -414,23 +411,28 @@ Chrome拡張は取得したデータをNative Host経由で同じMac上のアプ
 試験用に保存先を分ける場合は、アプリとNative Hostの両方で `BOOKMARKBRIDGE_HOME` に同じ絶対パスを指定する。
 UNIXソケットの制限があるため、保存先と `/bridge.sock` を合わせて103バイト以内のパスを使う。
 通常のChrome登録では環境変数を渡せないため、試験用のホスト起動ラッパーが必要になる。
+`BOOKMARKBRIDGE_HOME` を指定したアプリは、置き場所にかかわらずChromeに登録せず、「確認が必要なこと」にも登録の項目を出さない。
 `BOOKMARKBRIDGE_HOME` を指定すると、設定(同期の一時停止の状態とChromeのプロファイルキー)も、普段の設定とは別の領域 `com.mjun0812.BookmarkBridge.isolated.<識別子>` に保存する。
 識別子は `BOOKMARKBRIDGE_HOME` の値のSHA-256を16進で表した先頭16文字なので、保存先ごとに領域が分かれる。
 アプリに `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` で絶対パスを指定すると、`~/Library/Safari/Bookmarks.plist` の代わりにそのファイルをSafariのブックマークとして読み書きする。
 
-GitHub Actionsでは共有スキームのテスト、アプリとNative Hostの署名検証、ライセンスの同梱確認、Safariパーサーの検証、Chrome拡張のテストを実行する。
+`~/Applications` と `/Applications` の外から起動した開発用のビルド(Xcodeの実行や `xcodebuild` の出力先)は、Chromeに登録しない。
+このとき拡張は、すでにある登録が指す別のビルドのNative Hostを通してつながるので、Native Hostが解読するメッセージの形を変えたビルドではつながらないことがある。
+登録を新しいビルドへ向けるには、そのビルドを `~/Applications/BookmarkBridge/` などの `Applications` の下へ置いて起動する。
+
+GitHub Actionsでは共有スキームのテスト、アプリとアプリの中のNative Hostの署名検証、ライセンスの同梱確認、Safariパーサーの検証、Chrome拡張のテストを実行する。
 ローカルで同じ手順を実行するにはXcode、`jq`、Node.jsが必要。
 
 共有スキームのテストでは階層、重複、差分、失敗後の観測の保持、プロファイルの分離、WAL、Safariの権限拒否を確認する。
 合成ツリーと一時plistを使い、同期が中断した後の再開、競合と削除の承認、両方向への反映も確認する。
-統合テストではNative Hostを子プロセスとして起動し、長さ付きメッセージをUNIXソケット経由でアプリが受信するまでを確認する。
+統合テストではアプリの中のNative Hostを子プロセスとして起動し、長さ付きメッセージをUNIXソケット経由でアプリが受信するまでを確認する。
 
 ```sh
 xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -configuration Debug -destination 'platform=macOS' \
   -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
 codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
-codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridgeNativeHost
+codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost
 scripts/check-safari.sh
 ```
 
@@ -456,9 +458,10 @@ Safariの読み取りとChrome Native Messagingの初期検証については、
 `scripts/verify-app.sh` を使うと、実際のブックマークを使わずに、同期の内容と競合を画面で確かめられる。
 このスクリプトは、検証用の木(`Tests/Fixtures/verify-*`)を読む検証用のインスタンスを起動する。
 保存先は `/tmp/bookmarkbridge-verify` に、Safariのファイルはそこへコピーした基準の木に、必ず差し替える。
-Chromeの木は、ビルドしたNative Hostを通して拡張と同じ形のメッセージで送り、起動中は最後に送った木を60秒ごとに送り直す。
+Chromeの木は、ビルドしたアプリの中のNative Hostを通して拡張と同じ形のメッセージで送り、起動中は最後に送った木を60秒ごとに送り直す。
 各サブコマンドは結果を1行のJSONで出すので、`jq` で確かめられる。
 実行にはPython 3が必要。
+検証用のインスタンスは `BOOKMARKBRIDGE_HOME` を指定して起動するので、Chromeの登録に触れない。
 
 検証用のインスタンスは、普段のBookmarkBridgeと同時には動かせない。
 `start` は、BookmarkBridgeのプロセスが動いているときと、前回の `stop` が済んでいないときは、何も変えずに止まる。

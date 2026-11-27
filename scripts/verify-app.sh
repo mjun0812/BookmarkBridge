@@ -89,7 +89,7 @@ def observations():
 
 
 def send_chrome(app, source, kind):
-    """Sends the tree in `source` through the built Native Host, the same path and framing the extension uses.
+    """Sends the tree in `source` through the Native Host inside the app, the same path and framing the extension uses.
     The resender and the chrome subcommand both send and record, so one waits for the other.
     The tree is read only after the lock, so a resend that waited never sends a tree older than the one just sent."""
     with open(home / 'chrome.lock', 'w') as lock:
@@ -99,7 +99,7 @@ def send_chrome(app, source, kind):
             'protocolVersion': 1, 'requestId': str(uuid.uuid4()).upper(), 'type': kind, 'profileKey': 'chrome-default',
             'payload': {'nodes': tree}, 'installationID': installation_id, 'executionProtocol': 3,
         }).encode()
-        result = subprocess.run([str(pathlib.Path(app).parent / 'BookmarkBridgeNativeHost'), 'chrome-extension://hgimejephbekmgjfehlmgafofnamihog/'],
+        result = subprocess.run([str(pathlib.Path(app) / 'Contents/MacOS/BookmarkBridgeNativeHost'), 'chrome-extension://hgimejephbekmgjfehlmgafofnamihog/'],
                                 input=struct.pack('=I', len(message)) + message, capture_output=True,
                                 env=dict(os.environ, BOOKMARKBRIDGE_HOME=str(home)), timeout=30)
         if result.returncode != 0 or len(result.stdout) < 4:
@@ -113,8 +113,8 @@ def send_chrome(app, source, kind):
 if command == 'start':
     app = pathlib.Path(arguments[0]).resolve()
     executable = app / 'Contents/MacOS/BookmarkBridge'
-    if not executable.exists() or not (app.parent / 'BookmarkBridgeNativeHost').exists():
-        fail(f'{app} is not a built BookmarkBridge.app next to BookmarkBridgeNativeHost.')
+    if not executable.exists() or not (app / 'Contents/MacOS/BookmarkBridgeNativeHost').exists():
+        fail(f'{app} is not a built BookmarkBridge.app with BookmarkBridgeNativeHost inside it.')
     if subprocess.run(['pgrep', '-x', 'BookmarkBridge'], capture_output=True).returncode == 0:
         fail('BookmarkBridge is running. Quit it from its menu before starting the verification instance.')
     if os.path.lexists(home):
