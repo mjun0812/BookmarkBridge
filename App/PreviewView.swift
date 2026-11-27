@@ -131,16 +131,24 @@ private struct BookmarksPage: View {
 }
 
 /// Read failures and what to do about them appear on the Sync page, so the header only states the read itself.
+/// Its two lines never wrap, so the panes side by side keep the same header height and their contents start level.
 private struct SourceHeader: View {
     let source: BrowserSource
     let state: SourceViewState
+    var showsSavedData = false
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(source.label).font(.title2.weight(.semibold))
-            Label(state.summary, systemImage: state.summaryIcon)
-                .foregroundStyle(state.summaryColor)
-                .font(.callout)
+            HStack(spacing: 8) {
+                Label(state.summary, systemImage: state.summaryIcon)
+                    .foregroundStyle(state.summaryColor)
+                    .help(state.summary)
+                if showsSavedData { Text("Showing last saved data").foregroundStyle(.orange).fixedSize() }
+            }
+            .font(.callout)
         }
+        .lineLimit(1)
+        .truncationMode(.middle)
     }
 }
 
@@ -168,9 +176,9 @@ private struct BrowserPane: View {
     let base: BrowserSource
     var body: some View {
         VStack(alignment: .leading) {
-            SourceHeader(source: source, state: state)
+            SourceHeader(source: source, state: state, showsSavedData: state.observation != nil && !state.canPreview)
+            Divider()
             if let snapshot = state.observation?.current {
-                if !state.canPreview { Text("Showing last saved data").foregroundStyle(.orange) }
                 if let diff {
                     let differing = source == .safari ? diff.safari : diff.chrome
                     if differing.isEmpty {
@@ -329,18 +337,23 @@ private struct HistoryPage: View {
             if rows.isEmpty, model.syncEvents != nil, !loadFailed {
                 Text("No syncs yet.").foregroundStyle(.secondary)
             }
-            LazyVStack(alignment: .leading, spacing: 0) {
+            LazyVStack(alignment: .leading, spacing: 20) {
                 ForEach(days(rows), id: \.day) { day in
-                    Text(title(of: day.day)).font(.headline).foregroundStyle(.secondary).padding(.top, 12).padding(.bottom, 4)
-                    ForEach(day.rows) { row in
-                        switch row {
-                        case .sync(let planID, let date, let status, let events):
-                            if let run = model.applyHistory.first(where: { $0.id == planID }) {
-                                SyncHistoryRowView(model: model, run: run, date: date, status: status, events: events)
+                    TitledSection(title: Text(title(of: day.day))) {
+                        GroupBox {
+                            LazyVStack(alignment: .leading, spacing: 0) {
+                                ForEach(Array(day.rows.enumerated()), id: \.element.id) { index, row in
+                                    if index > 0 { Divider() }
+                                    switch row {
+                                    case .sync(let planID, let date, let status, let events):
+                                        if let run = model.applyHistory.first(where: { $0.id == planID }) {
+                                            SyncHistoryRowView(model: model, run: run, date: date, status: status, events: events)
+                                        }
+                                    case .event(let entry, let count, let firstAt): HistoryEventRow(entry: entry, count: count, firstAt: firstAt)
+                                    }
+                                }
                             }
-                        case .event(let entry, let count, let firstAt): HistoryEventRow(entry: entry, count: count, firstAt: firstAt)
                         }
-                        Divider()
                     }
                 }
             }
@@ -787,31 +800,37 @@ private struct AttentionList: View {
     var body: some View {
         let items = model.attention
         if !items.isEmpty {
-            GroupBox("Needs Your Attention") {
-                VStack(alignment: .leading, spacing: 12) {
-                    ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                        if index > 0 { Divider() }
-                        row(item)
-                    }
-                    // The contents are approved as a whole, so one button follows every item that asks for approval.
-                    if model.needsSyncReview, !model.paused {
-                        Divider()
-                        approval
+            TitledSection(title: Text("Needs Your Attention")) {
+                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                    // Each conflict has a card of its own, so the conflicts item is only a line above those cards.
+                    if case .conflicts = item {
+                        heading(item)
+                        action(item)
+                    } else {
+                        GroupBox { row(item).frame(maxWidth: .infinity, alignment: .leading) }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // The contents are approved as a whole, so one button follows every item that asks for approval.
+                if model.needsSyncReview, !model.paused { approval }
             }
         } else if model.bothBrowsersMatch {
-            Label("Everything is in sync", systemImage: "checkmark.circle")
-                .font(.headline).foregroundStyle(.green)
+            GroupBox {
+                Label("Everything is in sync", systemImage: "checkmark.circle")
+                    .font(.headline).foregroundStyle(.green)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
         }
+    }
+
+    private func heading(_ item: SyncAttention) -> some View {
+        Label(item.title, systemImage: item.needsAction ? "exclamationmark.triangle" : "info.circle")
+            .font(.headline)
+            .foregroundStyle(item.needsAction ? Color.orange : .secondary)
     }
 
     private func row(_ item: SyncAttention) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(item.title, systemImage: item.needsAction ? "exclamationmark.triangle" : "info.circle")
-                .font(.headline)
-                .foregroundStyle(item.needsAction ? Color.orange : .secondary)
+            heading(item)
             if case .unmatched = item, let preview = model.applyPlan?.sync?.preview {
                 unmatchedItems(preview.unmatched, explanation: item.detail)
             } else if let detail = item.detail {
@@ -892,8 +911,8 @@ private struct AttentionList: View {
     }
 
     private func conflicts(_ conflicts: [SyncConflict]) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(conflicts) { ConflictView(model: model, conflict: $0) }
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(conflicts) { conflict in GroupBox { ConflictView(model: model, conflict: conflict) } }
         }
     }
 
@@ -957,11 +976,13 @@ private struct SettingsPage: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                GroupBox("What Syncs") {
-                    Text("Sync covers everything in Favorites and the Bookmarks Menu in Safari, and in the bookmarks bar and Other bookmarks in Chrome. Use exclusion rules to leave out folders, URLs, or domains.")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 24) {
+                TitledSection(title: Text("What Syncs")) {
+                    GroupBox {
+                        Text("Sync covers everything in Favorites and the Bookmarks Menu in Safari, and in the bookmarks bar and Other bookmarks in Chrome. Use exclusion rules to leave out folders, URLs, or domains.")
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
                 if let scope = model.scope {
                     IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? []).id(scope.id)
@@ -974,48 +995,52 @@ private struct SettingsPage: View {
     }
 
     private var chromeConnection: some View {
-        GroupBox("Chrome Connection") {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    TextField("Chrome Profile Key", text: $model.profileInput)
-                        .font(.system(.body, design: .monospaced))
-                    Button("Select") { Task { await model.selectProfile() } }
-                }
-                .frame(maxWidth: 460)
-                Text("Set the same key in the Chrome extension’s connection settings, then send bookmarks to the app.")
-                    .foregroundStyle(.secondary)
-                if let error = model.chrome.error {
-                    Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red)
-                }
-                DisclosureGroup("Details") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Selected key  \(model.profile)").textSelection(.enabled)
-                        if let identity = model.installationID {
-                            Text("Connected extension ID  \(identity.uuidString)").textSelection(.enabled)
-                        }
+        TitledSection(title: Text("Chrome Connection")) {
+            GroupBox {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        TextField("Chrome Profile Key", text: $model.profileInput)
+                            .font(.system(.body, design: .monospaced))
+                        Button("Select") { Task { await model.selectProfile() } }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 4)
+                    .frame(maxWidth: 460)
+                    Text("Set the same key in the Chrome extension’s connection settings, then send bookmarks to the app.")
+                        .foregroundStyle(.secondary)
+                    if let error = model.chrome.error {
+                        Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red)
+                    }
+                    DisclosureGroup("Details") {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Selected key  \(model.profile)").textSelection(.enabled)
+                            if let identity = model.installationID {
+                                Text("Connected extension ID  \(identity.uuidString)").textSelection(.enabled)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 4)
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private var startup: some View {
         // Explanations and the System Settings button are only useful when the switch alone cannot settle the state.
         let needsSystemSettings = model.loginStatus == .requiresApproval || model.loginStatus == .notFound
-        return GroupBox("Startup") {
-            VStack(alignment: .leading, spacing: 8) {
-                Toggle("Open at Login", isOn: Binding(get: { model.loginEnabled }, set: { value in Task { await model.setLoginEnabled(value) } }))
-                    .toggleStyle(.switch)
-                if needsSystemSettings { Text(model.loginDescription).foregroundStyle(.secondary) }
-                if let error = model.loginError { Text(error).foregroundStyle(.red) }
-                if needsSystemSettings || model.loginError != nil {
-                    Button("Open Login Items Settings") { model.openLoginSettings() }
+        return TitledSection(title: Text("Startup")) {
+            GroupBox {
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle("Open at Login", isOn: Binding(get: { model.loginEnabled }, set: { value in Task { await model.setLoginEnabled(value) } }))
+                        .toggleStyle(.switch)
+                    if needsSystemSettings { Text(model.loginDescription).foregroundStyle(.secondary) }
+                    if let error = model.loginError { Text(error).foregroundStyle(.red) }
+                    if needsSystemSettings || model.loginError != nil {
+                        Button("Open Login Items Settings") { model.openLoginSettings() }
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -1028,51 +1053,67 @@ private struct IgnoreRulesView: View {
 
     var body: some View {
         let candidates = model.ignoreFolderCandidates
-        GroupBox("Exclude from Sync") {
-            VStack(alignment: .leading, spacing: 10) {
-                if model.applyHistory.contains(where: { $0.status == "prepared" }) {
-                    Text("Complete or cancel the approved plan to edit rules.")
-                        .foregroundStyle(.secondary)
-                }
-                HStack {
-                    Picker("Folder", selection: $folder) {
-                        Text("Select a Folder").tag(SyncIgnoreRule?.none)
-                        ForEach(candidates, id: \.self) { rule in
-                            Text(rule.label).tag(Optional(rule))
-                        }
+        TitledSection(title: Text("Exclude from Sync")) {
+            GroupBox {
+                VStack(alignment: .leading, spacing: 10) {
+                    if model.applyHistory.contains(where: { $0.status == "prepared" }) {
+                        Text("Complete or cancel the approved plan to edit rules.")
+                            .foregroundStyle(.secondary)
                     }
-                    Button("Add") {
-                        guard let folder else { return }
-                        Task { if await model.editIgnoreRule(folder, adding: true) { self.folder = nil } }
-                    }
-                    .disabled(folder.map { !candidates.contains($0) } ?? true)
-                    .accessibilityLabel(String(localized: "Add Folder Exclusion"))
-                }
-                HStack {
-                    TextField("URL or Domain", text: $pattern, prompt: Text("*.example.com"))
-                    Button("Add") {
-                        Task { if await model.addIgnorePattern(pattern) { pattern = "" } }
-                    }
-                    .disabled(pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .accessibilityLabel(String(localized: "Add URL or Domain Exclusion"))
-                }
-                ForEach(rules, id: \.self) { rule in
-                    Divider()
                     HStack {
-                        if case .folder = rule {
-                            Label(rule.label, systemImage: "folder").textSelection(.enabled)
-                        } else {
-                            Label(rule.label, systemImage: "link").textSelection(.enabled)
+                        Picker("Folder", selection: $folder) {
+                            Text("Select a Folder").tag(SyncIgnoreRule?.none)
+                            ForEach(candidates, id: \.self) { rule in
+                                Text(rule.label).tag(Optional(rule))
+                            }
                         }
-                        Spacer()
-                        Button("Delete") { Task { await model.editIgnoreRule(rule, adding: false) } }
-                            .accessibilityLabel(String(localized: "Delete exclusion rule \(rule.label)"))
+                        Button("Add") {
+                            guard let folder else { return }
+                            Task { if await model.editIgnoreRule(folder, adding: true) { self.folder = nil } }
+                        }
+                        .disabled(folder.map { !candidates.contains($0) } ?? true)
+                        .accessibilityLabel(String(localized: "Add Folder Exclusion"))
+                    }
+                    HStack {
+                        TextField("URL or Domain", text: $pattern, prompt: Text("*.example.com"))
+                        Button("Add") {
+                            Task { if await model.addIgnorePattern(pattern) { pattern = "" } }
+                        }
+                        .disabled(pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityLabel(String(localized: "Add URL or Domain Exclusion"))
+                    }
+                    ForEach(rules, id: \.self) { rule in
+                        Divider()
+                        HStack {
+                            if case .folder = rule {
+                                Label(rule.label, systemImage: "folder").textSelection(.enabled)
+                            } else {
+                                Label(rule.label, systemImage: "link").textSelection(.enabled)
+                            }
+                            Spacer()
+                            Button("Delete") { Task { await model.editIgnoreRule(rule, adding: false) } }
+                                .accessibilityLabel(String(localized: "Delete exclusion rule \(rule.label)"))
+                        }
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .disabled(!model.canEditIgnoreRules)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .disabled(!model.canEditIgnoreRules)
         }
+    }
+}
+
+/// A heading above the cards it covers. A GroupBox label is set smaller than the body text, so sections title their cards from outside instead.
+private struct TitledSection<Content: View>: View {
+    let title: Text
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            title.font(.title3.weight(.semibold))
+            content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
