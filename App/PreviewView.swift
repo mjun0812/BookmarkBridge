@@ -253,6 +253,8 @@ private struct TreeRow: View {
             if let url = node.url { Text(url).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
         }
         .padding(.vertical, 3)
+        // The tint spans the whole row, so its right edge lines up from row to row instead of ending with each title.
+        .frame(maxWidth: .infinity, alignment: .leading)
         // Negative padding lets the tint reach past the content without shifting differing rows against their uncolored ancestors.
         .background {
             if let mark { RoundedRectangle(cornerRadius: 5).fill(mark.tint.opacity(0.12)).padding(.horizontal, -6) }
