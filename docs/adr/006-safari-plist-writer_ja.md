@@ -18,4 +18,4 @@ Writerは `BookmarksBar` と `BookmarksMenu` の配下を境界とし、項目�
 
 ## P3のGo判定
 
-2026-11-20に、作者は普段使いのMacとiPhoneでの実データ検証をもとにP3をGoと判定した。この判断を受け、通常起動でSafariへの書き戻しを有効にする。検証の範囲、手順書の基準に達していない点、未確認事項は検証記録に記載する。 [P3の実データ検証とGo判定](../p3-safari-plist-verification_ja.md#p3の実データ検証とgo判定)
+2026-11-20に、作者は普段使いのMacとiPhoneでの実データ検証をもとにP3をGoと判定した。この判断を受け、Safariへの書き戻しを有効にする。検証の範囲、手順書の基準に達していない点、未確認事項は検証記録に記載する。 [P3の実データ検証とGo判定](../p3-safari-plist-verification_ja.md#p3の実データ検証とgo判定)

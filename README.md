@@ -26,16 +26,6 @@ xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
 
 You can also open `BookmarkBridge.xcodeproj` in Xcode and run the shared `BookmarkBridge` scheme. The remaining commands use the build output directory above. The app uses ad hoc signing for local development and runs without App Sandbox.
 
-## Sample Mode
-
-Quit any running instance of BookmarkBridge and launch Sample Mode to explore the app window. Choose **Open BookmarkBridge** from the book icon in the menu bar. Sample Mode stores observations for the `sample` profile and uses the bundled [synthetic Safari plist](Tests/Fixtures/safari-sample.plist) and [Chrome test tree](P0/fixtures/chrome-get-tree.json).
-
-```sh
-open .build/DerivedData/Build/Products/Debug/BookmarkBridge.app --args --sample
-```
-
-The bundled data appears on the **Bookmarks** page of the window. Repeated reads of the same bundled data show no changes in **Recent Changes in Each Browser** on the **History** page. Sample Mode runs without Safari permissions or the Chrome extension. Sample Mode does not show the sync switch on the **Sync** page. Connect both browsers in regular mode to review sync contents, resolve conflicts, or see the results of an approved sync.
-
 ## First connection
 
 1. Quit any running instance of BookmarkBridge. Run the following from the repository root to install the app and Native Host.
@@ -82,11 +72,11 @@ Quit the app before replacing the installed app and Native Host with a new build
 
 If you moved the Native Host, locate `com.mjun0812.bookmarkbridge.json` in the registration directory and move it aside. The registration script stops if a registration file already exists. Repeat step 4 with the new absolute path.
 
-After the update or move, launch the app in regular mode and repeat step 6 to check the connection.
+After the update or move, launch the app and repeat step 6 to check the connection.
 
 ## Reading Safari
 
-In regular mode with sync unpaused, the app reads `~/Library/Safari/Bookmarks.plist` about every two minutes and when the Mac wakes. While sync is on, **Sync Now** in the menu reads the file right away. While sync is paused, **Check Current Contents** on the **Sync** page reads it. The app compares file size, modification time, and file number before and after the read.
+While sync is not paused, the app reads `~/Library/Safari/Bookmarks.plist` about every two minutes and when the Mac wakes. While sync is on, **Sync Now** in the menu reads the file right away. While sync is paused, **Check Current Contents** on the **Sync** page reads it. The app compares file size, modification time, and file number before and after the read.
 
 If access is missing, the app shows it in the menu bar status line and in **Needs Your Attention** on the **Sync** page, and opens the access guide with the steps to grant access. Safari uses a private plist format. When the app encounters unknown items, it pauses comparison updates until it can read the input successfully.
 
@@ -211,13 +201,13 @@ When you remove a rule or an item no longer matches in either browser, the app c
 
 ### Writing to Safari
 
-In regular mode, Safari writeback is enabled under Favorites and the Bookmarks Menu. Sample Mode reads only bundled data. See the [P3 verification results](docs/p3-safari-plist-verification.md#p3-verification-with-real-data-and-go-decision).
+Safari writeback is enabled under Favorites and the Bookmarks Menu. See the [P3 verification results](docs/p3-safari-plist-verification.md#p3-verification-with-real-data-and-go-decision).
 
 Quit Safari before applying changes to it. The app copies the original plist into `Safari Backups/` and replaces the file atomically with updated bookmarks and `Sync.Changes`. The **History** page shows results verified by reading both browsers again on the Mac. To verify sync to an iPhone or iPad, check each device.
 
 ## Running in the background and pausing
 
-**Open at Login** is disabled by default. To enable it, place the app in a fixed location and turn on **Open at Login** on the **Settings** page. The switch reflects the `SMAppService.mainApp` registration status. Only when macOS needs your approval, the app cannot be found, or registration fails does an explanation and **Open Login Items Settings** appear below the switch. Use **Open Login Items Settings** to check approval. Sample Mode leaves the registration alone.
+**Open at Login** is disabled by default. To enable it, place the app in a fixed location and turn on **Open at Login** on the **Settings** page. The switch reflects the `SMAppService.mainApp` registration status. Only when macOS needs your approval, the app cannot be found, or registration fails does an explanation and **Open Login Items Settings** appear below the switch. Use **Open Login Items Settings** to check approval.
 
 Turning the switch off, or choosing **Pause Sync** from the menu, pauses sync, and the pause stays in effect across app restarts. While paused, the app sends no new writes and does not read Safari on schedule, so it does not make sync contents. **Check Current Contents** on the **Sync** page reads Safari again and shows what would sync on resume, with the number of conflicts, changes to fix, and deletions if there are any. Those contents cannot be approved. Pausing marks the Chrome read stale, so until Chrome’s next read arrives, within about 2 minutes, the page says it is waiting beside the button. To resume, turn the switch on or choose **Resume Sync** from the menu, and wait for fresh reads. If the Chrome connection changed while paused, turning the switch on only resumes. Turn it on again after both browsers are read to start a first sync. Commands already sent can finish while paused, so check the **History** page and the current Chrome state. Chrome must be open with the extension running to refresh Chrome and resume sync.
 
@@ -308,12 +298,6 @@ The sync tests run the actual planner and SQLite store and check comparisons aft
 node --check ChromeExtension/service-worker.js
 node --check ChromeExtension/popup.js
 node Tests/ChromeApplyTests.js
-```
-
-To check that Sample Mode opens, log in to macOS, make sure Python 3 is installed, and run the following script. The app stores synthetic data in a temporary directory.
-
-```sh
-scripts/check-app.sh .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
 ```
 
 See the [P0 verification notes](docs/p0.md) for the initial Safari read and Chrome Native Messaging checks and the [plist writeback instructions](docs/p3-safari-plist-verification.md) for running the Safari Writer in an isolated environment.

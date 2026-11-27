@@ -31,7 +31,7 @@ final class BidirectionalSyncTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set("private-profile-key", forKey: "chromeProfile")
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: plist, sample: false)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: plist)
         await model.refreshSafari()
         _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
         await model.enableSync()
@@ -51,7 +51,7 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(finished.syncPhase, .synced)
         XCTAssertEqual(try Data(contentsOf: plist), original)
 
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: plist, sample: false)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: plist)
         let entries = try XCTUnwrap(reopened.syncEvents).entries()
         XCTAssertFalse(entries.contains { entry in
             switch entry.event {

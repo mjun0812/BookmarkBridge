@@ -347,20 +347,16 @@ final class PreviewModel: ObservableObject {
     private let coordinator: (any ObservationRepository)?
     private let defaults: UserDefaults
     private let safariURL: URL
-    let safariWritebackEnabled: Bool
     private var chromeGeneration = UUID()
     private var server: IPCServer?
-    let sample: Bool
-    private var safariKey: SourceKey { SourceKey(source: .safari, profile: sample ? "sample" : "default") }
-    private var chromeKey: SourceKey { SourceKey(source: .chrome, profile: sample ? "sample" : profile) }
+    private let safariKey = SourceKey(source: .safari, profile: "default")
+    private var chromeKey: SourceKey { SourceKey(source: .chrome, profile: profile) }
 
-    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = BridgePaths.defaults, safariURL: URL? = nil, sample: Bool = CommandLine.arguments.contains("--sample"),
+    init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = BridgePaths.defaults, safariURL: URL? = nil,
          isSafariRunning: @escaping @Sendable (URL) -> Bool = { SafariWriter.isSafariRunningForLivePlist($0) }) {
         umask(0o077)
-        self.sample = sample
         self.defaults = defaults
-        safariWritebackEnabled = !sample
-        let monitoringPaused = !sample && defaults.bool(forKey: "monitorPaused")
+        let monitoringPaused = defaults.bool(forKey: "monitorPaused")
         paused = monitoringPaused
         self.safariURL = safariURL ?? BridgePaths.safariBookmarks
         let selectedProfile = defaults.string(forKey: "chromeProfile") ?? "chrome-default"
@@ -369,8 +365,8 @@ final class PreviewModel: ObservableObject {
         if let repository { coordinator = repository; applyCoordinator = nil }
         else {
             do {
-                let target = safariWritebackEnabled ? SafariSyncTarget(url: self.safariURL,
-                    backupDirectory: directory.appendingPathComponent("Safari Backups", isDirectory: true), isSafariRunning: isSafariRunning) : nil
+                let target = SafariSyncTarget(url: self.safariURL,
+                    backupDirectory: directory.appendingPathComponent("Safari Backups", isDirectory: true), isSafariRunning: isSafariRunning)
                 let actor = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"), paused: monitoringPaused, safariTarget: target)
                 coordinator = actor
                 applyCoordinator = actor
@@ -388,21 +384,18 @@ final class PreviewModel: ObservableObject {
             safari.observation = try await coordinator.saved(safariKey)
             safari.phase = safari.observation == nil ? .waiting : .saved
             await restoreChromeObservation(generation: chromeGeneration)
-            if !sample {
-                startingIPC = true
-                let server = try IPCServer(path: BridgePaths.socket)
-                server.run { [weak self] data in
-                    guard let self else { return Data() }
-                    return await self.receive(data)
-                }
-                self.server = server
+            startingIPC = true
+            let server = try IPCServer(path: BridgePaths.socket)
+            server.run { [weak self] data in
+                guard let self else { return Data() }
+                return await self.receive(data)
             }
+            self.server = server
         } catch {
             startupError = String(localized: "Could not start the bookmark service. Check whether another copy of BookmarkBridge is running.")
             syncEvents?.record(.error(.startup, startingIPC ? .service : SyncLogReason(error)))
         }
         if !paused { await refreshSafari() }
-        if sample { await loadChromeSample(); return }
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.wake() }
         }
@@ -434,9 +427,9 @@ final class PreviewModel: ObservableObject {
         safari.error = nil
         safari.pendingDrop = nil
         safari.needsFullDiskAccess = false
-        let url = sample ? Bundle.main.url(forResource: "safari-sample", withExtension: "plist")! : safariURL
+        let url = safariURL
         let key = safariKey
-        let apply = sample ? nil : applyCoordinator
+        let apply = applyCoordinator
         let task = Task {
             let tree = try await Task.detached { try SafariReader.read(url, requireBookmarks: apply == nil) }.value
             if let apply { return try await apply.ingestForSync(tree, for: key) }
@@ -618,7 +611,7 @@ final class PreviewModel: ObservableObject {
     /// Sync is on and nothing is left to sync: the current contents change nothing, or, while there are none, the latest sync
     /// check found both browsers matching.
     var bothBrowsersMatch: Bool {
-        guard !sample, !paused, syncScopeMatches, chrome.canPreview, approvedRun == nil, !buildingSyncContents else { return false }
+        guard !paused, syncScopeMatches, chrome.canPreview, approvedRun == nil, !buildingSyncContents else { return false }
         if let plan = applyPlan { return !plan.hasChanges && !needsSyncReview }
         return pollStatus?.phase == .upToDate || pollStatus?.phase == .synced
     }
@@ -626,7 +619,7 @@ final class PreviewModel: ObservableObject {
     /// Sync is on and changes are on their way: approved and waiting, or small enough to sync at Chrome's next check
     /// without approval.
     var syncInProgress: Bool {
-        guard !sample, !paused, syncScopeMatches, chrome.canPreview else { return false }
+        guard !paused, syncScopeMatches, chrome.canPreview else { return false }
         if approvedRun != nil { return !approvedSyncStopped }
         return applyPlan.map { $0.hasChanges && !needsSyncReview } ?? false
     }
@@ -655,7 +648,6 @@ final class PreviewModel: ObservableObject {
     /// The menu bar's first line: the most urgent item that needs the person, otherwise how sync is doing.
     var statusLine: String {
         if let item = attention.first(where: \.needsAction) { return item.title }
-        if sample { return String(localized: "Sample Mode") }
         switch syncState {
         case .paused: return String(localized: "Sync is paused")
         case .off: return String(localized: "Sync is off")
@@ -679,14 +671,14 @@ final class PreviewModel: ObservableObject {
     /// Turning on while paused only resumes. Turning on otherwise also needs both browsers read and their folders settled,
     /// because it saves the sync scope and starts a first sync when the scope is not this connection's.
     var canToggleSync: Bool {
-        guard !sample, startupError == nil, !busyApplying else { return false }
+        guard startupError == nil, !busyApplying else { return false }
         return paused || syncScopeMatches || canEnableSync
     }
 
     /// Turning sync on waits for a Chrome read that no attention item explains: none has arrived, the last one went stale,
     /// or the extension installation is not known yet. A failed read is listed under Needs Your Attention instead.
     var syncSwitchWaitsForChrome: Bool {
-        !sample && !paused && !syncScopeMatches && chrome.phase != .failed && !(chrome.canPreview && installationID != nil)
+        !paused && !syncScopeMatches && chrome.phase != .failed && !(chrome.canPreview && installationID != nil)
     }
 
     /// One switch for sync: off pauses, on resumes, and on for the first time saves the scope and shows the first sync.
@@ -698,7 +690,6 @@ final class PreviewModel: ObservableObject {
     }
 
     func setPaused(_ value: Bool) async {
-        guard !sample else { return }
         paused = value
         invalidateSyncInputs()
         conflictChoices = [:]
@@ -748,7 +739,6 @@ final class PreviewModel: ObservableObject {
 
     var loginEnabled: Bool { loginStatus == .enabled }
     var loginDescription: String {
-        if sample { return String(localized: "Open at Login is unavailable in Sample Mode.") }
         switch loginStatus {
         case .enabled: return String(localized: "Open at Login is enabled.")
         case .notRegistered: return String(localized: "Open at Login is disabled.")
@@ -757,10 +747,8 @@ final class PreviewModel: ObservableObject {
         @unknown default: return String(localized: "Check the Open at Login status.")
         }
     }
-    var canSetLogin: Bool { !sample }
     func refreshLoginStatus() { loginStatus = SMAppService.mainApp.status }
     func setLoginEnabled(_ value: Bool) async {
-        guard !sample else { return }
         loginError = nil
         do {
             if value { try SMAppService.mainApp.register() }
@@ -771,7 +759,7 @@ final class PreviewModel: ObservableObject {
     }
     func openLoginSettings() { SMAppService.openSystemSettingsLoginItems() }
 
-    var canShowAccessGuide: Bool { !sample && safari.needsFullDiskAccess }
+    var canShowAccessGuide: Bool { safari.needsFullDiskAccess }
 
     func requestAccessGuide() {
         guard canShowAccessGuide else { return }
@@ -804,19 +792,7 @@ final class PreviewModel: ObservableObject {
         NSApp.terminate(nil)
     }
 
-    private func loadChromeSample() async {
-        guard let coordinator else { return }
-        do {
-            let data = try Data(contentsOf: Bundle.main.url(forResource: "chrome-get-tree", withExtension: "json")!)
-            acceptChrome(try await coordinator.ingest(ChromeReader.parse(data), for: chromeKey), identity: nil)
-        } catch {
-            chrome.fail(error)
-            logAcquisitionError(error, browser: .chrome)
-        }
-    }
-
     func selectProfile() async {
-        guard !sample else { return }
         guard profileInput.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil else {
             chrome.phase = .failed
             chrome.error = String(localized: "Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores for the profile key.")
@@ -898,7 +874,7 @@ final class PreviewModel: ObservableObject {
                 log.error("Chrome acquisition failed; comparison stopped")
                 return encodeResponse(message.requestId, type: "readErrorReceived", accepted: true)
             case .applyPoll:
-                guard !sample, !busyApplying, let applyCoordinator, let identity = message.installationID else {
+                guard !busyApplying, let applyCoordinator, let identity = message.installationID else {
                     processingApply = true
                     throw ApplyError.stopped(String(localized: "Sync is applying changes or the live extension installation ID is missing."),
                                              reason: busyApplying ? .applying : .missingInstallation)
@@ -1028,11 +1004,11 @@ final class PreviewModel: ObservableObject {
                                                   accepted: accepted, nodeCount: count, error: error))
     }
 
-    var canReviewSync: Bool { !sample && safari.canPreview && chrome.canPreview && installationID != nil && !busyApplying }
+    var canReviewSync: Bool { safari.canPreview && chrome.canPreview && installationID != nil && !busyApplying }
 
     func pendingDrop(for browser: BrowserSource) -> (drop: AcquisitionDrop, installationID: UUID?)? {
         let state = browser == .safari ? safari : chrome
-        return state.phase == .failed && !sample && applyCoordinator != nil ? state.pendingDrop : nil
+        return state.phase == .failed && applyCoordinator != nil ? state.pendingDrop : nil
     }
 
     func confirmDrop(for browser: BrowserSource, id: UUID) async {
@@ -1107,7 +1083,7 @@ final class PreviewModel: ObservableObject {
 
     /// A build running meanwhile is discarded when the rules change, so editing does not wait for it.
     var canEditIgnoreRules: Bool {
-        !sample && !busyApplying && scope != nil && approvedRun == nil
+        !busyApplying && scope != nil && approvedRun == nil
     }
 
     /// Each root pair itself, then the folders below it in either browser.
@@ -1165,7 +1141,6 @@ final class PreviewModel: ObservableObject {
     }
 
     func restoreApplyState() async {
-        guard !sample else { return }
         do {
             if let state = try await applyCoordinator?.applyState() {
                 let changedScope = scope?.id != state.scope?.id
@@ -1219,7 +1194,7 @@ final class PreviewModel: ObservableObject {
     /// from the last sync that recovery checks before resuming. Pausing marks the Chrome read stale, so the contents may
     /// wait for Chrome's next read; the request stays until sync resumes.
     func checkContentsWhilePaused() async {
-        guard paused, !sample else { return }
+        guard paused else { return }
         pausedContentsRequested = true
         await refreshSafari()
     }
@@ -1236,7 +1211,7 @@ final class PreviewModel: ObservableObject {
     /// The inputs for new contents, or nil while they cannot be made: a read is missing or stale, sync is not on for this
     /// connection, the folders cannot be paired, something else is changing the state, or an approved sync is still waiting.
     private var syncContentsInputs: SyncContentsInputs? {
-        guard !sample, !busyApplying, !paused || pausedContentsRequested, approvedRun == nil, syncEnabled, syncRootIssue == nil,
+        guard !busyApplying, !paused || pausedContentsRequested, approvedRun == nil, syncEnabled, syncRootIssue == nil,
               safari.canPreview, chrome.canPreview, let scope, let installationID,
               let safari = safari.observation?.current, let chrome = chrome.observation?.current else { return nil }
         return SyncContentsInputs(epoch: sourceEpoch, scope: scope, safari: safari, chrome: chrome, installationID: installationID)
@@ -1313,7 +1288,6 @@ final class PreviewModel: ObservableObject {
     }
 
     func cancelSync() async {
-        guard !sample else { return }
         do {
             try await applyCoordinator?.cancelApply()
             pollStatus = nil
@@ -1326,7 +1300,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func closeUncertainCreate(runID: UUID, operationID: UUID, finding: String) async {
-        guard !sample, !busyApplying, let actor = applyCoordinator else { return }
+        guard !busyApplying, let actor = applyCoordinator else { return }
         busyApplying = true
         defer { busyApplying = false }
         do {

@@ -662,15 +662,6 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(diff.chrome, [:])
     }
 
-    func testBundledSampleStillDiffersOnlyByTheSafariRootBookmark() throws {
-        let safari = try store().accept(SafariReader.parse(fixture("safari-sample", "plist")),
-                                        for: SourceKey(source: .safari, profile: "sample")).current
-        let chrome = try store().accept(tree(), for: SourceKey(source: .chrome, profile: "sample")).current
-        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
-        XCTAssertEqual(diff.safari, [try nodeID("12", in: safari): CrossBrowserDiff.Counts(safari: 1, chrome: 0)])
-        XCTAssertEqual(diff.chrome, [:])
-    }
-
     func testSafariParserRecordsFavoritesAndBookmarksMenuAsSyncRoots() throws {
         func list(_ id: String, _ title: String, _ children: [[String: Any]] = []) -> [String: Any] {
             ["WebBookmarkType": "WebBookmarkTypeList", "WebBookmarkUUID": id, "Title": title, "Children": children]
@@ -796,7 +787,7 @@ final class BookmarkTests: XCTestCase {
         let plist = directory.appendingPathComponent("Bookmarks.plist")
         let original = try fixture("safari-sample", "plist")
         try original.write(to: plist)
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: plist, sample: false)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: plist)
         await model.refreshSafari()
 
         let identity = UUID()
@@ -867,7 +858,7 @@ final class BookmarkTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = PreviewModel(directory: directory, defaults: defaults,
-                                 safariURL: directory.appendingPathComponent("Bookmarks.plist"), sample: false)
+                                 safariURL: directory.appendingPathComponent("Bookmarks.plist"))
         func send(accountBar: Bool) async throws -> MessageResponse {
             let account = accountBar ? #"{"id":"20","title":"Bookmarks bar","parentId":"0","folderType":"bookmarks-bar","children":[]},"# : ""
             let nodes = try JSONDecoder().decode([ChromeBookmark].self, from: Data("""
@@ -993,7 +984,7 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         await model.refreshSafari()
         XCTAssertFalse(model.canEnableSync)
         await model.enableSync()
@@ -1029,7 +1020,7 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(plan.sync?.safariEdits.filter { $0.kind == .added }.compactMap(\.after?.title), ["Chrome only"])
         XCTAssertEqual(plan.sync?.chromeEdits.filter { $0.kind == .added }.compactMap(\.after?.title), ["Safari only"])
 
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         await reopened.restoreApplyState()
         XCTAssertEqual(reopened.scope?.id, model.scope?.id)
     }
@@ -1041,7 +1032,7 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         await model.refreshSafari()
         let identity = UUID()
         func send(_ nodes: [ChromeBookmark]) async throws {
@@ -1073,7 +1064,7 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         await model.refreshSafari()
         var message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot, profileKey: model.profile,
                                       payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json"))))
@@ -1096,7 +1087,7 @@ final class BookmarkTests: XCTestCase {
         let excluded = try XCTUnwrap(model.applyPlan?.sync?.preview?.excluded)
         XCTAssertEqual(Set(excluded.filter { $0.browser == .chrome }.map(\.node.externalID)), ["6", "7", "8", "9"])
 
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         await reopened.restoreApplyState()
         XCTAssertEqual(reopened.scope?.ignore?.rules, [folder, .domain("bookmarkbridge.example")])
         let folderRemoved = await reopened.editIgnoreRule(folder, adding: false)
@@ -1113,7 +1104,7 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         await model.refreshSafari()
         var message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: .snapshot, profileKey: model.profile,
                                       payload: .init(nodes: try JSONDecoder().decode([ChromeBookmark].self, from: fixture("chrome-get-tree", "json"))))
@@ -1155,7 +1146,7 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
 
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
         await model.refreshSafari()
@@ -1177,7 +1168,7 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        return (PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false), input)
+        return (PreviewModel(directory: directory, defaults: defaults, safariURL: input), input)
     }
 
     @MainActor
@@ -1209,19 +1200,6 @@ final class BookmarkTests: XCTestCase {
         await model.refreshSafari()
         model.requestAccessGuide()
         XCTAssertTrue(model.showsAccessGuide)
-    }
-
-    @MainActor
-    func testSampleModeNeverRequestsTheAccessGuide() async throws {
-        let suite = "BookmarkBridgeTests-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, sample: true)
-        await model.refreshSafari()
-        model.safari.fail(AcquisitionError.permissionDenied)
-        XCTAssertFalse(model.canShowAccessGuide)
-        model.requestAccessGuide()
-        XCTAssertFalse(model.showsAccessGuide)
     }
 
     func testSafariReadabilityProbeFollowsFilePermissions() throws {
@@ -1281,10 +1259,10 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         _ = await model.receive(try snapshotMessage(profile: model.profile, title: "Fresh"))
         await model.setPaused(true)
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         XCTAssertTrue(reopened.paused)
         XCTAssertFalse(reopened.syncIsOn)
         await model.setPaused(false)
@@ -1295,9 +1273,6 @@ final class BookmarkTests: XCTestCase {
         await model.wake()
         XCTAssertFalse(model.chrome.canPreview)
         XCTAssertTrue(model.safari.canPreview)
-        let sample = PreviewModel(directory: directory, defaults: defaults, sample: true)
-        XCTAssertFalse(sample.canSetLogin)
-        XCTAssertFalse(sample.safariWritebackEnabled)
     }
 
     @MainActor
@@ -1309,7 +1284,7 @@ final class BookmarkTests: XCTestCase {
             let input = directory.appendingPathComponent(suite + ".plist")
             try fixture("safari-sample", "plist").write(to: input)
             let repository = DeferredObservationRepository(url: directory.appendingPathComponent(suite).appendingPathComponent("observations.sqlite"))
-            let model = PreviewModel(repository: repository, defaults: defaults, safariURL: input, sample: false)
+            let model = PreviewModel(repository: repository, defaults: defaults, safariURL: input)
             let gate = await repository.holdNext(.ingest, failing: false)
             let earlier = Task { await model.refreshSafari() }
             await gate.waitUntilPaused()
@@ -1387,7 +1362,7 @@ final class BookmarkTests: XCTestCase {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false,
+        let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input,
                                  isSafariRunning: { _ in safariRunning })
         return (model, input, defaults)
     }
@@ -1532,7 +1507,7 @@ final class BookmarkTests: XCTestCase {
         await model.refreshSafari()
         try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
         await model.enableSync()
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         await reopened.restoreApplyState()
         XCTAssertNil(reopened.installationID)
         XCTAssertTrue(reopened.syncScopeMatches)
@@ -1690,7 +1665,7 @@ final class BookmarkTests: XCTestCase {
         XCTAssertTrue(model.needsSyncReview)
         XCTAssertEqual(model.attention, [.firstSync])
         XCTAssertEqual(model.syncState, .needsAttention)
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         await reopened.restoreApplyState()
         XCTAssertEqual(reopened.scope?.id, try XCTUnwrap(model.scope).id)
     }
@@ -1735,14 +1710,14 @@ final class BookmarkTests: XCTestCase {
         await model.setSyncOn(false)
         XCTAssertTrue(model.paused)
         XCTAssertFalse(model.syncIsOn)
-        let reopenedWhilePaused = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let reopenedWhilePaused = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         await reopenedWhilePaused.restoreApplyState()
         XCTAssertTrue(reopenedWhilePaused.paused)
         XCTAssertFalse(reopenedWhilePaused.syncIsOn)
         await model.setSyncOn(true)
         XCTAssertFalse(model.paused)
         XCTAssertTrue(model.syncIsOn)
-        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input, sample: false)
+        let reopened = PreviewModel(directory: directory, defaults: defaults, safariURL: input)
         await reopened.restoreApplyState()
         XCTAssertFalse(reopened.paused)
         XCTAssertTrue(reopened.syncIsOn)
@@ -2063,20 +2038,6 @@ final class BookmarkTests: XCTestCase {
         XCTAssertFalse(model.canApproveSync)
         await model.approveSync()
         XCTAssertEqual(model.applyHistory.first?.status, "complete")
-    }
-
-    @MainActor
-    func testSampleModeHidesTheSyncSwitch() async throws {
-        let suite = "BookmarkBridgeTests-" + UUID().uuidString
-        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let model = PreviewModel(directory: directory, defaults: defaults, sample: true)
-        await model.refreshSafari()
-        XCTAssertFalse(model.canToggleSync)
-        await model.setSyncOn(true)
-        XCTAssertFalse(model.syncIsOn)
-        XCTAssertFalse(model.paused)
-        XCTAssertNil(model.scope)
     }
 
     @MainActor
@@ -2588,21 +2549,6 @@ final class ChromeApplyTests: XCTestCase {
         XCTAssertEqual(retried.0?.operationID, first.operationID)
         XCTAssertEqual(retried.0?.phase, "create")
         XCTAssertEqual(retried.0?.title, first.title)
-    }
-
-    func testSampleModeCannotShowOrCancelRealApprovedRuns() async throws {
-        let (actor, safari, chrome) = try await setup([node("one", "One", url: "https://same.test")])
-        try await actor.approveSync(preview(actor, safari, chrome), largeApproved: false, deletesApproved: false)
-        let storageDirectory = directory!
-        let model = await MainActor.run { PreviewModel(directory: storageDirectory, sample: true) }
-        await model.restoreApplyState()
-        let (scope, emptyHistory) = await MainActor.run { (model.scope, model.applyHistory.isEmpty) }
-        XCTAssertNil(scope)
-        XCTAssertTrue(emptyHistory)
-        await model.cancelSync()
-        let history = try await actor.applyState().1
-        XCTAssertEqual(history.first?.status, "prepared")
-        XCTAssertNil(history.first?.notice)
     }
 
     func testSuccessfulCreateReceiptWithMissingNodeIsNotRetried() async throws {

@@ -18,4 +18,4 @@ Operations recorded in `Sync.Changes` remain pending until Safari processes them
 
 ## P3 Go decision
 
-On November 20, 2026, the author approved P3 based on testing with real bookmark data on a daily-use Mac and iPhone. This decision enabled Safari writeback in regular mode. The verification record documents the tested scope, the criteria that the test did not meet, and the checks still outstanding at the time. [P3 verification with real data and Go decision](../p3-safari-plist-verification.md#p3-verification-with-real-data-and-go-decision)
+On November 20, 2026, the author approved P3 based on testing with real bookmark data on a daily-use Mac and iPhone. This decision enabled Safari writeback. The verification record documents the tested scope, the criteria that the test did not meet, and the checks still outstanding at the time. [P3 verification with real data and Go decision](../p3-safari-plist-verification.md#p3-verification-with-real-data-and-go-decision)
