@@ -98,10 +98,12 @@ async function main() {
   await testMoveAcrossRootsIsExecuted();
   await testRootsThemselvesCannotBeTargets();
   await testManualReadPreservesSnapshotRejection(tree);
-  for (const profileKey of ["test", "__proto__", "constructor", "toString"]) await testReceiptSurvivesWorkerRestart(profileKey);
+  await testReceiptSurvivesWorkerRestart();
   await testAutomaticEventsCoalesceIntoOneFollowUpPoll();
   await testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime();
   await testPopupShowsLastCheckAndLastSyncSeparately();
+  await testPairingPageSendsTheTokenAndClosesItsTab();
+  await testUnselectedProfileShowsItIsNotSelected();
   console.log("Chrome writer and sync monitor tests passed.");
 }
 function rootWriter() {
@@ -195,14 +197,14 @@ async function testManualReadPreservesSnapshotRejection(tree) {
     },
   });
   vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), context);
-  const read = 'handle({ action: "read", profileKey: "test" })';
+  const read = 'handle({ action: "read" })';
   await assert.rejects(vm.runInContext(read, context), /Review required/);
   assert.deepEqual(messages.splice(0), ["ping", "snapshot"]);
   readFails = true;
   await assert.rejects(vm.runInContext(read, context), /Read failed/);
   assert.deepEqual(messages, ["ping", "readError"]);
 }
-async function testReceiptSurvivesWorkerRestart(profileKey) {
+async function testReceiptSurvivesWorkerRestart() {
   const installationID = randomUUID();
   const operationID = randomUUID().toUpperCase();
   const storage = { installationID };
@@ -237,8 +239,8 @@ async function testReceiptSurvivesWorkerRestart(profileKey) {
     bookmarks: {
       async getTree() { return structuredClone(tree); },
       async create(details) {
-        assert.equal(storage[`applyAttempt:${profileKey}`].operationID, operationID, "attempt must be durable before the browser API runs");
-        assert.equal(storage[`applyAttempt:${profileKey}`].phase, "create");
+        assert.equal(storage.applyAttempt.operationID, operationID, "attempt must be durable before the browser API runs");
+        assert.equal(storage.applyAttempt.phase, "create");
         creates++;
         const node = { id: "created", parentId: details.parentId, title: details.title, url: "https://normalized.test/" };
         tree[0].children[0].children.push(node);
@@ -252,18 +254,17 @@ async function testReceiptSurvivesWorkerRestart(profileKey) {
     return worker;
   };
   const first = openWorker();
-  await assert.rejects(vm.runInContext(`handle({ action: "apply", profileKey: ${JSON.stringify(profileKey)} })`, first), /Native Host disconnected/);
-  assert.equal(storage.lastApplyReceipt?.receipt.operationID, operationID);
-  assert.equal(storage.lastApplyReceipt?.profileKey, profileKey);
+  await assert.rejects(vm.runInContext('handle({ action: "apply" })', first), /Native Host disconnected/);
+  assert.equal(storage.applyReceipt?.operationID, operationID);
   resuming = true;
   const second = openWorker();
-  const result = await vm.runInContext(`handle({ action: "resume", profileKey: ${JSON.stringify(profileKey)} })`, second);
+  const result = await vm.runInContext('handle({ action: "resume" })', second);
   assert.equal(result.phase, "synced");
   assert.equal(creates, 1);
 }
 async function testAutomaticEventsCoalesceIntoOneFollowUpPoll() {
   const installationID = randomUUID();
-  const storage = { installationID, profileKey: "resident-test" };
+  const storage = { installationID };
   const timers = new Map();
   let nextTimer = 0;
   let createdAlarms = 0;
@@ -314,13 +315,12 @@ async function testAutomaticEventsCoalesceIntoOneFollowUpPoll() {
   await Promise.all(callbacks.map(callback => callback()));
   assert.equal(polls.length, 2);
   assert.ok(polls.every(message => message.type === "applyPoll"));
-  assert.ok(polls.every(message => message.profileKey === "resident-test"));
+  assert.ok(polls.every(message => message.installationID === installationID && !("profileKey" in message)));
 }
 
 async function testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime() {
   const installationID = randomUUID();
-  const profileKey = "monitor-test";
-  const storage = { installationID, profileKey };
+  const storage = { installationID };
   let phase = "waitingForApproval";
   let lastSyncedAt;
   const chrome = {
@@ -353,7 +353,7 @@ async function testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime() {
   }
   phase = "synced";
   lastSyncedAt = 1795152000000;
-  await vm.runInContext('run({ action: "apply", profileKey: "monitor-test" })', worker);
+  await vm.runInContext('run({ action: "apply" })', worker);
   assert.equal(storage.syncMonitor.lastSyncedAt, lastSyncedAt);
   phase = "upToDate";
   await refresh();
@@ -371,7 +371,7 @@ async function testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime() {
 
 async function testPopupShowsLastCheckAndLastSyncSeparately() {
   const monitor = {
-    profileKey: "test", phase: "waitingForSafari", status: "Previously stored display text",
+    phase: "waitingForSafari", status: "Previously stored display text",
     checkedAt: 1795238400000, lastSyncedAt: 1795152000000,
   };
   for (const [lang, waiting, noRecord, lastCheck, lastSync] of [
@@ -379,7 +379,7 @@ async function testPopupShowsLastCheckAndLastSyncSeparately() {
     ["ja", /Safariを終了し、Chromeを開いたまま/, "最終同期: 記録なし", "最終確認", "最終同期"],
   ]) {
     const messages = JSON.parse(fs.readFileSync(`ChromeExtension/_locales/${lang}/messages.json`, "utf8"));
-    const elements = new Map(["#profile", "#send", "#apply", "#status", "#sync-status", "#sync-time", "#check-time"]
+    const elements = new Map(["#send", "#apply", "#status", "#sync-status", "#sync-time", "#check-time"]
       .map(id => [id, { dataset: {}, addEventListener() {} }]));
     const onChanged = event();
     const document = { documentElement: {}, querySelector: id => elements.get(id), querySelectorAll: () => [] };
@@ -390,7 +390,7 @@ async function testPopupShowsLastCheckAndLastSyncSeparately() {
           getUILanguage: () => lang,
           getMessage: (key, value) => messages[key]?.message.replace("$value$", value) ?? "",
         },
-        storage: { onChanged, local: { async get() { return { profileKey: "test", syncMonitor: monitor }; } } },
+        storage: { onChanged, local: { async get() { return { syncMonitor: monitor }; } } },
       },
     });
     await Promise.resolve();
@@ -399,11 +399,119 @@ async function testPopupShowsLastCheckAndLastSyncSeparately() {
     assert.equal(elements.get("#sync-status").dataset.phase, "waitingForSafari");
     assert.equal(elements.get("#check-time").textContent, `${lastCheck}: ${new Date(monitor.checkedAt).toLocaleString(lang)}`);
     assert.equal(elements.get("#sync-time").textContent, `${lastSync}: ${new Date(monitor.lastSyncedAt).toLocaleString(lang)}`);
-    await onChanged.fire({ profileKey: { newValue: "other" } }, "local");
+    await onChanged.fire({ syncMonitor: { newValue: undefined } }, "local");
     assert.equal(elements.get("#sync-time").textContent, noRecord);
     assert.equal(elements.get("#check-time").textContent, "");
     assert.equal(elements.get("#sync-status").dataset.phase, "waiting");
     assert.equal(elements.get("#sync-status").textContent, messages.sync_waiting.message);
+  }
+}
+
+async function testPairingPageSendsTheTokenAndClosesItsTab() {
+  for (const [lang, result, closes] of [["en", { paired: true }, true], ["ja", { paired: false, error: "Reason from the app." }, false]]) {
+    const messages = JSON.parse(fs.readFileSync(`ChromeExtension/_locales/${lang}/messages.json`, "utf8"));
+    const status = { dataset: {} };
+    const sent = [], removed = [], timers = [];
+    vm.runInNewContext(fs.readFileSync("ChromeExtension/pair.js", "utf8"), {
+      document: { documentElement: {}, querySelector: id => id === "#status" ? status : undefined, querySelectorAll: () => [] },
+      location: { search: "?token=TOKEN-1" }, URLSearchParams,
+      setTimeout(callback, delay) { timers.push({ callback, delay }); },
+      chrome: {
+        i18n: { getMessage: key => messages[key]?.message ?? "" },
+        runtime: { async sendMessage(message) { sent.push(JSON.parse(JSON.stringify(message))); return result; } },
+        tabs: { async getCurrent() { return { id: 42 }; }, async remove(id) { removed.push(id); } },
+      },
+    });
+    assert.equal(status.textContent, messages.pairConnecting.message);
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(sent, [{ action: "pair", token: "TOKEN-1" }]);
+    if (closes) {
+      assert.equal(status.textContent, messages.pairConnected.message);
+      assert.deepEqual(timers.map(timer => timer.delay), [3000]);
+      await timers[0].callback();
+      assert.deepEqual(removed, [42]);
+    } else {
+      assert.equal(status.textContent, `${messages.pairFailed.message} Reason from the app.`);
+      assert.deepEqual(timers, [], "a page that could not pair stays open");
+      assert.deepEqual(removed, []);
+    }
+  }
+
+  for (const accepted of [true, false]) {
+    const installationID = randomUUID();
+    const native = [];
+    const timers = [];
+    const chrome = {
+      runtime: {
+        id: "bookmarkbridge",
+        onMessage: event(),
+        async sendNativeMessage(host, message) {
+          native.push(structuredClone(message));
+          return { protocolVersion: 1, requestId: message.requestId, accepted, type: "paired", error: accepted ? undefined : "Kept by the app." };
+        },
+      },
+      storage: { local: { async get() { return { installationID }; }, async set() {} } },
+      bookmarks: {},
+    };
+    const worker = workerContext({ crypto: { randomUUID }, chrome,
+      setTimeout(callback) { timers.push(callback); return timers.length; }, clearTimeout() {} });
+    vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), worker);
+    const reply = await new Promise(resolve => chrome.runtime.onMessage.fire({ action: "pair", token: "TOKEN-2" }, { id: "bookmarkbridge" }, resolve));
+    assert.deepEqual(JSON.parse(JSON.stringify(reply)), accepted ? { paired: true } : { paired: false, error: "Kept by the app." });
+    assert.equal(native.length, 1);
+    assert.equal(native[0].type, "pair");
+    assert.equal(native[0].pairingToken, "TOKEN-2");
+    assert.equal(native[0].installationID, installationID);
+    assert.ok(!("profileKey" in native[0]));
+    assert.equal(timers.length, accepted ? 1 : 0, "a paired extension checks sync right away");
+  }
+}
+
+async function testUnselectedProfileShowsItIsNotSelected() {
+  const storage = { installationID: randomUUID() };
+  const types = [];
+  const chrome = {
+    storage: { local: {
+      async get(key) { return { [key]: structuredClone(storage[key]) }; },
+      async set(values) { Object.assign(storage, structuredClone(values)); },
+    } },
+    runtime: {
+      onMessage: event(),
+      async sendNativeMessage(host, message) {
+        types.push(message.type);
+        return { protocolVersion: 1, requestId: message.requestId, accepted: false, type: "notSelected", syncPhase: "notSelected" };
+      },
+    },
+    bookmarks: { async getTree() { return [{ id: "0", title: "Root", children: [] }]; } },
+  };
+  const worker = workerContext({ crypto: { randomUUID }, chrome });
+  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), worker);
+  await chrome.alarms.onAlarm.fire({ name: "bookmarkbridge-refresh" });
+  assert.equal(storage.syncMonitor.phase, "notSelected");
+  const applied = await vm.runInContext('run({ action: "apply" })', worker);
+  assert.equal(applied.syncMonitor.phase, "notSelected");
+  const read = await vm.runInContext('run({ action: "read" })', worker);
+  assert.equal(read.message, "sync_notSelected");
+  assert.deepEqual(types, ["applyPoll", "applyPoll", "ping"], "an unselected profile sends no bookmarks with a manual read");
+
+  for (const lang of ["en", "ja"]) {
+    const messages = JSON.parse(fs.readFileSync(`ChromeExtension/_locales/${lang}/messages.json`, "utf8"));
+    const listeners = new Map();
+    const elements = new Map(["#send", "#apply", "#status", "#sync-status", "#sync-time", "#check-time"].map(id => [id, {
+      dataset: {}, addEventListener(type, listener) { listeners.set(id, listener); },
+    }]));
+    vm.runInNewContext(fs.readFileSync("ChromeExtension/popup.js", "utf8"), {
+      document: { documentElement: {}, querySelector: id => elements.get(id), querySelectorAll: () => [] },
+      chrome: {
+        i18n: { getUILanguage: () => lang, getMessage: (key, value) => messages[key]?.message.replace("$value$", value) ?? "" },
+        storage: { onChanged: event(), local: { async get() { return { syncMonitor: storage.syncMonitor }; } } },
+        runtime: { async sendMessage() { return { message: "sync_notSelected" }; } },
+      },
+    });
+    await Promise.resolve();
+    assert.equal(elements.get("#sync-status").textContent, messages.sync_notSelected.message);
+    await listeners.get("#send")();
+    assert.equal(elements.get("#status").textContent, messages.sync_notSelected.message);
   }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

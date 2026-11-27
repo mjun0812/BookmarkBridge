@@ -9,7 +9,7 @@ case "${1:-}" in
 esac
 scripts="$(cd "$(dirname "$0")" && pwd)"
 exec python3 - "$scripts/$(basename "$0")" "$(dirname "$scripts")" "$@" <<'PY'
-import fcntl, hashlib, json, os, pathlib, shutil, signal, sqlite3, stat, struct, subprocess, sys, time, uuid
+import fcntl, hashlib, json, os, pathlib, shutil, signal, sqlite3, stat, struct, subprocess, sys, time, urllib.parse, uuid
 
 script, repository, command, *arguments = sys.argv[1:]
 repository = pathlib.Path(repository)
@@ -19,10 +19,13 @@ safari_file = home / 'Bookmarks.plist'
 chrome_file = home / 'chrome.json'
 instance_file = home / 'instance.json'
 last_send_file = home / 'last-chrome-send.json'
+chrome_user_data = home / 'Chrome'
+chrome_launch_file = home / 'chrome-launch.json'
 database = home / 'observations.sqlite'
 defaults_suite = 'com.mjun0812.BookmarkBridge.isolated.' + hashlib.sha256(str(home).encode()).hexdigest()[:16]
-# A new installation ID on each send would look like another extension and turn sync off.
+# A new installation ID on each send would look like another profile's extension, which the app refuses.
 installation_id = '6F1D4A52-3C1B-4E8E-9A57-6D0C8F2B7E41'
+extension_id = 'hgimejephbekmgjfehlmgafofnamihog'
 # Any failure, such as a missing file or broken JSON, ends with one line of reason and status 1 instead of a traceback.
 sys.excepthook = lambda kind, error, trace: print(f'verify-app.sh {command}: {kind.__name__}: {error}', file=sys.stderr)
 
@@ -83,28 +86,53 @@ def observations():
     except sqlite3.OperationalError:
         return counts
     for source, profile, payload in rows:
-        if (source, profile) in {('safari', 'default'), ('chrome', 'chrome-default')}:
+        # The app keeps Chrome reads per extension installation.
+        if (source, profile) in {('safari', 'default'), ('chrome', installation_id)}:
             counts[source] = len(json.loads(payload)['current']['nodes'])
     return counts
 
 
+def write_chrome_profile():
+    """Writes the files the app reads Chrome profiles from: one profile with the extension, so the app pairs with it on its own."""
+    (chrome_user_data / 'Default').mkdir(parents=True)
+    write_json(chrome_user_data / 'Local State', {'profile': {'info_cache': {'Default': {'name': 'Verification'}}}})
+    write_json(chrome_user_data / 'Default' / 'Secure Preferences', {'extensions': {'settings': {extension_id: {}}}})
+
+
+def deliver(app, fields, what):
+    """Sends a message through the Native Host inside the app, the same path and framing the extension uses."""
+    message = json.dumps({'protocolVersion': 1, 'requestId': str(uuid.uuid4()).upper(), 'installationID': installation_id,
+                          'executionProtocol': 3, **fields}).encode()
+    result = subprocess.run([str(pathlib.Path(app) / 'Contents/MacOS/BookmarkBridgeNativeHost'), f'chrome-extension://{extension_id}/'],
+                            input=struct.pack('=I', len(message)) + message, capture_output=True,
+                            env=dict(os.environ, BOOKMARKBRIDGE_HOME=str(home)), timeout=30)
+    if result.returncode != 0 or len(result.stdout) < 4:
+        raise RuntimeError(f'The Native Host did not deliver {what}: {result.stderr.decode().strip()}')
+    return json.loads(result.stdout[4:4 + struct.unpack('=I', result.stdout[:4])[0]])
+
+
+def pair(app):
+    """Answers the pairing page the app would have opened in Chrome, with the token it recorded instead of opening Chrome."""
+    deadline = time.monotonic() + 10
+    while not chrome_launch_file.exists():
+        if time.monotonic() >= deadline:
+            raise RuntimeError('BookmarkBridge did not start pairing with Chrome within 10 seconds.')
+        time.sleep(0.05)
+    launch = json.loads(chrome_launch_file.read_text())
+    token = urllib.parse.parse_qs(urllib.parse.urlsplit(launch['url']).query)['token'][0]
+    response = deliver(app, {'type': 'pair', 'pairingToken': token}, 'the pairing token')
+    if not response['accepted']:
+        raise RuntimeError(f'BookmarkBridge rejected the pairing: {response.get("error")}')
+
+
 def send_chrome(app, source, kind):
-    """Sends the tree in `source` through the Native Host inside the app, the same path and framing the extension uses.
+    """Sends the tree in `source` through the Native Host inside the app.
     The resender and the chrome subcommand both send and record, so one waits for the other.
     The tree is read only after the lock, so a resend that waited never sends a tree older than the one just sent."""
     with open(home / 'chrome.lock', 'w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         tree = json.loads(pathlib.Path(source).read_text())
-        message = json.dumps({
-            'protocolVersion': 1, 'requestId': str(uuid.uuid4()).upper(), 'type': kind, 'profileKey': 'chrome-default',
-            'payload': {'nodes': tree}, 'installationID': installation_id, 'executionProtocol': 3,
-        }).encode()
-        result = subprocess.run([str(pathlib.Path(app) / 'Contents/MacOS/BookmarkBridgeNativeHost'), 'chrome-extension://hgimejephbekmgjfehlmgafofnamihog/'],
-                                input=struct.pack('=I', len(message)) + message, capture_output=True,
-                                env=dict(os.environ, BOOKMARKBRIDGE_HOME=str(home)), timeout=30)
-        if result.returncode != 0 or len(result.stdout) < 4:
-            raise RuntimeError(f'The Native Host did not deliver the Chrome tree: {result.stderr.decode().strip()}')
-        response = json.loads(result.stdout[4:4 + struct.unpack('=I', result.stdout[:4])[0]])
+        response = deliver(app, {'type': kind, 'payload': {'nodes': tree}}, 'the Chrome tree')
         write_json(chrome_file, tree)
         write_json(last_send_file, {'at': int(time.time()), 'type': kind, 'accepted': response['accepted']})
         return response
@@ -123,6 +151,7 @@ if command == 'start':
     state = {'app': str(app), 'executable': str(executable)}
     try:
         shutil.copyfile(repository / 'Tests/Fixtures/verify-safari-baseline.plist', safari_file)
+        write_chrome_profile()
         subprocess.run(['defaults', 'delete', defaults_suite], capture_output=True)
         state['startedAt'] = int(time.time())
         process = subprocess.Popen([str(executable)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -134,6 +163,7 @@ if command == 'start':
             if process.poll() is not None or time.monotonic() >= deadline:
                 raise RuntimeError('BookmarkBridge did not open its socket within 10 seconds.')
             time.sleep(0.05)
+        pair(app)
         response = send_chrome(app, repository / 'Tests/Fixtures/verify-chrome-baseline.json', 'snapshot')
         if not response['accepted']:
             raise RuntimeError(f'BookmarkBridge rejected the baseline Chrome tree: {response.get("error")}')

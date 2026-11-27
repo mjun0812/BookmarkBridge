@@ -11,11 +11,22 @@ const identity = (async () => {
 })();
 
 chrome.runtime.onMessage.addListener((request, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || !["read", "apply"].includes(request.action)) return false;
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(request.profileKey)) { reply({ message: "invalidProfile" }); return false; }
+  if (sender.id !== chrome.runtime.id || !["read", "apply", "pair"].includes(request.action)) return false;
+  // Pairing does not wait for a sync check that is already running.
+  if (request.action === "pair") { pair(request.token).then(reply); return true; }
   run(request).then(reply, () => reply({ message: request.action === "read" ? "readFailed" : "sync_failed" }));
   return true;
 });
+
+async function pair(token) {
+  try {
+    await send("pair", { pairingToken: token });
+  } catch (error) {
+    return { paired: false, error: error.message };
+  }
+  scheduleRefresh();
+  return { paired: true };
+}
 
 async function run(request) {
   if (running) {
@@ -35,9 +46,8 @@ async function run(request) {
     if (request.action === "read") return result;
     const { syncMonitor: previous } = await chrome.storage.local.get("syncMonitor");
     const syncMonitor = {
-      profileKey: request.profileKey, phase: result.phase ?? null, checkedAt: Date.now(),
-      lastSyncedAt: result.lastSyncedAt === undefined && previous?.profileKey === request.profileKey
-        ? previous.lastSyncedAt : result.lastSyncedAt ?? null,
+      phase: result.phase ?? null, checkedAt: Date.now(),
+      lastSyncedAt: result.lastSyncedAt === undefined ? previous?.lastSyncedAt ?? null : result.lastSyncedAt,
     };
     await chrome.storage.local.set({ syncMonitor });
     return { syncMonitor };
@@ -53,9 +63,7 @@ function scheduleRefresh() {
 }
 
 async function automaticRefresh() {
-  const stored = await chrome.storage.local.get("profileKey");
-  const profileKey = stored.profileKey || "chrome-default";
-  await run({ action: "resume", profileKey });
+  await run({ action: "resume" });
 }
 
 async function installAlarm() {
@@ -72,12 +80,14 @@ for (const event of [chrome.bookmarks.onCreated, chrome.bookmarks.onChanged, chr
 }
 installAlarm();
 
-async function send(type, profileKey, payload, receipt, attempt) {
+async function send(type, fields = {}) {
   const requestId = crypto.randomUUID();
   const response = await chrome.runtime.sendNativeMessage(host, {
-    protocolVersion: 1, requestId, type, profileKey, installationID: await identity, payload, receipt, executionProtocol: 3, attempt,
+    protocolVersion: 1, requestId, type, installationID: await identity, executionProtocol: 3, ...fields,
   });
-  const reportedFailure = type === "applyPoll" && ["safariUnavailable", "acquisitionReview"].includes(response?.syncPhase);
+  // A profile the app does not sync with is a state to show, not a failure.
+  const reportedFailure = response?.syncPhase === "notSelected" ||
+    (type === "applyPoll" && ["safariUnavailable", "acquisitionReview"].includes(response?.syncPhase));
   if (response?.protocolVersion !== 1 || response?.requestId?.toLowerCase() !== requestId || (!response.accepted && !reportedFailure)) {
     throw new Error(response?.error || "Native Host response rejected. Restart the app and retry.");
   }
@@ -85,27 +95,25 @@ async function send(type, profileKey, payload, receipt, attempt) {
 }
 
 async function handle(request) {
-  await chrome.storage.local.set({ profileKey: request.profileKey });
   if (request.action === "read") {
-    await send("ping", request.profileKey);
+    const ping = await send("ping");
+    if (ping.syncPhase === "notSelected") return { message: "sync_notSelected" };
     let nodes;
     try { nodes = await chrome.bookmarks.getTree(); }
-    catch (error) { try { await send("readError", request.profileKey); } catch {} throw error; }
-    const response = await send("snapshot", request.profileKey, { nodes });
+    catch (error) { try { await send("readError"); } catch {} throw error; }
+    const response = await send("snapshot", { payload: { nodes } });
     return { message: "readAccepted", nodeCount: response.nodeCount };
   }
-  const saved = await chrome.storage.local.get("lastApplyReceipt");
-  let receipt = saved.lastApplyReceipt?.profileKey === request.profileKey ? saved.lastApplyReceipt.receipt : undefined;
-  const attemptKey = `applyAttempt:${request.profileKey}`;
-  let attempt = (await chrome.storage.local.get(attemptKey))[attemptKey];
+  let receipt = (await chrome.storage.local.get("applyReceipt")).applyReceipt;
+  let attempt = (await chrome.storage.local.get("applyAttempt")).applyAttempt;
   const issued = new Set();
   let lastSyncedAt = null;
   // Yield long approved batches to later alarms so worker shutdown never requires a new plan.
   for (let step = 0; step < 100; step++) {
     let nodes;
     try { nodes = await chrome.bookmarks.getTree(); }
-    catch (error) { try { await send("readError", request.profileKey); } catch {} throw error; }
-    const response = await send("applyPoll", request.profileKey, { nodes }, receipt, attempt);
+    catch (error) { try { await send("readError"); } catch {} throw error; }
+    const response = await send("applyPoll", { payload: { nodes }, receipt, attempt });
     if (response.accepted && response.type !== "applyCommand") throw new Error("Unexpected apply response.");
     lastSyncedAt = response.lastSyncedAt ?? null;
     if (!response.accepted || !response.command) {
@@ -117,7 +125,7 @@ async function handle(request) {
     issued.add(commandKey);
     // Persist arrival before any API call: absence can then prove a command never reached the writer.
     attempt = { operationID: command.operationID, phase: command.phase };
-    await chrome.storage.local.set({ [attemptKey]: attempt });
+    await chrome.storage.local.set({ applyAttempt: attempt });
     receipt = { operationID: command.operationID, phase: command.phase, nodeID: null, error: null };
     try {
       if (command.installationID.toLowerCase() !== (await identity).toLowerCase()) throw new Error("Extension installation changed.");
@@ -127,7 +135,7 @@ async function handle(request) {
       receipt.nodeID = result.id;
       receipt.actualURL = result.url ?? null;
     } catch (error) { receipt.error = error.message; }
-    await chrome.storage.local.set({ lastApplyReceipt: { profileKey: request.profileKey, receipt } });
+    await chrome.storage.local.set({ applyReceipt: receipt });
   }
   return { phase: "applying", lastSyncedAt };
 }

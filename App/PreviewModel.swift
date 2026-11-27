@@ -45,6 +45,16 @@ enum SyncAttention: Equatable {
     case startupFailed(reason: String)
     case safariAccess
     case safariUnreadable(reason: String)
+    /// Chrome's list of profiles could not be read, so no profile can be chosen.
+    case chromeUnavailable(reason: String)
+    /// A sync approved for another connection, such as one approved before this version, must be cancelled before connecting.
+    case connectionChanged
+    case chromePairingFailed(reason: String)
+    case installExtension
+    case chooseChromeProfile
+    /// The synced profile's extension has not reported while another one has, or the profile is gone. The app never switches
+    /// profiles on its own, since it cannot tell a closed profile from a reinstalled extension.
+    case chromeSilent(profile: String)
     case checkExtension(reason: String)
     /// Chrome finds the Native Host through a registration that only a copy opened from an Applications folder writes.
     case chromeNotRegistered(reason: String)
@@ -53,8 +63,6 @@ enum SyncAttention: Equatable {
     case syncStopped(reason: String)
     case quitSafari
     case foldersUnavailable(reason: String)
-    /// The saved sync belongs to another Chrome profile or extension installation, so sync is off until turned on again.
-    case connectionChanged
     /// Chrome now has another root of a kind than the one the last sync used, such as after signing in or out of Chrome,
     /// so sync is off until turned on again.
     case chromeRootsChanged
@@ -66,11 +74,12 @@ enum SyncAttention: Equatable {
     case reviewChanges
     case unmatched(Int)
 
-    /// Unmatched items are set aside while the rest keeps syncing, a changed connection only means sync is off,
-    /// and a missing registration only keeps the app waiting for Chrome, so none of them marks the menu bar.
+    /// Unmatched items are set aside while the rest keeps syncing, changed Chrome folders only mean sync is off, a silent
+    /// profile may only be closed in Chrome, and a missing registration only keeps the app waiting for Chrome, so none of them
+    /// marks the menu bar.
     var needsAction: Bool {
         switch self {
-        case .unmatched, .connectionChanged, .chromeRootsChanged, .chromeNotRegistered: false
+        case .unmatched, .chromeRootsChanged, .chromeSilent, .chromeNotRegistered: false
         default: true
         }
     }
@@ -80,6 +89,12 @@ enum SyncAttention: Equatable {
         case .startupFailed: String(localized: "BookmarkBridge could not start")
         case .safariAccess: String(localized: "Allow access to Safari")
         case .safariUnreadable: String(localized: "Can’t read Safari")
+        case .chromeUnavailable: String(localized: "Can’t read Chrome profiles")
+        case .connectionChanged: String(localized: "A sync from the previous connection remains")
+        case .chromePairingFailed: String(localized: "Could not connect to Chrome")
+        case .installExtension: String(localized: "Add the extension to Chrome")
+        case .chooseChromeProfile: String(localized: "Choose the Chrome profile to sync")
+        case .chromeSilent: String(localized: "No word from the synced Chrome profile")
         case .checkExtension: String(localized: "Check the Chrome extension")
         case .chromeNotRegistered: String(localized: "BookmarkBridge is not registered with Chrome")
         case .acquisitionReview(let browser, _, _, _): String(localized: "Many bookmarks disappeared from \(browser.label)")
@@ -87,7 +102,6 @@ enum SyncAttention: Equatable {
         case .syncStopped: String(localized: "Sync stopped. Review the details.")
         case .quitSafari: String(localized: "Quit Safari to continue syncing")
         case .foldersUnavailable: String(localized: "Check your bookmark folders")
-        case .connectionChanged: String(localized: "The Chrome connection changed")
         case .chromeRootsChanged: String(localized: "The Chrome folders to sync changed")
         case .conflicts(let count): String(localized: "Conflicts need your choice: \(count)")
         case .heldChanges: String(localized: "Some changes need fixing before sync")
@@ -101,10 +115,17 @@ enum SyncAttention: Equatable {
 
     var detail: String? {
         switch self {
-        case .startupFailed(let reason), .safariUnreadable(let reason), .checkExtension(let reason), .chromeNotRegistered(let reason),
-             .syncStopped(let reason), .foldersUnavailable(let reason):
+        case .startupFailed(let reason), .safariUnreadable(let reason), .chromeUnavailable(let reason), .chromePairingFailed(let reason),
+             .checkExtension(let reason), .chromeNotRegistered(let reason), .syncStopped(let reason), .foldersUnavailable(let reason):
             reason
         case .safariAccess: String(localized: "BookmarkBridge needs Full Disk Access to read Safari bookmarks.")
+        case .connectionChanged: String(localized: "Cancel it to connect to Chrome. Sync then starts again from a first sync.")
+        case .installExtension:
+            String(localized: "In the Chrome profile to sync, open chrome://extensions, turn on Developer mode, choose Load unpacked, and select the ChromeExtension folder in the repository. Once the extension is added, the app connects within seconds.")
+        case .chooseChromeProfile:
+            String(localized: "These profiles have the BookmarkBridge extension. When you choose one, Chrome opens a tab in that profile, and the tab closes on its own once connected.")
+        case .chromeSilent(let profile):
+            String(localized: "The extension in “\(profile)” has not reported. Open this profile in Chrome. If you reinstalled the extension or made the profile again, reconnect.")
         case .acquisitionReview(_, let removed, let synced, let folders):
             [String(localized: "Items missing since the last read: \(removed)."),
              folders.isEmpty ? nil : String(localized: "Top-level folders missing since the last read: \(folders.formatted(.list(type: .and)))."),
@@ -112,7 +133,6 @@ enum SyncAttention: Equatable {
                 .compactMap { $0 }.joined(separator: " ")
         case .uncertainCreate: nil
         case .quitSafari: String(localized: "After you quit Safari, sync continues at Chrome’s next check, within about 2 minutes.")
-        case .connectionChanged: String(localized: "Turning sync on starts again from a first sync.")
         case .chromeRootsChanged: String(localized: "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Turning sync on starts again from a first sync.")
         case .firstSync: String(localized: "Nothing is written to either browser until you choose Start Sync.")
         case .conflicts, .heldChanges, .deletions, .reviewChanges: nil
@@ -290,12 +310,61 @@ private extension ApplyPlan {
     }
 }
 
+/// The messages an extension sends about its bookmarks. Pairing, the remaining kind, is answered before the installation is checked.
+private enum ChromeReport: String { case ping, snapshot, readError, applyPoll }
+
+/// Opens a URL in a Chrome profile, given its folder name, or throws why Chrome could not open.
+typealias ChromeOpener = @MainActor (_ profileDirectory: String, _ url: URL) async throws -> Void
+
+enum ChromeProfileState: Equatable {
+    case unread
+    /// The profiles with the extension, by name.
+    case listed([ChromeProfile])
+    case unreadable(reason: String)
+}
+
+/// A pairing in progress, or one that got no reply. The token is valid only while the pairing waits.
+struct ChromePairing: Equatable {
+    enum State: Equatable {
+        case waiting(token: UUID, opens: Int, lastOpenedAt: Date)
+        case failed(reason: String)
+    }
+    let profileDirectory: String
+    var state: State
+    var isWaiting: Bool { if case .waiting = state { true } else { false } }
+}
+
+/// How the last pairing ended. Kept in memory only.
+enum ChromePairingOutcome: Equatable {
+    /// The connected installation replied, so the connection and sync stay as they were.
+    case sameExtension
+    case newExtension
+    /// An approved sync appeared before the token arrived, so the connection was not changed.
+    case keptForApprovedSync
+
+    var message: String {
+        switch self {
+        case .sameExtension: String(localized: "Connected to the same extension. Sync continues as before.")
+        case .newExtension: String(localized: "Connected to a new extension. Sync starts again from a first sync.")
+        case .keptForApprovedSync:
+            String(localized: "An approved sync remains, so the connection was not changed. Finish or cancel the sync, then connect again.")
+        }
+    }
+}
+
 @MainActor
 final class PreviewModel: ObservableObject {
     @Published var safari = SourceViewState()
     @Published var chrome = SourceViewState()
-    @Published var profileInput: String
-    @Published private(set) var profile: String
+    @Published private(set) var chromeProfiles = ChromeProfileState.unread
+    /// Saved in the settings, so it stays across launches.
+    @Published private(set) var chromeConnection: ChromeConnection?
+    @Published private(set) var chromePairing: ChromePairing?
+    @Published private(set) var chromePairingOutcome: ChromePairingOutcome?
+    /// When the connected installation last reported, nil until it does after launch.
+    @Published private(set) var chromeLastContact: Date?
+    /// When another installation last reported. Kept in memory only.
+    private var otherInstallationContact: Date?
     @Published var startupError: String?
     /// Why Chrome cannot reach this copy's Native Host, nil once it is registered or when separate storage keeps it from registering.
     @Published private(set) var chromeRegistrationIssue: String?
@@ -340,33 +409,39 @@ final class PreviewModel: ObservableObject {
     private var openedAccessGuideAutomatically = false
     private let log = Logger(subsystem: "com.mjun0812.BookmarkBridge", category: "monitor")
     private var monitorTask: Task<Void, Never>?
+    private var pairingTask: Task<Void, Never>?
     private var wakeObserver: NSObjectProtocol?
     private var safariReadTask: Task<Observation, Error>?
     private var safariGeneration = UUID()
     private var sourceEpoch = UUID()
     private var lastChromeSuccess: Date?
     private var stopped = false
-    @Published private(set) var installationID: UUID?
     private let applyCoordinator: SyncCoordinator?
     var syncEvents: SyncEventLog? { applyCoordinator?.events }
     private let coordinator: (any ObservationRepository)?
     private let defaults: UserDefaults
     private let safariURL: URL
+    private let chromeUserData: URL
+    private let openChrome: ChromeOpener
     private var chromeGeneration = UUID()
     private var server: IPCServer?
     private let safariKey = SourceKey(source: .safari, profile: "default")
-    private var chromeKey: SourceKey { SourceKey(source: .chrome, profile: profile) }
 
+    /// `chromeUserData` and `openChrome` have no defaults, so a test cannot read or open the person's Chrome by leaving them out.
     init(directory: URL = BridgePaths.directory, repository: (any ObservationRepository)? = nil, defaults: UserDefaults = BridgePaths.defaults, safariURL: URL? = nil,
+         chromeUserData: URL, openChrome: @escaping ChromeOpener,
          isSafariRunning: @escaping @Sendable (URL) -> Bool = { SafariWriter.isSafariRunningForLivePlist($0) }) {
         umask(0o077)
         self.defaults = defaults
         let monitoringPaused = defaults.bool(forKey: "monitorPaused")
         paused = monitoringPaused
         self.safariURL = safariURL ?? BridgePaths.safariBookmarks
-        let selectedProfile = defaults.string(forKey: "chromeProfile") ?? "chrome-default"
-        profile = selectedProfile
-        profileInput = selectedProfile
+        self.chromeUserData = chromeUserData
+        self.openChrome = openChrome
+        if let saved = defaults.dictionary(forKey: "chromeConnection"), let profileDirectory = saved["profileDirectory"] as? String,
+           let installation = (saved["installationID"] as? String).flatMap(UUID.init(uuidString:)) {
+            chromeConnection = ChromeConnection(profileDirectory: profileDirectory, installationID: installation)
+        }
         if let repository { coordinator = repository; applyCoordinator = nil }
         else {
             do {
@@ -382,13 +457,10 @@ final class PreviewModel: ObservableObject {
     }
 
     private func start() async {
-        guard let coordinator else { return }
+        guard coordinator != nil else { return }
         var startingIPC = false
         do {
-            await restoreApplyState()
-            safari.observation = try await coordinator.saved(safariKey)
-            safari.phase = safari.observation == nil ? .waiting : .saved
-            await restoreChromeObservation(generation: chromeGeneration)
+            try await restoreSavedState()
             startingIPC = true
             let server = try IPCServer(path: BridgePaths.socket)
             server.run { [weak self] data in
@@ -405,15 +477,35 @@ final class PreviewModel: ObservableObject {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.wake() }
         }
+        await refreshChromeProfiles()
         monitorTask = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(120)) } catch { return }
                 guard let self, !self.stopped else { return }
                 self.refreshLoginStatus()
                 self.expireChrome()
+                await self.refreshChromeProfiles()
                 if !self.paused { await self.refreshSafari() }
             }
         }
+        // Until Chrome is connected, the profile list is read often, so a newly added extension connects within seconds.
+        pairingTask = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                guard let self, !self.stopped else { return }
+                if self.chromeConnection == nil { await self.refreshChromeProfiles() }
+                await self.checkChromePairing()
+            }
+        }
+    }
+
+    /// Puts back the saved scope, history, and latest read of each browser, as at launch.
+    func restoreSavedState() async throws {
+        guard let coordinator else { return }
+        await restoreApplyState()
+        safari.observation = try await coordinator.saved(safariKey)
+        safari.phase = safari.observation == nil ? .waiting : .saved
+        await restoreChromeObservation(generation: chromeGeneration)
     }
 
     /// Points Chrome's host manifest at the Native Host inside `app`. Only a copy under an Applications folder registers,
@@ -538,7 +630,7 @@ final class PreviewModel: ObservableObject {
     private var lastAppliedAt: Date? { connectedScope == nil ? nil : scopeSyncedAt }
 
     private var connectedScope: SyncScope? {
-        guard let scope, scope.chromeKey == chromeKey, installationID == nil || scope.installationID == installationID else { return nil }
+        guard let scope, chromeConnection?.owns(scope) == true else { return nil }
         return scope
     }
 
@@ -575,6 +667,7 @@ final class PreviewModel: ObservableObject {
         } else if safari.phase == .failed, safari.pendingDrop == nil {
             items.append(.safariUnreadable(reason: safari.error ?? ""))
         }
+        items += chromeConnectionAttention
         if chrome.phase == .failed, chrome.pendingDrop == nil {
             items.append(.checkExtension(reason: chrome.error ?? ""))
         } else if let pollStatus, pollStatus.phase == .reloadExtension {
@@ -596,10 +689,56 @@ final class PreviewModel: ObservableObject {
         }
         if pollStatus?.phase == .waitingForSafari { items.append(.quitSafari) }
         if let syncRootIssue { items.append(.foldersUnavailable(reason: syncRootIssue)) }
-        if scope != nil, !syncScopeMatches { items.append(connectionMatches ? .chromeRootsChanged : .connectionChanged) }
+        if connectionMatches, chromeRootsChanged { items.append(.chromeRootsChanged) }
         if syncScopeMatches, !paused, approvedRun == nil { items += approvalAttention }
         if let unmatched = applyPlan?.sync?.preview?.unmatched, !unmatched.isEmpty { items.append(.unmatched(unmatched.count)) }
         return items
+    }
+
+    /// What keeps the app from reaching the chosen Chrome profile, or what the person must choose before it can.
+    private var chromeConnectionAttention: [SyncAttention] {
+        var items: [SyncAttention] = []
+        if case .unreadable(let reason) = chromeProfiles { items.append(.chromeUnavailable(reason: reason)) }
+        if let approvedRun, chromeConnection?.owns(approvedRun.scope) != true { items.append(.connectionChanged) }
+        if case .failed(let reason) = chromePairing?.state { items.append(.chromePairingFailed(reason: reason)) }
+        guard case .listed(let profiles) = chromeProfiles else { return items }
+        if let chromeConnection {
+            if chromeIsSilent { items.append(.chromeSilent(profile: chromeProfileName(chromeConnection.profileDirectory))) }
+        } else if profiles.isEmpty {
+            items.append(.installExtension)
+        } else if profiles.count > 1 {
+            items.append(.chooseChromeProfile)
+        }
+        return items
+    }
+
+    /// The chosen profile is gone, or, while the connected installation's read is not fresh, another installation reported
+    /// after it last did.
+    private var chromeIsSilent: Bool {
+        guard let chromeConnection, case .listed(let profiles) = chromeProfiles else { return false }
+        if !profiles.contains(where: { $0.directory == chromeConnection.profileDirectory }) { return true }
+        guard chrome.phase != .fresh, let otherInstallationContact else { return false }
+        return chromeLastContact.map { otherInstallationContact > $0 } ?? true
+    }
+
+    /// Reconnecting is offered only while the connection has a problem: the last pairing got no reply, or the profile is silent.
+    /// A failed pairing with another profile leaves the connection working, so it counts only when it was for the connected profile.
+    var chromeConnectionNeedsRepair: Bool {
+        guard let chromeConnection else { return false }
+        if let chromePairing, !chromePairing.isWaiting, chromePairing.profileDirectory == chromeConnection.profileDirectory { return true }
+        return chromeIsSilent
+    }
+
+    /// Dismisses a pairing that got no reply and keeps syncing with the connection there is, which the pairing never changed.
+    func keepCurrentChromeConnection() {
+        guard chromeConnection != nil, chromePairing?.isWaiting == false else { return }
+        chromePairing = nil
+    }
+
+    /// The profile's name in Chrome, or its folder name once it is no longer listed.
+    func chromeProfileName(_ directory: String) -> String {
+        guard case .listed(let profiles) = chromeProfiles, let profile = profiles.first(where: { $0.directory == directory }) else { return directory }
+        return profile.name
     }
 
     /// What must be approved before sync continues: from the sync contents when there are any, otherwise from the last sync
@@ -683,7 +822,7 @@ final class PreviewModel: ObservableObject {
         if needsAttention { return .needsAttention }
         if bothBrowsersMatch { return .synced(lastSync: lastSyncedAt) }
         // With Chrome connected, what is left is the app reading Safari or working out the contents.
-        if syncInProgress || buildingSyncContents || (chrome.canPreview && installationID != nil) { return .syncing }
+        if syncInProgress || buildingSyncContents || chrome.canPreview { return .syncing }
         return .waitingForChrome
     }
 
@@ -717,10 +856,10 @@ final class PreviewModel: ObservableObject {
         return paused || syncScopeMatches || canEnableSync
     }
 
-    /// Turning sync on waits for a Chrome read that no attention item explains: none has arrived, the last one went stale,
-    /// or the extension installation is not known yet. A failed read is listed under Needs Your Attention instead.
+    /// Turning sync on waits for a Chrome read that no attention item explains: none has arrived, or the last one went stale.
+    /// A failed read is listed under Needs Your Attention instead.
     var syncSwitchWaitsForChrome: Bool {
-        !paused && !syncScopeMatches && chrome.phase != .failed && !(chrome.canPreview && installationID != nil)
+        !paused && !syncScopeMatches && chrome.phase != .failed && !chrome.canPreview
     }
 
     /// One switch for sync: off pauses, on resumes, and on for the first time saves the scope and shows the first sync.
@@ -834,28 +973,102 @@ final class PreviewModel: ObservableObject {
         NSApp.terminate(nil)
     }
 
-    func selectProfile() async {
-        guard profileInput.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) != nil else {
-            chrome.phase = .failed
-            chrome.error = String(localized: "Use 1–64 letters (A–Z or a–z), digits, hyphens, or underscores for the profile key.")
-            chrome.pendingDrop = nil
-            logAcquisitionError(AcquisitionError.invalidProfile, browser: .chrome)
-            return
+    /// Neither an approved sync nor a running operation may be left behind on another connection: the approved sync could
+    /// then neither finish nor be replaced by the new connection's scope.
+    var canChangeChromeConnection: Bool { approvedRun == nil && !busyApplying }
+
+    /// Reads which Chrome profiles have the extension, then pairs on its own when only one has.
+    func refreshChromeProfiles() async {
+        let userData = chromeUserData
+        do { chromeProfiles = .listed(try await Task.detached { try ChromeProfileReader.profiles(in: userData) }.value) }
+        catch { chromeProfiles = .unreadable(reason: error.localizedDescription) }
+        await pairAutomatically()
+    }
+
+    /// Only once per launch: a pairing that got no reply stays until the person tries again, so Chrome does not keep opening tabs.
+    private func pairAutomatically() async {
+        guard chromeConnection == nil, chromePairing == nil, case .listed(let profiles) = chromeProfiles, profiles.count == 1 else { return }
+        await connectChrome(to: profiles[0].directory)
+    }
+
+    /// Opens the pairing page in the profile, whose extension sends the page's token back with its installation ID.
+    /// Choosing a profile, reconnecting, and trying again all start here.
+    func connectChrome(to profileDirectory: String) async {
+        // Chrome makes a new profile for a folder name it does not know, so only a listed profile is opened.
+        guard canChangeChromeConnection, case .listed(let profiles) = chromeProfiles,
+              profiles.contains(where: { $0.directory == profileDirectory }) else { return }
+        chromePairingOutcome = nil
+        chromePairing = ChromePairing(profileDirectory: profileDirectory, state: .waiting(token: UUID(), opens: 1, lastOpenedAt: Date()))
+        await openPairingPage()
+    }
+
+    /// Opens the page again when no token arrived, since a page opened while Chrome starts may not reach the extension.
+    /// `now` lets a test reach each deadline without waiting.
+    func checkChromePairing(now: Date = Date()) async {
+        guard let pairing = chromePairing, case .waiting(let token, let opens, let lastOpenedAt) = pairing.state else { return }
+        let waited = now.timeIntervalSince(lastOpenedAt)
+        if opens < 3, waited >= 10 {
+            chromePairing?.state = .waiting(token: token, opens: opens + 1, lastOpenedAt: now)
+            await openPairingPage()
+        } else if opens >= 3, waited >= 20 {
+            let name = chromeProfileName(pairing.profileDirectory)
+            chromePairing?.state = .failed(reason: String(localized: "The extension in the “\(name)” profile did not reply. In that profile, open chrome://extensions, check that the BookmarkBridge extension is on, and reload it so that it is the same version as this app. If it still does not connect, open BookmarkBridge again from the Applications folder."))
         }
-        guard !busyApplying else { return }
-        installationID = nil
-        clearSyncContents()
-        pollStatus = nil
-        profile = profileInput
-        defaults.set(profile, forKey: "chromeProfile")
+    }
+
+    private func openPairingPage() async {
+        guard let pairing = chromePairing, case .waiting(let token, _, _) = pairing.state else { return }
+        do { try await openChrome(pairing.profileDirectory, BridgePaths.pairingURL(token: token)) }
+        catch {
+            // The token may have arrived, or a newer pairing started, while Chrome was opening.
+            guard case .waiting(let current, _, _) = chromePairing?.state, current == token else { return }
+            chromePairing?.state = .failed(reason: error.localizedDescription)
+        }
+    }
+
+    /// Ends a pairing whose token came back. Changing the connection is checked again here, because an approved sync can
+    /// appear between opening Chrome and the token's arrival.
+    private func pair(_ message: MessageEnvelope) async -> Data {
+        let sender = message.installationID
+        var waitingToken: UUID?
+        if case .waiting(let token, _, _) = chromePairing?.state { waitingToken = token }
+        guard let pairing = chromePairing, let waitingToken, message.pairingToken == waitingToken else {
+            // A second page opened by a retry sends the token again after the first one connected.
+            if waitingToken == nil, sender == chromeConnection?.installationID {
+                return encodeResponse(message.requestId, type: "paired", accepted: true)
+            }
+            return encodeResponse(message.requestId, type: "paired", accepted: false,
+                                  error: String(localized: "This pairing page is no longer valid. Connect again from BookmarkBridge."))
+        }
+        chromePairing = nil
+        if sender == chromeConnection?.installationID {
+            chromeLastContact = Date()
+            chromePairingOutcome = .sameExtension
+            return encodeResponse(message.requestId, type: "paired", accepted: true)
+        }
+        guard canChangeChromeConnection else {
+            chromePairingOutcome = .keptForApprovedSync
+            return encodeResponse(message.requestId, type: "paired", accepted: false, error: ChromePairingOutcome.keptForApprovedSync.message)
+        }
+        let connection = ChromeConnection(profileDirectory: pairing.profileDirectory, installationID: sender)
+        // A first connection has no earlier sync to start again, so only a replaced connection reports how it ended.
+        chromePairingOutcome = chromeConnection == nil ? nil : .newExtension
+        chromeConnection = connection
+        defaults.set(["profileDirectory": connection.profileDirectory, "installationID": sender.uuidString], forKey: "chromeConnection")
         chromeGeneration = UUID()
-        lastChromeSuccess = nil
         chrome = SourceViewState()
+        lastChromeSuccess = nil
+        chromeLastContact = Date()
+        otherInstallationContact = nil
+        pollStatus = nil
+        syncFailure = nil
+        clearSyncContents()
         await restoreChromeObservation(generation: chromeGeneration)
+        return encodeResponse(message.requestId, type: "paired", accepted: true)
     }
 
     private func restoreChromeObservation(generation: UUID) async {
-        let key = chromeKey
+        guard let key = chromeConnection?.chromeKey else { return }
         do {
             let observation = try await coordinator?.saved(key)
             guard chromeGeneration == generation else { return }
@@ -887,22 +1100,25 @@ final class PreviewModel: ObservableObject {
             clearSyncContents()
             return encodeResponse(UUID(), type: "rejected", accepted: false, error: error.localizedDescription)
         }
-        guard message.profileKey == profile else {
-            logAcquisitionError(AcquisitionError.invalidProfile, browser: .chrome)
-            return encodeResponse(message.requestId, type: "rejected", accepted: false,
-                                  error: AcquisitionError.invalidProfile.localizedDescription)
+        guard let report = ChromeReport(rawValue: message.type.rawValue) else { return await pair(message) }
+        // Other profiles' extensions may be installed for other uses, so their reports are neither read nor logged.
+        guard let chromeConnection, message.installationID == chromeConnection.installationID else {
+            otherInstallationContact = Date()
+            return try! JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: message.requestId, type: "notSelected",
+                                                             accepted: false, nodeCount: nil, error: nil, syncPhase: .notSelected))
         }
-        // A selection or a newer acquisition also invalidates continuations for the same profile.
+        chromeLastContact = Date()
+        // A new pairing or a newer acquisition also invalidates continuations for the same installation.
         let generation = UUID()
         chromeGeneration = generation
-        let key = chromeKey
+        let key = chromeConnection.chromeKey
         chrome.pendingDrop = nil
         var processingApply = false
         var planning = false
         do {
             try message.validate()
             guard let coordinator else { throw AcquisitionError.transport }
-            switch message.type {
+            switch report {
             case .ping:
                 chrome.phase = .loading
                 chrome.error = nil
@@ -916,7 +1132,7 @@ final class PreviewModel: ObservableObject {
                 log.error("Chrome acquisition failed; comparison stopped")
                 return encodeResponse(message.requestId, type: "readErrorReceived", accepted: true)
             case .applyPoll:
-                guard !busyApplying, let applyCoordinator, let identity = message.installationID else {
+                guard !busyApplying, let applyCoordinator else {
                     processingApply = true
                     throw ApplyError.stopped(String(localized: "Sync is applying changes or the live extension installation ID is missing."),
                                              reason: busyApplying ? .applying : .missingInstallation)
@@ -924,10 +1140,10 @@ final class PreviewModel: ObservableObject {
                 busyApplying = true
                 defer { busyApplying = false }
                 let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes), requireBookmarks: false)
-                let observation = try await applyCoordinator.ingestForSync(tree, for: key, installationID: identity,
+                let observation = try await applyCoordinator.ingestForSync(tree, for: key, installationID: message.installationID,
                     receipt: message.receipt, attempt: message.attempt)
                 guard chromeGeneration == generation, !stopped else { throw AcquisitionError.transport }
-                acceptChrome(observation, identity: identity)
+                acceptChrome(observation)
                 if paused {
                     if message.attempt != nil { await restoreApplyState() }
                     return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: .paused)
@@ -948,7 +1164,7 @@ final class PreviewModel: ObservableObject {
                 }
                 planning = true
                 let (command, status) = try await applyCoordinator.poll(safari: source.current, chrome: observation.current,
-                    installationID: identity, receipt: message.receipt,
+                    installationID: message.installationID, receipt: message.receipt,
                     executionProtocol: message.executionProtocol, attempt: message.attempt)
                 await restoreApplyState()
                 guard chromeGeneration == generation, !paused, !stopped else {
@@ -971,7 +1187,7 @@ final class PreviewModel: ObservableObject {
                     observation = try await coordinator.ingest(tree, for: key)
                 }
                 if chromeGeneration == generation {
-                    acceptChrome(observation, identity: message.installationID)
+                    acceptChrome(observation)
                 }
                 return encodeResponse(message.requestId, type: "snapshotReceived", accepted: true, count: tree.nodes.count)
             }
@@ -1006,7 +1222,7 @@ final class PreviewModel: ObservableObject {
                 }
                 log.error("Chrome request failed; dispatch stopped")
             }
-            if let drop, message.type == .applyPoll {
+            if let drop, report == .applyPoll {
                 return encodeSyncResponse(message.requestId, status: .init(.acquisitionReview, drop.localizedDescription),
                                           error: drop.localizedDescription)
             }
@@ -1028,15 +1244,14 @@ final class PreviewModel: ObservableObject {
             lastSyncedAt: lastAppliedAt.map { Int64($0.timeIntervalSince1970 * 1000) }))
     }
 
-    private func acceptChrome(_ observation: Observation, identity: UUID?) {
-        if installationID != identity { pollStatus = nil }
-        if chrome.observation?.current.nodes != observation.current.nodes || installationID != identity { clearSyncContents() }
-        installationID = identity
+    private func acceptChrome(_ observation: Observation) {
+        if chrome.observation?.current.nodes != observation.current.nodes { clearSyncContents() }
         chrome.observation = observation
         chrome.phase = .fresh
         chrome.error = nil
         chrome.pendingDrop = nil
         lastChromeSuccess = Date()
+        otherInstallationContact = nil
         log.info("Chrome acquisition succeeded nodes=\(observation.current.nodes.count)")
     }
 
@@ -1046,7 +1261,8 @@ final class PreviewModel: ObservableObject {
                                                   accepted: accepted, nodeCount: count, error: error))
     }
 
-    var canReviewSync: Bool { safari.canPreview && chrome.canPreview && installationID != nil && !busyApplying }
+    /// Only the connected installation's reads are accepted, so a fresh Chrome read is always the connection's.
+    var canReviewSync: Bool { safari.canPreview && chrome.canPreview && !busyApplying }
 
     func pendingDrop(for browser: BrowserSource) -> (drop: AcquisitionDrop, installationID: UUID?)? {
         let state = browser == .safari ? safari : chrome
@@ -1067,7 +1283,7 @@ final class PreviewModel: ObservableObject {
                   generation == (browser == .safari ? safariGeneration : chromeGeneration) else { return }
             switch browser {
             case .safari: acceptSafari(observation)
-            case .chrome: acceptChrome(observation, identity: pending.installationID)
+            case .chrome: acceptChrome(observation)
             }
             pollStatus = nil
             actionError = nil
@@ -1080,17 +1296,11 @@ final class PreviewModel: ObservableObject {
     /// The saved scope belongs to this Safari data and Chrome profile, and Chrome still has the roots it last synced.
     var syncScopeMatches: Bool { connectionMatches && !chromeRootsChanged }
 
-    /// The saved scope belongs to this Safari data and Chrome profile. Until the extension first connects after launch, its
-    /// installation is unknown and is not compared, so sync that is on is not shown as off in the meantime.
+    /// The saved scope belongs to this Safari data and the Chrome connection, which is known from the settings before Chrome
+    /// reports after launch, so sync that is on is not shown as off in the meantime.
     private var connectionMatches: Bool {
-        guard let scope else { return false }
-        return scope.safariKey == safariKey && scope.chromeKey == chromeKey && (installationID == nil || scope.installationID == installationID)
-    }
-
-    /// The saved scope belongs to this Safari data, Chrome profile, and extension installation, and Chrome still has the roots it last synced.
-    var syncEnabled: Bool {
-        guard let scope else { return false }
-        return scope.safariKey == safariKey && scope.chromeKey == chromeKey && scope.installationID == installationID && !chromeRootsChanged
+        guard let scope, let chromeConnection else { return false }
+        return scope.safariKey == safariKey && chromeConnection.owns(scope)
     }
 
     /// Chrome now has other roots than the ones the last sync used, such as after signing in to or out of Chrome.
@@ -1121,7 +1331,7 @@ final class PreviewModel: ObservableObject {
         return deviceRoots.reduce(0) { $0 + ChromePlanner.descendants($1, in: snapshot).count }
     }
 
-    var canEnableSync: Bool { canReviewSync && !syncEnabled && syncRootIssue == nil }
+    var canEnableSync: Bool { canReviewSync && !syncScopeMatches && syncRootIssue == nil }
 
     /// A build running meanwhile is discarded when the rules change, so editing does not wait for it.
     var canEditIgnoreRules: Bool {
@@ -1132,7 +1342,7 @@ final class PreviewModel: ObservableObject {
     var ignoreFolderCandidates: [SyncIgnoreRule] {
         guard let scope else { return [] }
         let sources = [(safari.observation?.current, scope.safariKey),
-                       (installationID == scope.installationID ? chrome.observation?.current : nil, scope.chromeKey)]
+                       (chrome.observation?.current, scope.chromeKey)]
         var paths: [SyncRoot: Set<[String]>] = [:]
         for (snapshot, key) in sources {
             guard let snapshot, snapshot.key == key, let roots = try? SyncRoot.nodes(in: snapshot) else { continue }
@@ -1204,7 +1414,7 @@ final class PreviewModel: ObservableObject {
 
     func enableSync() async {
         guard canEnableSync, let actor = applyCoordinator, let source = safari.observation?.current,
-              let target = chrome.observation?.current, let identity = installationID else { return }
+              let target = chrome.observation?.current, let identity = chromeConnection?.installationID else { return }
         busyApplying = true
         defer { busyApplying = false; rebuildSyncContentsIfNeeded() }
         do {
@@ -1253,8 +1463,8 @@ final class PreviewModel: ObservableObject {
     /// The inputs for new contents, or nil while they cannot be made: a read is missing or stale, sync is not on for this
     /// connection, the folders cannot be paired, something else is changing the state, or an approved sync is still waiting.
     private var syncContentsInputs: SyncContentsInputs? {
-        guard !busyApplying, !paused || pausedContentsRequested, approvedRun == nil, syncEnabled, syncRootIssue == nil,
-              safari.canPreview, chrome.canPreview, let scope, let installationID,
+        guard !busyApplying, !paused || pausedContentsRequested, approvedRun == nil, syncScopeMatches, syncRootIssue == nil,
+              safari.canPreview, chrome.canPreview, let scope, let installationID = chromeConnection?.installationID,
               let safari = safari.observation?.current, let chrome = chrome.observation?.current else { return nil }
         return SyncContentsInputs(epoch: sourceEpoch, scope: scope, safari: safari, chrome: chrome, installationID: installationID)
     }
@@ -1331,10 +1541,12 @@ final class PreviewModel: ObservableObject {
 
     func cancelSync() async {
         do {
-            try await applyCoordinator?.cancelApply()
+            try await applyCoordinator?.cancelApply(connection: chromeConnection)
             pollStatus = nil
             actionError = nil
             await restoreApplyState()
+            // A sync approved for another connection was what kept Chrome from connecting.
+            await pairAutomatically()
         } catch {
             syncEvents?.record(.error(.cancel, SyncLogReason(error)))
             actionError = error.localizedDescription
@@ -1376,11 +1588,47 @@ final class PreviewModel: ObservableObject {
         stopped = true
         monitorTask?.cancel()
         monitorTask = nil
+        pairingTask?.cancel()
+        pairingTask = nil
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         wakeObserver = nil
         safariGeneration = UUID()
         chromeGeneration = UUID()
         server?.stop()
         server = nil
+    }
+}
+
+enum ChromeLaunchError: LocalizedError {
+    case notFound, couldNotOpen(String), testHost
+
+    var errorDescription: String? {
+        switch self {
+        case .notFound: String(localized: "Google Chrome was not found. Install Google Chrome, then try again.")
+        case .couldNotOpen(let reason): String(localized: "Google Chrome could not be opened. \(reason)")
+        case .testHost: String(localized: "Chrome is not opened while tests run.")
+        }
+    }
+}
+
+enum ChromeLauncher {
+    /// Separate storage records the launch in its folder instead: the person's Chrome reaches only the person's own
+    /// storage through its Native Host, so opening it could never pair.
+    @MainActor
+    static func open(profileDirectory: String, url: URL) async throws {
+        if ProcessInfo.processInfo.environment["BOOKMARKBRIDGE_HOME"] != nil {
+            let record = try JSONSerialization.data(withJSONObject: ["profileDirectory": profileDirectory, "url": url.absoluteString])
+            try record.write(to: BridgePaths.directory.appendingPathComponent("chrome-launch.json"), options: .atomic)
+            return
+        }
+        // Tests always pass an opener of their own; this keeps one that does not from opening the person's Chrome.
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { throw ChromeLaunchError.testHost }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else { throw ChromeLaunchError.notFound }
+        let configuration = NSWorkspace.OpenConfiguration()
+        // Arguments reach only a new instance, which hands them to a running Chrome and exits.
+        configuration.createsNewApplicationInstance = true
+        configuration.arguments = ["--profile-directory=\(profileDirectory)", url.absoluteString]
+        do { _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration) }
+        catch { throw ChromeLaunchError.couldNotOpen(error.localizedDescription) }
     }
 }
