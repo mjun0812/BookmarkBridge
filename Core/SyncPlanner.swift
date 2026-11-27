@@ -213,25 +213,37 @@ enum SyncPlanner {
             guard matchedParents.insert(leftParent).inserted else { return }
             let l = safariChildren[leftParent] ?? []
             let r = chromeChildren[rightParent] ?? []
-            let unpairedLeft = l.filter { safariIDs[$0.id] == nil }
-            let unpairedRight = r.filter { chromeIDs[$0.id] == nil }
-            for source in unpairedLeft {
-                let candidates = unpairedRight.filter { resembles(source, $0) }
-                guard !candidates.isEmpty else { continue }
-                if candidates.count == 1, let target = candidates.first,
-                   unpairedLeft.filter({ resembles($0, target) }).count == 1 {
-                    let id = UUID()
-                    safariIDs[source.id] = id
-                    chromeIDs[target.id] = id
-                } else {
-                    ambiguous.append((source, candidates))
-                }
-            }
+            // Identical items are paired first, so a sibling that only shares the title does not leave them unmatched.
+            // What this pass leaves undecided is dropped: identical items also resemble each other, so the next pass reports them.
+            _ = pairOneToOne(l, r) { $0.title == $1.title && $0.url == $1.url }
+            ambiguous += pairOneToOne(l, r, by: resembles)
             let rightByID = Dictionary(uniqueKeysWithValues: r.compactMap { node in chromeIDs[node.id].map { ($0, node) } })
             for source in l where source.url == nil {
                 let target = safariIDs[source.id].flatMap { rightByID[$0] }
                 if let target, target.url == nil { match(source.id, target.id) }
             }
+        }
+
+        /// Pairs each unpaired item with its only related unpaired counterpart when that counterpart is related to no other item.
+        /// Returns the items left without such a counterpart although something is related to them, with their candidates.
+        func pairOneToOne(_ l: [BookmarkNode], _ r: [BookmarkNode],
+                          by related: (BookmarkNode, BookmarkNode) -> Bool) -> [(BookmarkNode, [BookmarkNode])] {
+            let unpairedLeft = l.filter { safariIDs[$0.id] == nil }
+            let unpairedRight = r.filter { chromeIDs[$0.id] == nil }
+            var undecided: [(BookmarkNode, [BookmarkNode])] = []
+            for source in unpairedLeft {
+                let candidates = unpairedRight.filter { related(source, $0) }
+                guard !candidates.isEmpty else { continue }
+                if candidates.count == 1, let target = candidates.first,
+                   unpairedLeft.filter({ related($0, target) }).count == 1 {
+                    let id = UUID()
+                    safariIDs[source.id] = id
+                    chromeIDs[target.id] = id
+                } else {
+                    undecided.append((source, candidates))
+                }
+            }
+            return undecided
         }
 
         for root in SyncRoot.allCases { match(safariRoots[root]!.id, chromeRoots[root]!.id) }

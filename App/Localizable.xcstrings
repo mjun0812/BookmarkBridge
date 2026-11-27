@@ -3311,12 +3311,12 @@
         }
       }
     },
-    "These items are not synced because one of the browsers has more than one similar item in the same folder, so they can’t be paired one-to-one. Similar items are the same type and have the same title or the same URL. Delete the duplicates, or change items so that each one has only one similar item in each browser, then refresh bookmarks to pair them on the next sync.": {
+    "These items are not synced because they can’t be paired one-to-one in the same folder. The app first pairs identical items, which are the same type and have the same title and URL, when each is the only one on its side. It then pairs the remaining items with similar items, which are the same type and have the same title or the same URL, when each is the only one on its side. If a browser has more than one identical item, delete the duplicates. Otherwise, change items so that each one has only one similar item in each browser. Then refresh bookmarks to pair them on the next sync.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "どちらかのブラウザの同じフォルダに似た項目が2つ以上あり、1対1に対応付けられないため、同期していません。似た項目とは、種類が同じで、タイトルかURLが同じ項目です。ブラウザで重複を消すか、項目を変えて、似た項目がそれぞれのブラウザに1つずつになるようにしてから読み直すと、次の同期で対応付きます。"
+            "value": "同じフォルダの中で1対1に対応付けられないため、同期していません。アプリは、まず完全に同じ項目(種類、タイトル、URLが同じ項目)が双方で1つずつなら、それを対応付けます。残りの項目は、似た項目(種類が同じで、タイトルかURLが同じ項目)が双方で1つずつなら対応付けます。完全に同じ項目がどちらかのブラウザに2つ以上あるときは、重複を消してください。それ以外のときは、項目を変えて、似た項目がそれぞれのブラウザに1つずつになるようにしてください。読み直すと、次の同期で対応付きます。"
           }
         }
       }
