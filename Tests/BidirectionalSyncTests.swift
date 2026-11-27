@@ -37,7 +37,6 @@ final class BidirectionalSyncTests: XCTestCase {
         let model = PreviewModel(directory: directory, defaults: defaults, safariURL: plist, chrome: fakeChrome)
         await model.refreshSafari()
         _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
-        await model.enableSync()
         await model.syncContentsSettled()
         let plan = try XCTUnwrap(model.applyPlan)
         XCTAssertEqual(plan.sync?.chromeEdits.count, 1)

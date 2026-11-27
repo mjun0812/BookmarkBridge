@@ -50,12 +50,12 @@ private struct MenuContent: View {
         if model.paused {
             Button("Resume Sync") { Task { await model.setSyncOn(true) } }
                 .disabled(!model.canToggleSync)
-        } else if model.syncScopeMatches {
+        } else if model.syncStarted {
             Button("Pause Sync") { Task { await model.setSyncOn(false) } }
                 .disabled(!model.canToggleSync)
         } else {
             // The first sync needs its contents reviewed, which only the window can show.
-            Button("Turn On Sync…") { openSyncPage() }
+            Button("Set Up Sync…") { openSyncPage() }
         }
         Divider()
         Button("Quit") { model.stop(); NSApp.terminate(nil) }

@@ -320,7 +320,7 @@ extension SyncCoordinator {
     private func syncScope(safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> SyncScope {
         guard let scope = try store.savedScope(), scope.installationID == installationID,
               safari.key == scope.safariKey, chrome.key == scope.chromeKey else {
-            throw ApplyError.stopped(String(localized: "On the Sync page, turn on sync for these browsers and the Chrome extension."), reason: .scopeApproval)
+            throw ApplyError.stopped(String(localized: "The first sync for these browsers is not ready yet. Check the Sync page."), reason: .scopeApproval)
         }
         _ = try SyncRoot.nodes(in: safari)
         let chromeRoots = try SyncRoot.nodes(in: chrome).mapValues(\.externalID)
