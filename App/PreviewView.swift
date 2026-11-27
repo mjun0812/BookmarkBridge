@@ -284,30 +284,38 @@ private extension DiffMark {
 
 private struct HistoryPage: View {
     @ObservedObject var model: PreviewModel
+    @State private var tab = Tab.syncLog
     @State private var entries: [SyncLogEntry]?
     @State private var loadFailed = false
     @State private var retry = 0
 
+    private enum Tab { case syncLog, browserChanges }
+
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                list
-                DisclosureGroup {
-                    HStack(alignment: .top, spacing: 20) {
-                        ChangesPane(source: .safari, state: model.safari)
-                        ChangesPane(source: .chrome, state: model.chrome)
-                    }.padding(.top, 8)
-                } label: {
-                    Text("Recent Changes in Each Browser").font(.headline)
-                }
-                DisclosureGroup("Details") {
-                    Text("Backups normally retain up to 30 versions and 100 MiB of snapshots. Evidence for unresolved operations is kept.")
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.top, 4)
-                }
-            }.padding(20)
+        VStack(alignment: .leading, spacing: 0) {
+            Picker("History", selection: $tab) {
+                Text("Sync Log").tag(Tab.syncLog)
+                Text("Browser Changes").tag(Tab.browserChanges)
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            .padding(.horizontal, 20).padding(.vertical, 10)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    switch tab {
+                    case .syncLog:
+                        Text("Backups normally retain up to 30 versions and 100 MiB of snapshots. Evidence for unresolved operations is kept.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        list
+                    case .browserChanges:
+                        HStack(alignment: .top, spacing: 20) {
+                            ChangesPane(source: .safari, state: model.safari)
+                            ChangesPane(source: .chrome, state: model.chrome)
+                        }
+                    }
+                }.padding(20)
+            }
         }
+        // The log keeps loading on either tab, so switching back shows it without waiting.
         .task(id: retry) {
             guard let log = model.syncEvents else { return }
             loadFailed = false
