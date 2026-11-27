@@ -631,6 +631,16 @@
         }
       }
     },
+    "Browser Changes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブラウザの変化"
+          }
+        }
+      }
+    },
     "Cancel Approved Sync": {
       "localizations": {
         "ja": {
@@ -2431,16 +2441,6 @@
         }
       }
     },
-    "Recent Changes in Each Browser": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ブラウザごとの直近の変化"
-          }
-        }
-      }
-    },
     "Reconnect": {
       "localizations": {
         "ja": {
@@ -3017,6 +3017,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期"
+          }
+        }
+      }
+    },
+    "Sync Log": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期ログ"
           }
         }
       }
