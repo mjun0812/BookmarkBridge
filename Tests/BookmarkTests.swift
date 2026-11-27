@@ -362,7 +362,7 @@ final class BookmarkTests: XCTestCase {
     func testFramedNativeHostToAppRoundtripAndFailedRefresh() async throws {
         let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
         let server = try IPCServer(path: directory.appendingPathComponent("bridge.sock").path)
-        server.run { data in await model.receive(data) }
+        server.run { data, connection in await model.serve(data, on: connection) }
         defer { server.stop() }
         let installation = UUID()
         try await model.pair(installationID: installation, through: fakeChrome)
@@ -400,7 +400,7 @@ final class BookmarkTests: XCTestCase {
     func testNativeHostRequiresAnInstallationAndAPairingToken() async throws {
         let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
         let server = try IPCServer(path: directory.appendingPathComponent("bridge.sock").path)
-        server.run { data in await model.receive(data) }
+        server.run { data, connection in await model.serve(data, on: connection) }
         defer { server.stop() }
         let installation = UUID()
         try await model.pair(installationID: installation, through: fakeChrome)
@@ -425,6 +425,186 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(model.chrome.observation?.current, read)
         XCTAssertTrue(model.chrome.canPreview)
         XCTAssertEqual(model.chromeConnection?.installationID, installation)
+    }
+
+    @MainActor
+    func testListeningNativeHostRelaysChecksUntilChromeCloses() async throws {
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        let server = try IPCServer(path: directory.appendingPathComponent("bridge.sock").path)
+        server.run { data, connection in await model.serve(data, on: connection) }
+        defer { server.stop() }
+        let installation = UUID()
+        try await model.pair(installationID: installation, through: fakeChrome)
+        let listen = try listenMessage(from: installation)
+        let host = try startNativeHost(listen.body)
+        let accepted = try await nextResponse(from: host.output)
+        XCTAssertEqual(accepted.type, "checkNow")
+        XCTAssertTrue(accepted.accepted)
+        XCTAssertEqual(accepted.requestId, listen.requestId)
+
+        // Longer than the socket's five-second receive timeout.
+        try await Task.sleep(for: .seconds(6))
+        XCTAssertTrue(host.process.isRunning, "the host keeps listening while nothing arrives")
+        model.requestChromeCheck()
+        let asked = try await nextResponse(from: host.output)
+        XCTAssertEqual(asked.type, "checkNow")
+        XCTAssertTrue(asked.accepted)
+        XCTAssertEqual(asked.requestId, listen.requestId)
+
+        try host.input.fileHandleForWriting.close()
+        let ended = await exits(host.process)
+        XCTAssertTrue(ended, "the host ends once Chrome closes the connection")
+        XCTAssertEqual(host.process.terminationStatus, 0)
+    }
+
+    @MainActor
+    func testListeningNativeHostEndsWhenTheAppLetsGo() async throws {
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        let server = try IPCServer(path: directory.appendingPathComponent("bridge.sock").path)
+        server.run { data, connection in await model.serve(data, on: connection) }
+        defer { server.stop() }
+        try await model.pair(installationID: UUID(), through: fakeChrome)
+        let replaced = try startNativeHost(listenMessage(from: XCTUnwrap(model.chromeConnection?.installationID)).body)
+        let replacedAccepted = try await nextResponse(from: replaced.output)
+        XCTAssertEqual(replacedAccepted.type, "checkNow")
+        let reinstalled = UUID()
+        try await model.pair(installationID: reinstalled, through: fakeChrome)
+        XCTAssertEqual(model.chromeConnection?.installationID, reinstalled)
+        let replacedEnded = await exits(replaced.process)
+        XCTAssertTrue(replacedEnded, "pairing with another installation ends the old one's host")
+
+        let stopped = try startNativeHost(listenMessage(from: reinstalled).body)
+        let stoppedAccepted = try await nextResponse(from: stopped.output)
+        XCTAssertEqual(stoppedAccepted.type, "checkNow")
+        model.stop()
+        let stoppedEnded = await exits(stopped.process)
+        XCTAssertTrue(stoppedEnded, "stopping the model ends the host")
+
+        let withoutApp = directory.appendingPathComponent("without-app", isDirectory: true)
+        try FileManager.default.createDirectory(at: withoutApp, withIntermediateDirectories: true)
+        let alone = try startNativeHost(listenMessage(from: reinstalled).body, home: withoutApp)
+        let aloneEnded = await exits(alone.process)
+        XCTAssertTrue(aloneEnded)
+        XCTAssertNotEqual(alone.process.terminationStatus, 0)
+        XCTAssertTrue(alone.output.fileHandleForReading.readDataToEndOfFile().isEmpty)
+    }
+
+    @MainActor
+    func testUnselectedInstallationCannotListen() async throws {
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        let server = try IPCServer(path: directory.appendingPathComponent("bridge.sock").path)
+        server.run { data, connection in await model.serve(data, on: connection) }
+        defer { server.stop() }
+        let installation = UUID()
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: installation)
+        let read = try XCTUnwrap(model.chrome.observation?.current)
+        let events = try XCTUnwrap(model.syncEvents).entries().count
+
+        let listen = try listenMessage(from: UUID())
+        let host = try startNativeHost(listen.body)
+        let refused = try await nextResponse(from: host.output)
+        XCTAssertFalse(refused.accepted)
+        XCTAssertEqual(refused.syncPhase, .notSelected)
+        XCTAssertEqual(refused.requestId, listen.requestId)
+        let ended = await exits(host.process)
+        XCTAssertTrue(ended, "the app closes a connection it refuses")
+        XCTAssertTrue(host.output.fileHandleForReading.readDataToEndOfFile().isEmpty, "the refusal is all the host sends")
+        XCTAssertEqual(model.chromeConnection?.installationID, installation)
+        XCTAssertEqual(model.chrome.observation?.current, read)
+        XCTAssertTrue(model.chrome.canPreview)
+        XCTAssertEqual(try XCTUnwrap(model.syncEvents).entries().count, events)
+    }
+
+    @MainActor
+    func testAppAsksTheListeningExtensionToCheckWhenThereIsSomethingToSync() async throws {
+        let (model, input, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
+        await model.syncContentsSettled()
+        let listener = try await listen(model, from: identity)
+        defer { Darwin.close(listener.peer) }
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow", "the app asks for a check as soon as it accepts the connection")
+
+        XCTAssertEqual(model.attention, [.firstSync])
+        await model.approveSync()
+        XCTAssertEqual(model.applyHistory.first?.status, "prepared")
+        let approved = try XCTUnwrap(nextCheck(listener.peer))
+        XCTAssertEqual(approved.type, "checkNow")
+        XCTAssertTrue(approved.accepted)
+        XCTAssertEqual(approved.requestId, listener.requestId)
+
+        await model.syncNow()
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+
+        await model.refreshSafari()
+        XCTAssertNil(try nextCheck(listener.peer), "a Safari read that found nothing new asks for nothing")
+        try safariSample(menu: [safariLeaf("safari-only", "Safari only", "https://safari-only.test/")]).write(to: input)
+        await model.refreshSafari()
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        XCTAssertNil(try nextCheck(listener.peer))
+    }
+
+    @MainActor
+    func testResumingAndWakingAskTheListeningExtensionToCheck() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        let listener = try await listen(model, from: identity)
+        defer { Darwin.close(listener.peer) }
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+
+        await model.setSyncOn(false)
+        XCTAssertTrue(model.paused)
+        XCTAssertNil(try nextCheck(listener.peer), "pausing writes to neither browser, so it asks for nothing")
+        await model.checkContentsWhilePaused()
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        await model.setSyncOn(true)
+        XCTAssertFalse(model.paused)
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        await model.wake()
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        XCTAssertNil(try nextCheck(listener.peer))
+    }
+
+    @MainActor
+    func testWithoutAListeningExtensionSyncWaitsForTheNextCheck() async throws {
+        for extensionClosedTheConnection in [false, true] {
+            // Each case keeps its own storage, so the sync approved in the first does not carry into the second.
+            let storage = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+            let input = storage.appendingPathComponent("Bookmarks.plist")
+            try safariSample(menu: [safariLeaf("safari-only", "Safari only", "https://safari-only.test/")]).write(to: input)
+            let model = PreviewModel(directory: storage, defaults: try isolatedDefaults(), safariURL: input, chrome: fakeChrome,
+                                     isSafariRunning: { _ in false })
+            let identity = UUID()
+            let chrome = try chromeSample()
+            await model.refreshSafari()
+            try await sendChrome(chrome, to: model, .snapshot, installationID: identity)
+            await model.syncContentsSettled()
+            var appEnd: Int32?
+            if extensionClosedTheConnection {
+                let listener = try await listen(model, from: identity)
+                appEnd = listener.appEnd
+                XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+                Darwin.close(listener.peer)
+            }
+            func failures() throws -> Int {
+                try XCTUnwrap(model.syncEvents).entries().count { if case .error = $0.event { true } else { false } }
+            }
+            let failuresBefore = try failures()
+
+            // Writing to the closed connection would raise SIGPIPE and end the test run if the app did not turn it off.
+            await model.approveSync()
+            XCTAssertNil(model.actionError)
+            XCTAssertEqual(model.applyHistory.first?.status, "prepared")
+            XCTAssertEqual(try failures(), failuresBefore)
+            if let appEnd { XCTAssertEqual(fcntl(appEnd, F_GETFD), -1, "the app lets go of a connection it could not write to") }
+            model.requestChromeCheck()
+
+            let poll = try await sendChrome(chrome, to: model, installationID: identity)
+            XCTAssertEqual(poll.command?.phase, "create", "the approved sync starts at the extension's next check")
+        }
     }
 
     func testChromeProfilesListProfilesWithTheExtensionByName() throws {
@@ -901,6 +1081,72 @@ final class BookmarkTests: XCTestCase {
         let length = bytes.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }
         XCTAssertEqual(Int(length), bytes.count - 4)
         return try JSONDecoder().decode(MessageResponse.self, from: bytes.dropFirst(4))
+    }
+
+    private func listenMessage(from installationID: UUID) throws -> (requestId: UUID, body: Data) {
+        let id = UUID()
+        return (id, try JSONEncoder().encode(MessageEnvelope(protocolVersion: 1, requestId: id, type: .listen, payload: nil,
+                                                             installationID: installationID)))
+    }
+
+    /// Starts the built Native Host with `body` as Chrome's first message and keeps its standard input open, as Chrome keeps
+    /// the connection open. The app's storage is `home`, the test directory unless given. A host still running is ended after the test.
+    private func startNativeHost(_ body: Data, home: URL? = nil) throws -> (process: Process, input: Pipe, output: Pipe) {
+        let process = Process()
+        process.executableURL = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/BookmarkBridgeNativeHost")
+        process.arguments = [BridgePaths.origin]
+        process.environment = ProcessInfo.processInfo.environment.merging(["BOOKMARKBRIDGE_HOME": (home ?? directory).path]) { _, new in new }
+        let input = Pipe(), output = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        addTeardownBlock {
+            guard process.isRunning else { return }
+            process.terminate()
+            process.waitUntilExit()
+        }
+        try FramedTransport.send(body, to: input.fileHandleForWriting.fileDescriptor, limit: FramedTransport.requestLimit)
+        return (process, input, output)
+    }
+
+    /// Reads the next response the host sends to Chrome, failing after five seconds without one. It reads off the main actor,
+    /// where the model answers the host.
+    private func nextResponse(from output: Pipe) async throws -> MessageResponse {
+        let fd = output.fileHandleForReading.fileDescriptor
+        let body = try await Task.detached {
+            var watched = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+            guard poll(&watched, 1, 5000) == 1 else { throw AcquisitionError.transport }
+            return try FramedTransport.receive(from: fd, limit: FramedTransport.responseLimit)
+        }.value
+        return try JSONDecoder().decode(MessageResponse.self, from: body)
+    }
+
+    /// Whether the process ends within five seconds.
+    private func exits(_ process: Process) async -> Bool {
+        for _ in 0..<100 where process.isRunning {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return !process.isRunning
+    }
+
+    /// Hands the model a listen from `installationID` on one end of a socket pair, as the server does, and returns the other
+    /// end, which stands for the extension.
+    @MainActor
+    private func listen(_ model: PreviewModel, from installationID: UUID) async throws -> (requestId: UUID, peer: Int32, appEnd: Int32) {
+        var ends: [Int32] = [0, 0]
+        XCTAssertEqual(socketpair(AF_UNIX, SOCK_STREAM, 0, &ends), 0)
+        let message = try listenMessage(from: installationID)
+        let kept = await model.serve(message.body, on: try IPCConnection(fd: ends[0]))
+        XCTAssertNil(kept, "the model keeps the connected installation's connection instead of answering it")
+        return (message.requestId, ends[1], ends[0])
+    }
+
+    /// The next response sent to the extension's end, or nil when none arrives within half a second.
+    private func nextCheck(_ peer: Int32) throws -> MessageResponse? {
+        var watched = pollfd(fd: peer, events: Int16(POLLIN), revents: 0)
+        guard poll(&watched, 1, 500) == 1 else { return nil }
+        return try JSONDecoder().decode(MessageResponse.self, from: FramedTransport.receive(from: peer, limit: FramedTransport.responseLimit))
     }
 
     /// Settings of the test's own, so a Chrome connection saved by one test never reaches another.

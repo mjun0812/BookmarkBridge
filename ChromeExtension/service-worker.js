@@ -2,6 +2,7 @@ const host = "com.mjun0812.bookmarkbridge";
 let running = false;
 let pendingRefresh = false;
 let refreshTimer;
+let port;
 const identity = (async () => {
   const stored = await chrome.storage.local.get("installationID");
   if (stored.installationID) return stored.installationID;
@@ -73,12 +74,45 @@ async function installAlarm() {
 }
 chrome.runtime.onInstalled.addListener(() => { installAlarm(); scheduleRefresh(); });
 chrome.runtime.onStartup.addListener(() => { installAlarm(); scheduleRefresh(); });
-chrome.alarms.onAlarm.addListener(alarm => { if (alarm.name === "bookmarkbridge-refresh") return automaticRefresh(); });
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === "bookmarkbridge-connect") return connect();
+  if (alarm.name === "bookmarkbridge-refresh") { connect(); return automaticRefresh(); }
+});
 for (const event of [chrome.bookmarks.onCreated, chrome.bookmarks.onChanged, chrome.bookmarks.onMoved,
   chrome.bookmarks.onRemoved, chrome.bookmarks.onChildrenReordered, chrome.bookmarks.onImportEnded]) {
   event.addListener(() => { if (running) pendingRefresh = true; else scheduleRefresh(); });
 }
 installAlarm();
+connect();
+
+// The open connection only carries the app's requests to check now, and it also keeps this worker running.
+// The checks themselves still go one message at a time through send().
+async function connect() {
+  if (port) return;
+  // Kept in session storage, so a profile the app does not sync with starts no lasting Native Host each time this worker wakes.
+  const { notSelected } = await chrome.storage.session.get("notSelected");
+  const installationID = await identity;
+  if (notSelected || port) return;
+  const opened = chrome.runtime.connectNative(host);
+  port = opened;
+  // Decided per connection, so a refused connection is not reopened even before the session storage is written.
+  let refused = false;
+  opened.onMessage.addListener(response => {
+    if (response?.syncPhase === "notSelected") {
+      refused = true;
+      chrome.storage.session.set({ notSelected: true });
+    } else if (response?.accepted) {
+      scheduleRefresh();
+    }
+  });
+  opened.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError;
+    if (port === opened) port = undefined;
+    // An alarm, not a timer, since an idle worker stops before a timer could fire.
+    if (!refused) chrome.alarms.create("bookmarkbridge-connect", { delayInMinutes: 0.5 });
+  });
+  opened.postMessage({ protocolVersion: 1, requestId: crypto.randomUUID(), type: "listen", installationID });
+}
 
 async function send(type, fields = {}) {
   const requestId = crypto.randomUUID();
@@ -90,6 +124,13 @@ async function send(type, fields = {}) {
     (type === "applyPoll" && ["safariUnavailable", "acquisitionReview"].includes(response?.syncPhase));
   if (response?.protocolVersion !== 1 || response?.requestId?.toLowerCase() !== requestId || (!response.accepted && !reportedFailure)) {
     throw new Error(response?.error || "Native Host response rejected. Restart the app and retry.");
+  }
+  // Any other reply, such as after pairing, means this profile may now be the one the app syncs with.
+  if (response.syncPhase === "notSelected") {
+    await chrome.storage.session.set({ notSelected: true });
+  } else {
+    await chrome.storage.session.remove("notSelected");
+    connect();
   }
   return response;
 }

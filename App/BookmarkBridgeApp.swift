@@ -45,7 +45,7 @@ private struct MenuContent: View {
         }
         Divider()
         Button("Open BookmarkBridge") { openSyncPage() }
-        Button("Sync Now") { Task { await model.refreshSafari() } }
+        Button("Sync Now") { Task { await model.syncNow() } }
             .disabled(!model.canSyncNow)
         if model.paused {
             Button("Resume Sync") { Task { await model.setSyncOn(true) } }

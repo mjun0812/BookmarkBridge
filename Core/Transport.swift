@@ -119,20 +119,21 @@ final class IPCServer {
         } catch { Darwin.close(fd); throw error }
     }
 
-    func run(handle: @escaping @Sendable (Data) async -> Data) {
+    /// A nil reply hands the connection over to the handler, which keeps it open to write to later and closes it itself.
+    func run(handle: @escaping @Sendable (Data, IPCConnection) async -> Data?) {
         let listeningFD = fd
         DispatchQueue(label: "BookmarkBridge.IPC").async {
             while true {
                 let client = Darwin.accept(listeningFD, nil, nil)
                 if client < 0 { return }
                 do {
-                    try FramedTransport.configure(client)
+                    let connection = try IPCConnection(fd: client)
                     try FramedTransport.checkPeer(client)
                     let request = try FramedTransport.receive(from: client, limit: FramedTransport.requestLimit)
                     Task {
-                        let response = await handle(request)
-                        try? FramedTransport.send(response, to: client, limit: FramedTransport.responseLimit)
-                        Darwin.close(client)
+                        guard let response = await handle(request, connection) else { return }
+                        try? connection.send(response)
+                        connection.close()
                     }
                 } catch {
                     Darwin.close(client)
@@ -145,5 +146,34 @@ final class IPCServer {
         Darwin.shutdown(fd, SHUT_RDWR)
         Darwin.close(fd)
         Darwin.unlink(path)
+    }
+}
+
+/// One accepted connection. A connection kept open is written to from another thread than the one that accepted it,
+/// so writing and closing are serialized, and closing twice does nothing. The socket options are set here, so writing
+/// after the other side closed fails instead of raising SIGPIPE, whoever made the socket.
+final class IPCConnection: @unchecked Sendable {
+    private let fd: Int32
+    private let lock = NSLock()
+    private var closed = false
+
+    init(fd: Int32) throws {
+        try FramedTransport.configure(fd)
+        self.fd = fd
+    }
+
+    func send(_ body: Data) throws {
+        try lock.withLock {
+            guard !closed else { throw AcquisitionError.transport }
+            try FramedTransport.send(body, to: fd, limit: FramedTransport.responseLimit)
+        }
+    }
+
+    func close() {
+        lock.withLock {
+            guard !closed else { return }
+            closed = true
+            Darwin.close(fd)
+        }
     }
 }
