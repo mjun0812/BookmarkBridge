@@ -541,12 +541,32 @@
         }
       }
     },
+    "BookmarkBridge is not registered with Chrome": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BookmarkBridgeがChromeに登録されていません"
+          }
+        }
+      }
+    },
     "BookmarkBridge needs Full Disk Access to read Safari bookmarks.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "Safariのブックマークを読むには、BookmarkBridgeへのフルディスクアクセスの許可が要ります。"
+          }
+        }
+      }
+    },
+    "BookmarkBridge registers with Chrome only from the Applications folder. Move it to Applications in your home folder or to /Applications, then open it again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BookmarkBridgeは、アプリケーションフォルダにあるときだけ、Chromeに登録します。ホームフォルダの「アプリケーション」か /Applications へ移してから、開き直してください。"
           }
         }
       }
@@ -1121,12 +1141,12 @@
         }
       }
     },
-    "Could not communicate with Chrome. Check that the app is open and the Native Host is registered.": {
+    "Could not communicate with Chrome. Check that BookmarkBridge is open.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeの通信に失敗しました。アプリの起動とNative Hostの登録を確認してください。"
+            "value": "Chromeとの通信に失敗しました。BookmarkBridgeが起動しているかを確認してください。"
           }
         }
       }
@@ -1237,6 +1257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ローカルデータベースの読み書きに失敗しました。"
+          }
+        }
+      }
+    },
+    "Could not register BookmarkBridge with Chrome. %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "BookmarkBridgeをChromeに登録できませんでした。%@"
           }
         }
       }

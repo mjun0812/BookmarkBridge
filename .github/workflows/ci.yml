@@ -23,7 +23,7 @@ jobs:
             -configuration Debug -destination 'platform=macOS' \
             -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
           codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
-          codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridgeNativeHost
+          codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost
           resources=.build/DerivedData/Build/Products/Debug/BookmarkBridge.app/Contents/Resources
           cmp LICENSE "$resources/LICENSE"
           cmp THIRD_PARTY_NOTICES "$resources/THIRD_PARTY_NOTICES"

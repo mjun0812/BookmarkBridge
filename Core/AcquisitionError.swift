@@ -10,7 +10,7 @@ enum AcquisitionError: String, LocalizedError, Codable, Sendable {
         case .changedDuringRead: return String(localized: "Safari data changed during the read. Read Safari again.")
         case .invalidProfile: return String(localized: "The Chrome profile key does not match. Check the app and extension settings.")
         case .permissionDenied: return String(localized: "Could not read Safari bookmarks. In System Settings, open Privacy & Security, then Full Disk Access. Check BookmarkBridge’s access and restart the app.")
-        case .transport: return String(localized: "Could not communicate with Chrome. Check that the app is open and the Native Host is registered.")
+        case .transport: return String(localized: "Could not communicate with Chrome. Check that BookmarkBridge is open.")
         }
     }
 }

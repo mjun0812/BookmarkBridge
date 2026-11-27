@@ -46,6 +46,8 @@ enum SyncAttention: Equatable {
     case safariAccess
     case safariUnreadable(reason: String)
     case checkExtension(reason: String)
+    /// Chrome finds the Native Host through a registration that only a copy opened from an Applications folder writes.
+    case chromeNotRegistered(reason: String)
     case acquisitionReview(BrowserSource, removed: Int, synced: Int?, folders: [String])
     case uncertainCreate
     case syncStopped(reason: String)
@@ -64,11 +66,11 @@ enum SyncAttention: Equatable {
     case reviewChanges
     case unmatched(Int)
 
-    /// Unmatched items are set aside while the rest keeps syncing, and a changed connection only means sync is off,
-    /// so neither marks the menu bar.
+    /// Unmatched items are set aside while the rest keeps syncing, a changed connection only means sync is off,
+    /// and a missing registration only keeps the app waiting for Chrome, so none of them marks the menu bar.
     var needsAction: Bool {
         switch self {
-        case .unmatched, .connectionChanged, .chromeRootsChanged: false
+        case .unmatched, .connectionChanged, .chromeRootsChanged, .chromeNotRegistered: false
         default: true
         }
     }
@@ -79,6 +81,7 @@ enum SyncAttention: Equatable {
         case .safariAccess: String(localized: "Allow access to Safari")
         case .safariUnreadable: String(localized: "Can’t read Safari")
         case .checkExtension: String(localized: "Check the Chrome extension")
+        case .chromeNotRegistered: String(localized: "BookmarkBridge is not registered with Chrome")
         case .acquisitionReview(let browser, _, _, _): String(localized: "Many bookmarks disappeared from \(browser.label)")
         case .uncertainCreate: String(localized: "Check the item created in Chrome")
         case .syncStopped: String(localized: "Sync stopped. Review the details.")
@@ -98,7 +101,7 @@ enum SyncAttention: Equatable {
 
     var detail: String? {
         switch self {
-        case .startupFailed(let reason), .safariUnreadable(let reason), .checkExtension(let reason),
+        case .startupFailed(let reason), .safariUnreadable(let reason), .checkExtension(let reason), .chromeNotRegistered(let reason),
              .syncStopped(let reason), .foldersUnavailable(let reason):
             reason
         case .safariAccess: String(localized: "BookmarkBridge needs Full Disk Access to read Safari bookmarks.")
@@ -294,6 +297,8 @@ final class PreviewModel: ObservableObject {
     @Published var profileInput: String
     @Published private(set) var profile: String
     @Published var startupError: String?
+    /// Why Chrome cannot reach this copy's Native Host, nil once it is registered or when separate storage keeps it from registering.
+    @Published private(set) var chromeRegistrationIssue: String?
     @Published var scope: SyncScope?
     /// The sync contents: what syncing now would change. The model makes them again whenever the reads or settings change.
     @Published private(set) var applyPlan: ApplyPlan?
@@ -391,6 +396,7 @@ final class PreviewModel: ObservableObject {
                 return await self.receive(data)
             }
             self.server = server
+            registerNativeHost()
         } catch {
             startupError = String(localized: "Could not start the bookmark service. Check whether another copy of BookmarkBridge is running.")
             syncEvents?.record(.error(.startup, startingIPC ? .service : SyncLogReason(error)))
@@ -407,6 +413,41 @@ final class PreviewModel: ObservableObject {
                 self.expireChrome()
                 if !self.paused { await self.refreshSafari() }
             }
+        }
+    }
+
+    /// Points Chrome's host manifest at the Native Host inside `app`. Only a copy under an Applications folder registers,
+    /// so a development build or an instance with separate storage never takes the registration from the person's own copy.
+    func registerNativeHost(app: URL = Bundle.main.bundleURL, home: URL = FileManager.default.homeDirectoryForCurrentUser,
+                            environment: [String: String] = ProcessInfo.processInfo.environment) {
+        chromeRegistrationIssue = nil
+        guard environment["BOOKMARKBRIDGE_HOME"] == nil else { return }
+        let app = app.resolvingSymlinksInPath()
+        // The trailing slash keeps a folder such as /ApplicationsOld from counting as Applications.
+        let folders = [URL(fileURLWithPath: "/Applications"), home.appendingPathComponent("Applications")].map { $0.resolvingSymlinksInPath().path + "/" }
+        guard folders.contains(where: app.path.hasPrefix) else {
+            chromeRegistrationIssue = String(localized: "BookmarkBridge registers with Chrome only from the Applications folder. Move it to Applications in your home folder or to /Applications, then open it again.")
+            return
+        }
+        struct Manifest: Encodable {
+            let name = "com.mjun0812.bookmarkbridge"
+            let description = "Bookmark snapshots and approved Chrome changes for BookmarkBridge"
+            let path: String
+            let type = "stdio"
+            let allowedOrigins = [BridgePaths.origin]
+        }
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        // The same app always encodes to the same bytes, so an unchanged registration is left as it is.
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let manifest = home.appendingPathComponent("Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json")
+        do {
+            let data = try encoder.encode(Manifest(path: app.appendingPathComponent("Contents/MacOS/BookmarkBridgeNativeHost").path))
+            if (try? Data(contentsOf: manifest)) == data { return }
+            try FileManager.default.createDirectory(at: manifest.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try data.write(to: manifest, options: .atomic)
+        } catch {
+            chromeRegistrationIssue = String(localized: "Could not register BookmarkBridge with Chrome. \(error.localizedDescription)")
         }
     }
 
@@ -539,6 +580,7 @@ final class PreviewModel: ObservableObject {
         } else if let pollStatus, pollStatus.phase == .reloadExtension {
             items.append(.checkExtension(reason: pollStatus.message))
         }
+        if let chromeRegistrationIssue { items.append(.chromeNotRegistered(reason: chromeRegistrationIssue)) }
         for browser in BrowserSource.allCases {
             guard let pending = pendingDrop(for: browser) else { continue }
             items.append(.acquisitionReview(browser, removed: pending.drop.removedIDs.count,

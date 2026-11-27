@@ -45,9 +45,17 @@
 		5FB871AAE53EC13588DC34A5 /* verify-safari-changed.plist in Resources */ = {isa = PBXBuildFile; fileRef = AF6BD43B0F6AE45CC1F812B4 /* verify-safari-changed.plist */; };
 		4D16DFB8CA69BBA660D300A0 /* verify-chrome-baseline.json in Resources */ = {isa = PBXBuildFile; fileRef = 664D35871CFD21E3FFDF64B6 /* verify-chrome-baseline.json */; };
 		5F7E56782559CFC974B86500 /* verify-chrome-changed.json in Resources */ = {isa = PBXBuildFile; fileRef = E6EE5716519C5FEE4008E296 /* verify-chrome-changed.json */; };
+		5EBA2E8CA4DC4C6A71AEB544 /* BookmarkBridgeNativeHost in Embed Native Host */ = {isa = PBXBuildFile; fileRef = B068A2E5E94C0B4C0852C372 /* BookmarkBridgeNativeHost */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		71FAB8444A80628C661F99E6 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 2880595A6CD56B7D4407F92C /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 32269516A25258DA446EFB1E;
+			remoteInfo = BookmarkBridgeNativeHost;
+		};
 		FA96E94454FC8AC43AECE178 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 2880595A6CD56B7D4407F92C /* Project object */;
@@ -63,6 +71,20 @@
 			remoteInfo = BookmarkBridgeNativeHost;
 		};
 /* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		E5299F4ACB78A56F578CF7DF /* Embed Native Host */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				5EBA2E8CA4DC4C6A71AEB544 /* BookmarkBridgeNativeHost in Embed Native Host */,
+			);
+			name = "Embed Native Host";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		1B1D7E210A8344C8BB81C102 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
@@ -297,10 +319,12 @@
 				1DFBBC08F9AE61E0C38BB9D0 /* Sources */,
 				4C1D5A6ADD8B3EEE15AB02E8 /* Frameworks */,
 				8E772F957F941268BCDCBF80 /* Resources */,
+				E5299F4ACB78A56F578CF7DF /* Embed Native Host */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				132B1AE16B24A030C1FA3835 /* PBXTargetDependency */,
 			);
 			name = BookmarkBridge;
 			packageProductDependencies = (
@@ -420,6 +444,12 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		132B1AE16B24A030C1FA3835 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = BookmarkBridgeNativeHost;
+			target = 32269516A25258DA446EFB1E /* BookmarkBridgeNativeHost */;
+			targetProxy = 71FAB8444A80628C661F99E6 /* PBXContainerItemProxy */;
+		};
 		602F14C216956870DA0E49A4 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			name = BookmarkBridgeNativeHost;
