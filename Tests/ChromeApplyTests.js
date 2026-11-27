@@ -10,10 +10,35 @@ const event = () => {
 function monitoring(chrome) {
   chrome.runtime.onInstalled = event();
   chrome.runtime.onStartup = event();
+  chrome.runtime.connectNative ||= () => ({ postMessage() {}, onMessage: event(), onDisconnect: event() });
+  chrome.storage.session ||= sessionStorage();
   chrome.alarms ||= { async get() {}, async create() {}, onAlarm: event() };
   for (const name of ["onCreated", "onChanged", "onMoved", "onRemoved", "onChildrenReordered", "onImportEnded"]) chrome.bookmarks[name] = event();
   return chrome;
 }
+/** Chrome keeps `chrome.storage.session` while the worker stops and starts again, and empties it when Chrome restarts. */
+function sessionStorage(values = {}) {
+  return {
+    values,
+    async get(key) { return key in values ? { [key]: structuredClone(values[key]) } : {}; },
+    async set(items) { Object.assign(values, structuredClone(items)); },
+    async remove(key) { delete values[key]; },
+  };
+}
+/** Records each port the worker opens with `chrome.runtime.connectNative`, with what it posted. */
+function nativePorts() {
+  const ports = [];
+  return {
+    ports,
+    connectNative(host) {
+      const port = { host, posted: [], onMessage: event(), onDisconnect: event(),
+        postMessage(message) { port.posted.push(structuredClone(message)); } };
+      ports.push(port);
+      return port;
+    },
+  };
+}
+const settle = () => new Promise(resolve => setImmediate(resolve));
 function workerContext(values) {
   return vm.createContext({ ...values, chrome: monitoring(values.chrome), setTimeout: values.setTimeout || setTimeout, clearTimeout: values.clearTimeout || clearTimeout });
 }
@@ -104,6 +129,9 @@ async function main() {
   await testPopupShowsLastCheckAndLastSyncSeparately();
   await testPairingPageSendsTheTokenAndClosesItsTab();
   await testUnselectedProfileShowsItIsNotSelected();
+  await testExtensionKeepsAConnectionAndChecksWhenAsked();
+  await testExtensionReconnectsAfterTheConnectionCloses();
+  await testUnselectedExtensionDoesNotKeepReconnecting();
   console.log("Chrome writer and sync monitor tests passed.");
 }
 function rootWriter() {
@@ -514,4 +542,161 @@ async function testUnselectedProfileShowsItIsNotSelected() {
     assert.equal(elements.get("#status").textContent, messages.sync_notSelected.message);
   }
 }
+const upToDate = message => ({ protocolVersion: 1, requestId: message.requestId, accepted: true, type: "applyCommand", command: null, syncPhase: "upToDate" });
+const notSelected = message => ({ protocolVersion: 1, requestId: message.requestId, accepted: false, type: "notSelected", syncPhase: "notSelected" });
+
+/** What outlasts one worker in a Chrome profile, and what the Native Host and alarms saw. `reply` answers each one-off message. */
+function profileState(reply) {
+  return { session: sessionStorage(), local: { installationID: randomUUID() }, native: nativePorts(), sent: [], alarms: [], reply };
+}
+/** Starts a worker in the profile, with its own events and timers, as Chrome does each time the worker wakes. */
+function profileWorker(state) {
+  const chrome = {
+    alarms: {
+      async get(name) { return name === "bookmarkbridge-refresh" ? { name, periodInMinutes: 2 } : undefined; },
+      async create(name, info) { state.alarms.push([name, structuredClone(info)]); },
+      onAlarm: event(),
+    },
+    storage: {
+      local: {
+        async get(key) { return { [key]: structuredClone(state.local[key]) }; },
+        async set(values) { Object.assign(state.local, structuredClone(values)); },
+      },
+      session: state.session,
+    },
+    runtime: {
+      id: "bookmarkbridge",
+      onMessage: event(),
+      connectNative: state.native.connectNative,
+      async sendNativeMessage(host, message) { state.sent.push(message.type); return state.reply(message); },
+    },
+    bookmarks: { async getTree() { return [{ id: "0", title: "Root", children: [] }]; } },
+  };
+  const timers = new Map();
+  let nextTimer = 0;
+  const worker = workerContext({ crypto: { randomUUID }, chrome,
+    setTimeout(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
+    clearTimeout(id) { timers.delete(id); },
+  });
+  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), worker);
+  return {
+    chrome, timers,
+    async runTimers() { const callbacks = [...timers.values()]; timers.clear(); await Promise.all(callbacks.map(callback => callback())); },
+  };
+}
+const checkNow = port => ({ protocolVersion: 1, requestId: port.posted[0].requestId, type: "checkNow", accepted: true });
+
+async function testExtensionKeepsAConnectionAndChecksWhenAsked() {
+  let gate;
+  const state = profileState(async message => { await gate; return upToDate(message); });
+  const worker = profileWorker(state);
+  await settle();
+  const { ports } = state.native;
+  assert.equal(ports.length, 1, "the worker opens a connection as it starts");
+  assert.equal(ports[0].host, "com.mjun0812.bookmarkbridge");
+  assert.equal(ports[0].posted.length, 1);
+  const [listen] = ports[0].posted;
+  assert.equal(listen.type, "listen");
+  assert.equal(listen.protocolVersion, 1);
+  assert.equal(listen.installationID, state.local.installationID);
+  assert.match(listen.requestId, /^[0-9a-f-]{36}$/);
+  assert.deepEqual(state.sent, []);
+
+  await ports[0].onMessage.fire(checkNow(ports[0]));
+  await worker.runTimers();
+  assert.deepEqual(state.sent, ["applyPoll"], "a request to check sends a sync check as its own message");
+
+  let release;
+  gate = new Promise(resolve => { release = resolve; });
+  await ports[0].onMessage.fire(checkNow(ports[0]));
+  const checking = worker.runTimers();
+  await settle();
+  assert.deepEqual(state.sent, ["applyPoll", "applyPoll"]);
+  await ports[0].onMessage.fire(checkNow(ports[0]));
+  await ports[0].onMessage.fire(checkNow(ports[0]));
+  await worker.runTimers();
+  assert.equal(state.sent.length, 2, "requests during a check wait for it");
+  gate = undefined;
+  release();
+  await checking;
+  assert.equal(worker.timers.size, 1, "requests during a check come down to one check after it");
+  await worker.runTimers();
+  assert.deepEqual(state.sent, ["applyPoll", "applyPoll", "applyPoll"]);
+  assert.equal(worker.timers.size, 0);
+
+  await worker.chrome.alarms.onAlarm.fire({ name: "bookmarkbridge-refresh" });
+  await settle();
+  assert.equal(state.sent.length, 4, "the scheduled check goes on while the connection is open");
+  assert.equal(ports.length, 1, "an open connection is not opened again");
+  assert.deepEqual(state.alarms, []);
+}
+
+async function testExtensionReconnectsAfterTheConnectionCloses() {
+  const state = profileState(upToDate);
+  const worker = profileWorker(state);
+  await settle();
+  const { ports } = state.native;
+  assert.equal(ports.length, 1);
+  await ports[0].onDisconnect.fire();
+  assert.deepEqual(state.alarms, [["bookmarkbridge-connect", { delayInMinutes: 0.5 }]]);
+  await settle();
+  assert.equal(ports.length, 1, "the connection waits for the alarm before it opens again");
+  await worker.chrome.alarms.onAlarm.fire({ name: "bookmarkbridge-connect" });
+  await settle();
+  assert.equal(ports.length, 2);
+  assert.equal(ports[1].posted[0].type, "listen");
+
+  await ports[1].onMessage.fire(checkNow(ports[1]));
+  await worker.runTimers();
+  assert.deepEqual(state.sent, ["applyPoll"]);
+  await ports[1].onDisconnect.fire();
+  assert.deepEqual(state.alarms, [["bookmarkbridge-connect", { delayInMinutes: 0.5 }], ["bookmarkbridge-connect", { delayInMinutes: 0.5 }]]);
+  await worker.chrome.alarms.onAlarm.fire({ name: "bookmarkbridge-refresh" });
+  assert.deepEqual(state.sent, ["applyPoll", "applyPoll"], "without a connection the scheduled check still syncs");
+}
+
+async function testUnselectedExtensionDoesNotKeepReconnecting() {
+  let selected = false;
+  const state = profileState(message => selected ? upToDate(message) : notSelected(message));
+  profileWorker(state);
+  await settle();
+  const { ports } = state.native;
+  assert.equal(ports.length, 1);
+  await ports[0].onMessage.fire(notSelected(ports[0].posted[0]));
+  await ports[0].onDisconnect.fire();
+  await settle();
+  assert.deepEqual(state.alarms, [], "a connection the app refused is not opened again");
+  assert.equal(state.session.values.notSelected, true);
+
+  const woken = profileWorker(state);
+  await settle();
+  await woken.chrome.alarms.onAlarm.fire({ name: "bookmarkbridge-refresh" });
+  await settle();
+  assert.deepEqual(state.sent, ["applyPoll"]);
+  assert.equal(ports.length, 1, "an unselected profile opens no connection when its worker wakes");
+  assert.equal(state.session.values.notSelected, true);
+
+  selected = true;
+  await woken.chrome.alarms.onAlarm.fire({ name: "bookmarkbridge-refresh" });
+  await settle();
+  assert.equal(ports.length, 2, "a check the app accepts opens the connection");
+  assert.equal(state.session.values.notSelected, undefined);
+
+  const pairing = profileState(message => message.type === "pair"
+    ? { protocolVersion: 1, requestId: message.requestId, accepted: true, type: "paired" } : notSelected(message));
+  pairing.session.values.notSelected = true;
+  const unpaired = profileWorker(pairing);
+  await settle();
+  assert.equal(pairing.native.ports.length, 0);
+  await new Promise(resolve => unpaired.chrome.runtime.onMessage.fire({ action: "pair", token: "TOKEN" }, { id: "bookmarkbridge" }, resolve));
+  await settle();
+  assert.equal(pairing.native.ports.length, 1, "pairing opens the connection");
+  assert.equal(pairing.session.values.notSelected, undefined);
+
+  const restarted = profileState(notSelected);
+  profileWorker(restarted);
+  await settle();
+  assert.equal(restarted.native.ports.length, 1, "after Chrome restarts, an unselected profile tries the connection once");
+}
+
 main().catch(error => { console.error(error); process.exitCode = 1; });

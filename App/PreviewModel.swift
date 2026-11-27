@@ -427,6 +427,8 @@ final class PreviewModel: ObservableObject {
     private let openChrome: ChromeOpener
     private var chromeGeneration = UUID()
     private var server: IPCServer?
+    /// The connection the connected installation's extension keeps open, and the listen it opened it with. Kept in memory only.
+    private var chromeListener: (connection: IPCConnection, requestId: UUID)?
     private let safariKey = SourceKey(source: .safari, profile: "default")
 
     /// `chromeUserData` and `openChrome` have no defaults, so a test cannot read or open the person's Chrome by leaving them out.
@@ -465,9 +467,9 @@ final class PreviewModel: ObservableObject {
             try await restoreSavedState()
             startingIPC = true
             let server = try IPCServer(path: BridgePaths.socket)
-            server.run { [weak self] data in
+            server.run { [weak self] data, connection in
                 guard let self else { return Data() }
-                return await self.receive(data)
+                return await self.serve(data, on: connection)
             }
             self.server = server
             registerNativeHost()
@@ -545,10 +547,13 @@ final class PreviewModel: ObservableObject {
         }
     }
 
+    /// Asks Chrome to check only when the contents changed, so the scheduled reads do not add a Chrome check each time.
     func refreshSafari() async {
         guard !busyApplying, safariReadTask == nil else { return }
+        let before = safari.observation?.current.nodes
         _ = try? await acquireSafari()
         rebuildSyncContentsIfNeeded()
+        if safari.observation?.current.nodes != before { requestChromeCheck() }
     }
 
     private func acquireSafari() async throws -> Observation {
@@ -618,8 +623,15 @@ final class PreviewModel: ObservableObject {
         }
     }
 
-    /// Sync Now reads Safari again; Chrome syncs at the extension's next check.
+    /// Sync Now reads Safari again and asks Chrome to check at once; without a connection kept open, Chrome syncs at the
+    /// extension's next check.
     var canSyncNow: Bool { syncScopeMatches && !paused }
+
+    /// Reads Safari again and asks the extension, when it keeps a connection open, to check sync at once.
+    func syncNow() async {
+        await refreshSafari()
+        requestChromeCheck()
+    }
 
     /// When the app last made sure both browsers match: a finished sync, or a sync check that found nothing to change.
     var lastSyncedAt: Date? {
@@ -904,6 +916,7 @@ final class PreviewModel: ObservableObject {
         log.notice("Monitoring paused=\(value)")
         guard !value else { return }
         await refreshSafari()
+        requestChromeCheck()
     }
 
     private func invalidateSyncInputs() {
@@ -926,6 +939,7 @@ final class PreviewModel: ObservableObject {
         log.notice("Wake; fresh browser observations required")
         guard !paused else { return }
         await refreshSafari()
+        requestChromeCheck()
     }
 
     /// `now` lets a test reach the deadline without waiting five minutes.
@@ -1075,6 +1089,7 @@ final class PreviewModel: ObservableObject {
         // A first connection has no earlier sync to start again, so only a replaced connection reports how it ended.
         chromePairingOutcome = chromeConnection == nil ? nil : .newExtension
         chromeConnection = connection
+        closeChromeListener()
         defaults.set(["profileDirectory": connection.profileDirectory, "installationID": sender.uuidString], forKey: "chromeConnection")
         chromeGeneration = UUID()
         chrome = SourceViewState()
@@ -1103,6 +1118,39 @@ final class PreviewModel: ObservableObject {
         }
     }
 
+    /// The server's entry. A listen from the connected installation keeps `connection` open and returns nil, so the server
+    /// neither replies nor closes it. Every other message is answered as `receive(_:)` answers it.
+    func serve(_ data: Data, on connection: IPCConnection) async -> Data? {
+        // Only the type is read first, so a snapshot's tree is not decoded twice.
+        struct Header: Decodable { let type: MessageEnvelope.Kind }
+        guard (try? JSONDecoder().decode(Header.self, from: data))?.type == .listen,
+              let message = try? JSONDecoder().decode(MessageEnvelope.self, from: data),
+              (try? message.validate()) != nil else { return await receive(data) }
+        guard let chromeConnection, message.installationID == chromeConnection.installationID else {
+            otherInstallationContact = Date()
+            return encodeNotSelected(message.requestId)
+        }
+        chromeLastContact = Date()
+        closeChromeListener()
+        chromeListener = (connection, message.requestId)
+        requestChromeCheck()
+        return nil
+    }
+
+    /// Asks the connected installation's extension to check sync now, through the connection it keeps open.
+    /// Without one, sync waits for the extension's next check.
+    func requestChromeCheck() {
+        guard let listener = chromeListener else { return }
+        do { try listener.connection.send(encodeResponse(listener.requestId, type: "checkNow", accepted: true)) }
+        // The extension closed the connection. It opens a new one when it can, and checks on its own until then.
+        catch { closeChromeListener() }
+    }
+
+    private func closeChromeListener() {
+        chromeListener?.connection.close()
+        chromeListener = nil
+    }
+
     /// The response does not wait for the sync contents, which are made again after it whenever the message changed the reads.
     func receive(_ data: Data) async -> Data {
         let response = await handle(data)
@@ -1121,12 +1169,15 @@ final class PreviewModel: ObservableObject {
             clearSyncContents()
             return encodeResponse(UUID(), type: "rejected", accepted: false, error: error.localizedDescription)
         }
-        guard let report = ChromeReport(rawValue: message.type.rawValue) else { return await pair(message) }
+        if message.type == .pair { return await pair(message) }
+        // A listen keeps its connection open, which only the server's entry can do.
+        guard let report = ChromeReport(rawValue: message.type.rawValue) else {
+            return encodeResponse(message.requestId, type: "rejected", accepted: false)
+        }
         // Other profiles' extensions may be installed for other uses, so their reports are neither read nor logged.
         guard let chromeConnection, message.installationID == chromeConnection.installationID else {
             otherInstallationContact = Date()
-            return try! JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: message.requestId, type: "notSelected",
-                                                             accepted: false, nodeCount: nil, error: nil, syncPhase: .notSelected))
+            return encodeNotSelected(message.requestId)
         }
         chromeLastContact = Date()
         // A new pairing or a newer acquisition also invalidates continuations for the same installation.
@@ -1280,6 +1331,11 @@ final class PreviewModel: ObservableObject {
         // Responses contain only fixed metadata and a bounded diagnostic, never the bookmark tree.
         try! JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: id, type: type,
                                                   accepted: accepted, nodeCount: count, error: error))
+    }
+
+    private func encodeNotSelected(_ id: UUID) -> Data {
+        try! JSONEncoder().encode(MessageResponse(protocolVersion: 1, requestId: id, type: "notSelected",
+                                                  accepted: false, nodeCount: nil, error: nil, syncPhase: .notSelected))
     }
 
     /// Only the connected installation's reads are accepted, so a fresh Chrome read is always the connection's.
@@ -1472,6 +1528,7 @@ final class PreviewModel: ObservableObject {
         guard paused else { return }
         pausedContentsRequested = true
         await refreshSafari()
+        requestChromeCheck()
     }
 
     /// Contents were asked for while paused, and they wait for a fresh Chrome read.
@@ -1572,6 +1629,8 @@ final class PreviewModel: ObservableObject {
             pollStatus = .waitingForChrome
             actionError = nil
             await restoreApplyState()
+            // Nothing is awaited after this, so the extension's check cannot reach the model before busyApplying is cleared.
+            requestChromeCheck()
         } catch {
             syncEvents?.record(.error(.approval, SyncLogReason(error)), planID: plan.id)
             actionError = error.localizedDescription
@@ -1635,6 +1694,7 @@ final class PreviewModel: ObservableObject {
         chromeGeneration = UUID()
         server?.stop()
         server = nil
+        closeChromeListener()
     }
 }
 

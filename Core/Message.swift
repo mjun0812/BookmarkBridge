@@ -27,7 +27,7 @@ struct MessageEnvelope: Codable {
     var executionProtocol: Int? = nil
     var attempt: ApplyAttempt? = nil
 
-    enum Kind: String, Codable { case ping, snapshot, readError, applyPoll, pair }
+    enum Kind: String, Codable { case ping, snapshot, readError, applyPoll, pair, listen }
     struct Payload: Codable { let nodes: [ChromeBookmark] }
 
     func validate() throws {
