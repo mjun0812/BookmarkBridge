@@ -1451,6 +1451,56 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertTrue(preview.conflicts.isEmpty)
     }
 
+    func testSameTitleItemsWithExactCounterpartsArePaired() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari(a: defaultChildren() + [leaf("news-1", "News", "news-a"), leaf("news-2", "News", "news-b")])
+        let tree = chromeTree(a: defaultChildren() + [leaf("news-c1", "News", "news-a"), leaf("news-c2", "News", "news-b")])
+        let (s, c) = try await acquire(actor, chrome: tree)
+        _ = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        let plan = try await preview(actor, chrome: tree)
+        let batch = try XCTUnwrap(plan.sync)
+        let preview = try XCTUnwrap(batch.preview)
+        XCTAssertTrue(preview.unmatched.isEmpty)
+        XCTAssertTrue(preview.conflicts.isEmpty)
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+        XCTAssertTrue(batch.chromeEdits.isEmpty)
+    }
+
+    func testExactPairsAreTakenFirstAndTheRestFollowTheSimilarRule() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari(a: defaultChildren() + [leaf("news-1", "News", "news-a"), leaf("news-2", "News", "news-b")])
+        let tree = chromeTree(a: defaultChildren() + [leaf("news-c1", "News", "news-a"), leaf("news-c2", "News", "news-c")])
+        let (s, c) = try await acquire(actor, chrome: tree)
+        _ = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        let plan = try await preview(actor, chrome: tree)
+        let batch = try XCTUnwrap(plan.sync)
+        let preview = try XCTUnwrap(batch.preview)
+        XCTAssertTrue(preview.unmatched.isEmpty)
+        XCTAssertEqual(preview.conflicts.map(\.id), [SyncConflict.ID(kind: .url, safari: "news-2", chrome: "news-c2")])
+        XCTAssertEqual(preview.conflicts.first?.contents, .url(safari: "https://sync.example/news-b", chrome: "https://sync.example/news-c"))
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+        XCTAssertTrue(batch.chromeEdits.isEmpty)
+    }
+
+    func testExactDuplicatesStayUnmatched() async throws {
+        let actor = try coordinator()
+        // Folder A: one item against three identical ones. Folder B: two identical items in each browser.
+        _ = try seedSafari(a: defaultChildren() + [leaf("news-1", "News", "news")],
+                           b: [leaf("docs-1", "Docs", "docs"), leaf("docs-2", "Docs", "docs")])
+        let tree = chromeTree(a: defaultChildren() + [leaf("news-c1", "News", "news"), leaf("news-c2", "News", "news"),
+                                                      leaf("news-c3", "News", "news")],
+                              b: [leaf("docs-c1", "Docs", "docs"), leaf("docs-c2", "Docs", "docs")])
+        let (s, c) = try await acquire(actor, chrome: tree)
+        _ = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        let plan = try await preview(actor, chrome: tree)
+        let preview = try XCTUnwrap(plan.sync?.preview)
+        XCTAssertEqual(Set(preview.unmatched.map(\.id)), [
+            "safari:news-1", "chrome:news-c1", "chrome:news-c2", "chrome:news-c3",
+            "safari:docs-1", "safari:docs-2", "chrome:docs-c1", "chrome:docs-c2",
+        ])
+        XCTAssertTrue(preview.conflicts.isEmpty)
+    }
+
     func testRenamingOneOfAPairBeforeChoosingAddsBothToTheOtherBrowser() async throws {
         let actor = try coordinator()
         _ = try seedSafari(a: defaultChildren() + [leaf("news-safari", "News", "news-a")])
