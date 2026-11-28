@@ -597,6 +597,23 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    func testChromeEditAsksTheListeningExtensionToCheck() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
+        await model.syncContentsSettled()
+        let listener = try await listen(model, from: identity)
+        defer { Darwin.close(listener.peer) }
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+
+        await model.edit(.delete(id: "6"), in: .chrome)
+        XCTAssertNotNil(model.chromeEdit)
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        XCTAssertNil(try nextCheck(listener.peer))
+    }
+
+    @MainActor
     func testWithoutAListeningExtensionSyncWaitsForTheNextCheck() async throws {
         for extensionClosedTheConnection in [false, true] {
             // Each case keeps its own storage, so the sync approved in the first does not carry into the second.

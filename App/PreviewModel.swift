@@ -946,6 +946,11 @@ final class PreviewModel: ObservableObject {
 
     /// `now` lets a test reach the deadline without waiting five minutes.
     func expireChrome(now: Date = Date()) {
+        // The edit keeps its own clock, since waking or pausing leaves the Chrome read stale and the check below would never run.
+        if let edit = chromeEdit, edit.hasGoneSilent(at: now) {
+            endChromeEdit(reason: .waitingForChrome, sent: edit.sentCommand)
+            rebuildSyncContentsIfNeeded()
+        }
         guard chrome.phase == .fresh, let lastChromeSuccess, now.timeIntervalSince(lastChromeSuccess) > 300 else { return }
         chrome.phase = .saved
         // Until Chrome checks in again, the last sync check no longer describes the browsers.
@@ -1090,6 +1095,7 @@ final class PreviewModel: ObservableObject {
         let connection = ChromeConnection(profileDirectory: pairing.profileDirectory, installationID: sender)
         // A first connection has no earlier sync to start again, so only a replaced connection reports how it ended.
         chromePairingOutcome = chromeConnection == nil ? nil : .newExtension
+        if let edit = chromeEdit { endChromeEdit(reason: .superseded, sent: edit.sentCommand) }
         chromeConnection = connection
         closeChromeListener()
         defaults.set(["profileDirectory": connection.profileDirectory, "installationID": sender.uuidString], forKey: "chromeConnection")
@@ -1215,9 +1221,23 @@ final class PreviewModel: ObservableObject {
                 defer { busyApplying = false }
                 let tree = try ChromeReader.parse(JSONEncoder().encode(message.payload!.nodes), requireBookmarks: false)
                 let observation = try await applyCoordinator.ingestForSync(tree, for: key, installationID: message.installationID,
-                    receipt: message.receipt, attempt: message.attempt)
+                    receipt: message.receipt, attempt: message.attempt, editResult: chromeEdit?.isResult(of: tree.nodes) == true)
                 guard chromeGeneration == generation, !stopped else { throw AcquisitionError.transport }
                 acceptChrome(observation)
+                // The edit goes first, even while paused, so it and a sync never take turns changing the same Chrome tree.
+                if var edit = chromeEdit {
+                    switch edit.advance(tree.nodes, receipt: message.receipt, attempt: message.attempt) {
+                    case .send(let command):
+                        chromeEdit = edit
+                        return encodeSyncResponse(message.requestId, count: tree.nodes.count,
+                                                  status: SyncPollStatus(.applying, ApplyRunNotice.applyingChrome.label), command: command)
+                    case .finished:
+                        chromeEdit = nil
+                        syncEvents?.record(.edited(.chrome, edit.edit.logPhase))
+                    case .failed(let reason, let sent):
+                        endChromeEdit(reason: reason, sent: sent)
+                    }
+                }
                 if paused {
                     if message.attempt != nil { await restoreApplyState() }
                     return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: .paused)
@@ -1543,9 +1563,9 @@ final class PreviewModel: ObservableObject {
     }
 
     /// The inputs for new contents, or nil while they cannot be made: a read is missing or stale, sync is not on for this
-    /// connection, the folders cannot be paired, something else is changing the state, or an approved sync is still waiting.
+    /// connection, the folders cannot be paired, something else is changing the state, an approved sync is still waiting, or a Chrome edit is being written.
     private var syncContentsInputs: SyncContentsInputs? {
-        guard !busyApplying, !paused || pausedContentsRequested, approvedRun == nil, syncScopeMatches, syncRootIssue == nil,
+        guard !busyApplying, !paused || pausedContentsRequested, approvedRun == nil, chromeEdit == nil, syncScopeMatches, syncRootIssue == nil,
               safari.canPreview, chrome.canPreview, let scope, let installationID = chromeConnection?.installationID,
               let safari = safari.observation?.current, let chrome = chrome.observation?.current else { return nil }
         return SyncContentsInputs(epoch: sourceEpoch, scope: scope, safari: safari, chrome: chrome, installationID: installationID)
@@ -1727,8 +1747,32 @@ final class PreviewModel: ObservableObject {
         }
         switch browser {
         case .safari: await editSafari(edit)
-        case .chrome: fatalError("skeleton: not implemented")
+        case .chrome: editChrome(edit)
         }
+    }
+
+    private func editChrome(_ edit: BookmarkEdit) {
+        do {
+            chromeEdit = try ChromeEdit(edit, in: chrome.observation!.current, installationID: chromeConnection!.installationID)
+        } catch {
+            syncEvents?.record(.error(.edit, SyncLogReason(error)))
+            actionError = error.localizedDescription
+            return
+        }
+        actionError = nil
+        // The contents and the last sync check describe Chrome before the edit, and nothing syncs until it is written.
+        pollStatus = nil
+        clearSyncContents()
+        requestChromeCheck()
+    }
+
+    /// Stops the Chrome edit and says what the person should check. The reason the extension gave is never shown or logged.
+    private func endChromeEdit(reason: SyncLogReason, sent: Bool) {
+        chromeEdit = nil
+        syncEvents?.record(.error(.edit, reason))
+        actionError = sent
+            ? String(localized: "Could not confirm the change in Chrome. Check the bookmarks in Chrome.")
+            : String(localized: "Chrome was not changed, because Chrome changed or the extension did not report. Try again.")
     }
 
     private func editSafari(_ edit: BookmarkEdit) async {

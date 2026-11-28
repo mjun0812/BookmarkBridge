@@ -179,11 +179,9 @@ private struct BrowserPane: View {
     @State private var deletion: BookmarkNode?
     @State private var newFolderParent: BookmarkNode?
 
-    private var editable: Bool { source == .safari }
-
     var body: some View {
         let state = source == .safari ? model.safari : model.chrome
-        let blocker = editable ? model.editBlocker(source) : nil
+        let blocker = model.editBlocker(source)
         VStack(alignment: .leading) {
             SourceHeader(source: source, state: state, showsSavedData: state.observation != nil && !state.canPreview)
             if state.observation != nil, let blocker {
@@ -191,6 +189,7 @@ private struct BrowserPane: View {
             }
             Divider()
             if let snapshot = state.observation?.current {
+                let editable = snapshot.editableIDs()
                 if let diff {
                     let differing = source == .safari ? diff.safari : diff.chrome
                     if differing.isEmpty {
@@ -199,7 +198,7 @@ private struct BrowserPane: View {
                         // Some siblings are hidden here, so a drop could not show where an item lands. The menu still works.
                         List(TreeItem.roots(snapshot, keeping: diff.visibleNodeIDs(in: snapshot))) { item in
                             DifferenceTreeRow(item: item, source: source, differing: differing, base: base) { node in
-                                editMenu(node, in: snapshot, blocker: blocker)
+                                editMenu(node, editable: editable, blocker: blocker)
                             }
                         }
                     }
@@ -207,9 +206,9 @@ private struct BrowserPane: View {
                     let rows = BookmarkTreeRow.rows(snapshot, expanded: expanded)
                     List {
                         ForEach(rows) { row in
-                            outlineRow(row).contextMenu { editMenu(row.node, in: snapshot, blocker: blocker) }
+                            outlineRow(row).contextMenu { editMenu(row.node, editable: editable, blocker: blocker) }
                         }
-                        .onMove(perform: editable && blocker == nil ? { from, to in
+                        .onMove(perform: blocker == nil ? { from, to in
                             Task { await model.move(rows, from: from.first!, to: to, in: source) }
                         } : nil)
                     }
@@ -254,14 +253,12 @@ private struct BrowserPane: View {
         .padding(.leading, CGFloat(row.depth) * 16)
     }
 
-    @ViewBuilder private func editMenu(_ node: BookmarkNode, in snapshot: BrowserSnapshot, blocker: String?) -> some View {
-        if editable {
-            Button("Delete from \(source.label)…") { deletion = node }
-                .disabled(blocker != nil || !snapshot.canEdit(node))
-            if node.url == nil {
-                Button("New Folder…") { newFolderParent = node }
-                    .disabled(blocker != nil || !snapshot.canHold(node))
-            }
+    @ViewBuilder private func editMenu(_ node: BookmarkNode, editable: (items: Set<UUID>, folders: Set<UUID>), blocker: String?) -> some View {
+        Button("Delete from \(source.label)…") { deletion = node }
+            .disabled(blocker != nil || !editable.items.contains(node.id))
+        if node.url == nil {
+            Button("New Folder…") { newFolderParent = node }
+                .disabled(blocker != nil || !editable.folders.contains(node.id))
         }
     }
 
