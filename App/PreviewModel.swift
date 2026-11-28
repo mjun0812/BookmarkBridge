@@ -1732,7 +1732,14 @@ final class PreviewModel: ObservableObject {
 
     /// The other browser's copy that the current sync contents pair with `node`, or nil.
     func counterpart(of node: BookmarkNode, in browser: BrowserSource) -> BookmarkNode? {
-        fatalError("skeleton: not implemented")
+        guard let items = applyPlan?.sync?.items, let safariRead = safari.observation?.current,
+              let chromeRead = chrome.observation?.current,
+              let item = items.first(where: { $0.externalID(in: browser) == node.externalID }),
+              item.unmatched != true, !SyncRoot.itemIDs.contains(item.id),
+              let safariID = item.safariID, let chromeID = item.chromeID,
+              let safariNode = safariRead.nodes.first(where: { $0.externalID == safariID }),
+              let chromeNode = chromeRead.nodes.first(where: { $0.externalID == chromeID }) else { return nil }
+        return browser == .safari ? chromeNode : safariNode
     }
 
     /// Writes Safari edits at once and queues Chrome edits for the extension's next check. A failure sets `actionError`.
@@ -1768,14 +1775,24 @@ final class PreviewModel: ObservableObject {
 
     /// Stops the Chrome edit and says what the person should check. The reason the extension gave is never shown or logged.
     private func endChromeEdit(reason: SyncLogReason, sent: Bool) {
+        let safariDeletion = chromeEdit?.safariDeletion
         chromeEdit = nil
+        // The item is left only in Chrome, where the next sync would bring it back or ask to delete it, so the person is
+        // asked to finish the deletion there rather than to try again.
+        if let safariDeletion {
+            syncEvents?.record(.error(.deleteFromBoth, reason))
+            actionError = String(localized: "“\(safariDeletion)” was deleted from Safari but not from Chrome. In the Chrome pane, delete it with Delete from Chrome….")
+            return
+        }
         syncEvents?.record(.error(.edit, reason))
         actionError = sent
             ? String(localized: "Could not confirm the change in Chrome. Check the bookmarks in Chrome.")
             : String(localized: "Chrome was not changed, because Chrome changed or the extension did not report. Try again.")
     }
 
-    private func editSafari(_ edit: BookmarkEdit) async {
+    /// Returns whether Safari was changed.
+    @discardableResult
+    private func editSafari(_ edit: BookmarkEdit) async -> Bool {
         busyApplying = true
         // A read that started earlier would save its tree from before the edit after it.
         while let pending = safariReadTask {
@@ -1788,6 +1805,8 @@ final class PreviewModel: ObservableObject {
             acceptSafari(observation)
             actionError = nil
             requestChromeCheck()
+            rebuildSyncContentsIfNeeded()
+            return true
         } catch {
             busyApplying = false
             syncEvents?.record(.error(.edit, SyncLogReason(error)))
@@ -1802,8 +1821,9 @@ final class PreviewModel: ObservableObject {
             default:
                 actionError = error.localizedDescription
             }
+            rebuildSyncContentsIfNeeded()
+            return false
         }
-        rebuildSyncContentsIfNeeded()
     }
 
     /// Moves the row at `source` of `rows` to the gap before `destination`, as a drop in the list reports it.
@@ -1820,8 +1840,34 @@ final class PreviewModel: ObservableObject {
     }
 
     /// Deletes the pair from Safari first, then queues the deletion in Chrome. Nothing changes when Safari fails.
-    func deleteFromBothBrowsers(safari: BookmarkNode, chrome: BookmarkNode) async {
-        fatalError("skeleton: not implemented")
+    func deleteFromBothBrowsers(safari item: BookmarkNode, chrome copy: BookmarkNode) async {
+        if let blocker = editBlocker(.safari) ?? editBlocker(.chrome) {
+            actionError = blocker
+            return
+        }
+        guard !busyApplying else {
+            actionError = String(localized: "Wait for the current task to finish, then try again.")
+            return
+        }
+        guard safari.observation!.current.canEdit(item) else {
+            actionError = String(localized: "Only items in the folders that sync can be changed.")
+            return
+        }
+        // Made before Safari changes, so a deletion Chrome would refuse leaves both browsers as they are.
+        var deletion: ChromeEdit
+        do {
+            deletion = try ChromeEdit(.delete(id: copy.externalID), in: chrome.observation!.current,
+                                      installationID: chromeConnection!.installationID)
+        } catch {
+            actionError = error.localizedDescription
+            return
+        }
+        guard await editSafari(.delete(id: item.externalID)) else { return }
+        deletion.safariDeletion = item.displayTitle(in: .safari)
+        chromeEdit = deletion
+        pollStatus = nil
+        clearSyncContents()
+        requestChromeCheck()
     }
 
     func stop() {

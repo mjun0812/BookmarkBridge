@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ also has this item, so it comes back to %@ at the first sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@にも同じ項目があるので、最初の同期で%@に戻ってきます。"
+          }
+        }
+      }
+    },
     "%@ can’t be read, so its bookmarks can’t be changed. Check the reason on the Sync page.": {
       "localizations": {
         "ja": {
@@ -1651,6 +1661,16 @@
         }
       }
     },
+    "Delete from Both Browsers…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "両方のブラウザから削除…"
+          }
+        }
+      }
+    },
     "Delete the folder and its contents": {
       "localizations": {
         "ja": {
@@ -1677,6 +1697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "「%@」を%@から削除します。"
+          }
+        }
+      }
+    },
+    "Delete “%@” from both browsers?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を両方のブラウザから削除します。"
           }
         }
       }
@@ -3851,6 +3881,16 @@
         }
       }
     },
+    "The next sync asks whether to delete it from %@ too.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次の同期で、%@からも削除するかを確かめます。"
+          }
+        }
+      }
+    },
     "The operation failed. Check the Sync page or History.": {
       "localizations": {
         "ja": {
@@ -3987,6 +4027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "BookmarkBridgeの拡張が入っているプロファイルです。選ぶと、Chromeでそのプロファイルにタブが開き、つながると自動で閉じます。"
+          }
+        }
+      }
+    },
+    "This deletes the folder and the %lld items in it from Safari, and the %lld items in it from Chrome.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariではフォルダとその中の%lld項目を、Chromeではフォルダとその中の%lld項目を削除します。"
           }
         }
       }
@@ -4417,6 +4467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeで確かめた内容を記録し、同期を閉じました。両方のブラウザを読み直した後で、「同期」のページで新しい内容を承認してください。"
+          }
+        }
+      }
+    },
+    "“%@” was deleted from Safari but not from Chrome. In the Chrome pane, delete it with Delete from Chrome….": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」はSafariからは削除しましたが、Chromeからは削除できませんでした。Chromeのペインで、この項目を「Chromeから削除…」で削除してください。"
           }
         }
       }
