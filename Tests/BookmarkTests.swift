@@ -568,6 +568,35 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    func testSafariEditAsksTheListeningExtensionToCheck() async throws {
+        for safariRunning in [false, true] {
+            let storage = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: true)
+            let input = storage.appendingPathComponent("Bookmarks.plist")
+            try safariSample().write(to: input)
+            let model = PreviewModel(directory: storage, defaults: try isolatedDefaults(), safariURL: input, chrome: fakeChrome,
+                                     isSafariRunning: { _ in safariRunning })
+            let identity = UUID()
+            await model.refreshSafari()
+            try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
+            await model.syncContentsSettled()
+            let listener = try await listen(model, from: identity)
+            defer { Darwin.close(listener.peer) }
+            XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+
+            await model.edit(.delete(id: "5"), in: .safari)
+            if safariRunning {
+                XCTAssertEqual(model.actionError, String(localized: "Quit Safari, then try again."))
+                XCTAssertNil(try nextCheck(listener.peer), "a refused edit changed nothing to check")
+            } else {
+                XCTAssertNil(model.actionError)
+                XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+                XCTAssertNil(try nextCheck(listener.peer))
+            }
+        }
+    }
+
+    @MainActor
     func testWithoutAListeningExtensionSyncWaitsForTheNextCheck() async throws {
         for extensionClosedTheConnection in [false, true] {
             // Each case keeps its own storage, so the sync approved in the first does not carry into the second.

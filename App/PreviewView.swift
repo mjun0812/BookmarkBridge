@@ -116,14 +116,14 @@ private struct BookmarksPage: View {
                     ContentUnavailableView("No differences", systemImage: "checkmark.circle")
                 } else {
                     HSplitView {
-                        BrowserPane(source: .safari, state: model.safari, diff: diff, base: base)
-                        BrowserPane(source: .chrome, state: model.chrome, diff: diff, base: base)
+                        BrowserPane(model: model, source: .safari, diff: diff, base: base)
+                        BrowserPane(model: model, source: .chrome, diff: diff, base: base)
                     }
                 }
             } else {
                 HSplitView {
-                    BrowserPane(source: .safari, state: model.safari, diff: nil, base: base)
-                    BrowserPane(source: .chrome, state: model.chrome, diff: nil, base: base)
+                    BrowserPane(model: model, source: .safari, diff: nil, base: base)
+                    BrowserPane(model: model, source: .chrome, diff: nil, base: base)
                 }
             }
         }
@@ -157,8 +157,8 @@ private struct TreeItem: Identifiable {
     let children: [TreeItem]?
     var id: UUID { node.id }
 
-    static func roots(_ snapshot: BrowserSnapshot, keeping visible: Set<UUID>? = nil) -> [TreeItem] {
-        let grouped = Dictionary(grouping: snapshot.nodes.filter { visible?.contains($0.id) ?? true }, by: \.parentID)
+    static func roots(_ snapshot: BrowserSnapshot, keeping visible: Set<UUID>) -> [TreeItem] {
+        let grouped = Dictionary(grouping: snapshot.nodes.filter { visible.contains($0.id) }, by: \.parentID)
         func items(_ parent: UUID?) -> [TreeItem] {
             (grouped[parent] ?? []).sorted { $0.position < $1.position }.map {
                 TreeItem(node: $0, children: $0.url == nil ? items($0.id) : nil)
@@ -169,14 +169,26 @@ private struct TreeItem: Identifiable {
 }
 
 private struct BrowserPane: View {
+    @ObservedObject var model: PreviewModel
     let source: BrowserSource
-    let state: SourceViewState
     /// When set, only the differing items of this browser and their ancestors are shown.
     let diff: CrossBrowserDiff?
     let base: BrowserSource
+    /// The open folders of the full tree, which starts with every folder closed.
+    @State private var expanded: Set<UUID> = []
+    @State private var deletion: BookmarkNode?
+    @State private var newFolderParent: BookmarkNode?
+
+    private var editable: Bool { source == .safari }
+
     var body: some View {
+        let state = source == .safari ? model.safari : model.chrome
+        let blocker = editable ? model.editBlocker(source) : nil
         VStack(alignment: .leading) {
             SourceHeader(source: source, state: state, showsSavedData: state.observation != nil && !state.canPreview)
+            if state.observation != nil, let blocker {
+                Text(blocker).font(.callout).foregroundStyle(.secondary)
+            }
             Divider()
             if let snapshot = state.observation?.current {
                 if let diff {
@@ -184,15 +196,22 @@ private struct BrowserPane: View {
                     if differing.isEmpty {
                         ContentUnavailableView("No differing items in \(source.label)", systemImage: "checkmark.circle")
                     } else {
+                        // Some siblings are hidden here, so a drop could not show where an item lands. The menu still works.
                         List(TreeItem.roots(snapshot, keeping: diff.visibleNodeIDs(in: snapshot))) { item in
-                            DifferenceTreeRow(item: item, source: source, differing: differing, base: base)
+                            DifferenceTreeRow(item: item, source: source, differing: differing, base: base) { node in
+                                editMenu(node, in: snapshot, blocker: blocker)
+                            }
                         }
                     }
                 } else {
+                    let rows = BookmarkTreeRow.rows(snapshot, expanded: expanded)
                     List {
-                        OutlineGroup(TreeItem.roots(snapshot), children: \.children) { item in
-                            TreeRow(node: item.node, source: source, counts: nil, base: base)
+                        ForEach(rows) { row in
+                            outlineRow(row).contextMenu { editMenu(row.node, in: snapshot, blocker: blocker) }
                         }
+                        .onMove(perform: editable && blocker == nil ? { from, to in
+                            Task { await model.move(rows, from: from.first!, to: to, in: source) }
+                        } : nil)
                     }
                 }
             } else {
@@ -200,27 +219,112 @@ private struct BrowserPane: View {
                 Text(source == .chrome ? String(localized: "Use the Chrome extension to read and send bookmarks to the app.") : String(localized: "Read Safari again."))
                 Spacer()
             }
-        }.padding().frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding().frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .confirmationDialog(deletion.map { deletionTitle($0) } ?? "", isPresented: Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } }),
+                            titleVisibility: .visible, presenting: deletion) { node in
+            Button("Delete", role: .destructive) { Task { await model.edit(.delete(id: node.externalID), in: source) } }
+        } message: { node in
+            if node.url == nil, let snapshot = state.observation?.current {
+                Text("This deletes the folder and the \(ChromePlanner.descendants(node, in: snapshot).count) items in it.")
+            }
+        }
+        .sheet(item: $newFolderParent) { parent in
+            NewFolderSheet(parent: parent.displayTitle(in: source)) { name in
+                Task { await model.edit(.createFolder(parentID: parent.externalID, title: name), in: source) }
+            }
+        }
+    }
+
+    private func outlineRow(_ row: BookmarkTreeRow) -> some View {
+        HStack(spacing: 4) {
+            if row.node.url == nil {
+                Button {
+                    if row.expanded { expanded.remove(row.node.id) } else { expanded.insert(row.node.id) }
+                } label: {
+                    Image(systemName: row.expanded ? "chevron.down" : "chevron.right").frame(width: 12)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(row.expanded ? String(localized: "Collapse") : String(localized: "Expand"))
+            } else {
+                Color.clear.frame(width: 12, height: 1)
+            }
+            TreeRow(node: row.node, source: source, counts: nil, base: base)
+        }
+        .padding(.leading, CGFloat(row.depth) * 16)
+    }
+
+    @ViewBuilder private func editMenu(_ node: BookmarkNode, in snapshot: BrowserSnapshot, blocker: String?) -> some View {
+        if editable {
+            Button("Delete from \(source.label)…") { deletion = node }
+                .disabled(blocker != nil || !snapshot.canEdit(node))
+            if node.url == nil {
+                Button("New Folder…") { newFolderParent = node }
+                    .disabled(blocker != nil || !snapshot.canHold(node))
+            }
+        }
+    }
+
+    private func deletionTitle(_ node: BookmarkNode) -> String {
+        String(localized: "Delete “\(node.displayTitle(in: source))” from \(source.label)?")
+    }
+}
+
+private struct NewFolderSheet: View {
+    let parent: String
+    let create: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("New Folder").font(.headline)
+            Text("An empty folder is added at the end of “\(parent)”.").foregroundStyle(.secondary)
+            TextField("Name", text: $name).onSubmit(submit)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Create", action: submit).keyboardShortcut(.defaultAction).disabled(trimmed.isEmpty)
+            }
+        }
+        .padding(20).frame(width: 380)
+    }
+
+    private func submit() {
+        guard !trimmed.isEmpty else { return }
+        create(trimmed)
+        dismiss()
     }
 }
 
 // OutlineGroup cannot take expansion state from outside, so the filtered tree is drawn recursively to start fully expanded.
-private struct DifferenceTreeRow: View {
+private struct DifferenceTreeRow<Menu: View>: View {
     let item: TreeItem
     let source: BrowserSource
     let differing: [UUID: CrossBrowserDiff.Counts]
     let base: BrowserSource
+    let menu: (BookmarkNode) -> Menu
     @State private var expanded = true
     var body: some View {
         if let children = item.children {
             DisclosureGroup(isExpanded: $expanded) {
-                ForEach(children) { DifferenceTreeRow(item: $0, source: source, differing: differing, base: base) }
+                ForEach(children) { DifferenceTreeRow(item: $0, source: source, differing: differing, base: base, menu: menu) }
             } label: {
-                TreeRow(node: item.node, source: source, counts: differing[item.id], base: base)
+                TreeRow(node: item.node, source: source, counts: differing[item.id], base: base).contextMenu { menu(item.node) }
             }
         } else {
-            TreeRow(node: item.node, source: source, counts: differing[item.id], base: base)
+            TreeRow(node: item.node, source: source, counts: differing[item.id], base: base).contextMenu { menu(item.node) }
         }
+    }
+}
+
+private extension BookmarkNode {
+    /// The title the tree shows: the browser's name for the top level, and Safari's own names for its root folders.
+    func displayTitle(in source: BrowserSource) -> String {
+        if title.isEmpty { return source.label }
+        return source == .safari && protectedRoot ? title.safariDisplayPath() : title
     }
 }
 
@@ -236,7 +340,7 @@ private struct TreeRow: View {
                 if let mark, let symbol = mark.symbol {
                     Image(systemName: symbol).font(.caption.weight(.bold)).foregroundStyle(mark.tint)
                 }
-                Label(node.title.isEmpty ? source.label : title, systemImage: node.url == nil ? "folder" : "bookmark")
+                Label(node.displayTitle(in: source), systemImage: node.url == nil ? "folder" : "bookmark")
                 if let counts, let mark {
                     Group {
                         switch (counts.safari, counts.chrome) {
@@ -259,10 +363,6 @@ private struct TreeRow: View {
         .background {
             if let mark { RoundedRectangle(cornerRadius: 5).fill(mark.tint.opacity(0.12)).padding(.horizontal, -6) }
         }
-    }
-
-    private var title: String {
-        source == .safari && node.protectedRoot ? node.title.safariDisplayPath() : node.title
     }
 }
 

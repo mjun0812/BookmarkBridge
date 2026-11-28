@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ can’t be read, so its bookmarks can’t be changed. Check the reason on the Sync page.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@を読み取れないため、変えられません。理由は「同期」のページで確かめてください。"
+          }
+        }
+      }
+    },
     "%lld items · %@": {
       "localizations": {
         "ja": {
@@ -351,6 +361,16 @@
         }
       }
     },
+    "An empty folder is added at the end of “%@”.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」の末尾に、空のフォルダを作ります。"
+          }
+        }
+      }
+    },
     "An item creation is unresolved. Check History and the temporary title.": {
       "localizations": {
         "ja": {
@@ -631,12 +651,42 @@
         }
       }
     },
+    "Bookmarks can be moved only within the folders that sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期するフォルダの中でだけ移動できます。"
+          }
+        }
+      }
+    },
+    "Bookmarks can’t be changed until the approved sync finishes or you cancel it on the Sync page.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承認した同期が終わるか、「同期」のページで中止するまで、ブックマークを変えられません。"
+          }
+        }
+      }
+    },
     "Browser Changes": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "ブラウザの変化"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キャンセル"
           }
         }
       }
@@ -707,6 +757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safariを読み取れません"
+          }
+        }
+      }
+    },
+    "Changed the bookmarks in %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@のブックマークを変更しました"
           }
         }
       }
@@ -1041,6 +1101,16 @@
         }
       }
     },
+    "Chrome is not connected. Open Chrome with the extension running, then try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeとつながっていません。拡張が動いているChromeを開いてから、もう一度やり直してください。"
+          }
+        }
+      }
+    },
     "Chrome is not opened while tests run.": {
       "localizations": {
         "ja": {
@@ -1087,6 +1157,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeのプロファイルのファイルを読み取れません。Chromeが保存の形を変えた可能性があります。BookmarkBridgeを更新してください。"
+          }
+        }
+      }
+    },
+    "Collapse": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
           }
         }
       }
@@ -1277,6 +1357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "ログイン時起動を変更できません: %@"
+          }
+        }
+      }
+    },
+    "Could not change the bookmarks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブックマークを変更できませんでした"
           }
         }
       }
@@ -1491,6 +1581,16 @@
         }
       }
     },
+    "Create": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "作成"
+          }
+        }
+      }
+    },
     "Delete": {
       "localizations": {
         "ja": {
@@ -1521,6 +1621,16 @@
         }
       }
     },
+    "Delete from %@…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@から削除…"
+          }
+        }
+      }
+    },
     "Delete the folder and its contents": {
       "localizations": {
         "ja": {
@@ -1537,6 +1647,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "項目を削除する"
+          }
+        }
+      }
+    },
+    "Delete “%@” from %@?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を%@から削除します。"
+          }
+        }
+      }
+    },
+    "Deleted from Safari only, not from Chrome": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariからだけ削除し、Chromeからは削除できませんでした"
           }
         }
       }
@@ -1651,6 +1781,16 @@
         }
       }
     },
+    "Enter a folder name.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダの名前を入力してください。"
+          }
+        }
+      }
+    },
     "Enter what you found in Chrome.": {
       "localizations": {
         "ja": {
@@ -1707,6 +1847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "除外ルールが変わりました。「同期」のページで内容を確かめ、「承認して同期」を押してください。"
+          }
+        }
+      }
+    },
+    "Expand": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開く"
           }
         }
       }
@@ -2051,6 +2201,16 @@
         }
       }
     },
+    "Many bookmarks disappeared from %@. Check them on the Sync page before changing bookmarks.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@から多くのブックマークが消えています。「同期」のページで確かめるまで変えられません。"
+          }
+        }
+      }
+    },
     "Many items change. Choosing the button below approves them.": {
       "localizations": {
         "ja": {
@@ -2091,12 +2251,42 @@
         }
       }
     },
+    "Name": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "名前"
+          }
+        }
+      }
+    },
     "Needs Your Attention": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "確認が必要なこと"
+          }
+        }
+      }
+    },
+    "New Folder": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいフォルダ"
+          }
+        }
+      }
+    },
+    "New Folder…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新しいフォルダ…"
           }
         }
       }
@@ -2401,6 +2591,16 @@
         }
       }
     },
+    "Quit Safari, then try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを終了してから、もう一度やり直してください。"
+          }
+        }
+      }
+    },
     "Read Safari again.": {
       "localizations": {
         "ja": {
@@ -2671,6 +2871,16 @@
         }
       }
     },
+    "Safari bookmarks can be changed once Safari is read.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを読み取ってから変えられます。"
+          }
+        }
+      }
+    },
     "Safari changed after the plan was created. Check History.": {
       "localizations": {
         "ja": {
@@ -2687,6 +2897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期の内容を作った後に、Safariが変わりました。"
+          }
+        }
+      }
+    },
+    "Safari changed since it was last read. It was read again, so try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "前に読み取ってからSafariが変わっていました。読み直したので、もう一度やり直してください。"
           }
         }
       }
@@ -3391,6 +3611,16 @@
         }
       }
     },
+    "The app’s storage could not be opened, so bookmarks can’t be changed.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリの保存先を開けないため、ブックマークを変えられません。"
+          }
+        }
+      }
+    },
     "The backup could not be found.": {
       "localizations": {
         "ja": {
@@ -3551,6 +3781,16 @@
         }
       }
     },
+    "The latest Safari read does not match the change. Check the Safari bookmarks and the backup.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを読み直した結果が、変更と合いません。Safariのブックマークとバックアップを確かめてください。"
+          }
+        }
+      }
+    },
     "The latest Safari read does not match the plan. Check History and the backup.": {
       "localizations": {
         "ja": {
@@ -3707,6 +3947,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "BookmarkBridgeの拡張が入っているプロファイルです。選ぶと、Chromeでそのプロファイルにタブが開き、つながると自動で閉じます。"
+          }
+        }
+      }
+    },
+    "This deletes the folder and the %lld items in it.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダと、その中の%lld項目を削除します。"
           }
         }
       }
@@ -3911,6 +4161,26 @@
         }
       }
     },
+    "Wait for the current task to finish, then try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今の処理が終わってから、もう一度やり直してください。"
+          }
+        }
+      }
+    },
+    "Wait until the change is written to Chrome.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeへの書き込みが終わるまで待ってください。"
+          }
+        }
+      }
+    },
     "Waiting for Chrome": {
       "localizations": {
         "ja": {
@@ -4027,6 +4297,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期をオンに戻すと、この内容を同期します。削除と競合は、そのときに確認を求めます。"
+          }
+        }
+      }
+    },
+    "Writing the change to Chrome…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeに書き込んでいます…"
           }
         }
       }
