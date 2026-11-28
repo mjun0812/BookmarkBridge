@@ -133,7 +133,7 @@ The window switches between four pages in the sidebar. It opens on the **Sync** 
 | Page      | What it shows                                                                                                                                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Sync      | The read status of both browsers, the sync status with its switch, and **Needs Your Attention**, which holds the first sync with **Start Sync** and any contents to approve with **Approve and Sync**.                            |
-| Bookmarks | The last successful read from each browser, including original order and duplicates. **Show Differences Only** narrows both trees to the items that differ between the browsers. Safari items can be deleted, reordered, and moved, and new folders made. |
+| Bookmarks | The last successful read from each browser, including original order and duplicates. **Show Differences Only** narrows both trees to the items that differ between the browsers. Items in both browsers can be deleted, reordered, and moved, and new folders made. |
 | History   | Two tabs. **Sync Log** is one list of sync rows and event rows, newest first. **Browser Changes** shows additions, updates, moves, reorders, and deletions between the last two successful reads for the same browser and profile. |
 | Settings  | **Sync Scope**, with the folders sync pairs and exclusion rules, the Chrome connection, and **Open at Login**.                                                                                                                                          |
 
@@ -149,21 +149,37 @@ Check **Needs Your Attention** on the **Sync** page to see how many items disapp
 
 ### Editing bookmarks
 
-On the **Bookmarks** page, the Safari pane lets you delete, reorder, and move items and make new folders. Editing works before the first sync starts, after it, and while sync is paused. Removing unneeded items and sorting them into folders before the first sync lets you start sync with the contents you want. Renaming, changing URLs, and adding bookmarks are not available.
+On the **Bookmarks** page, the Safari and Chrome panes let you delete, reorder, and move items and make new folders. Editing works before the first sync starts, after it, and while sync is paused. Removing unneeded items and sorting them into folders before the first sync lets you start sync with the contents you want. Renaming, changing URLs, and adding bookmarks are not available.
 
-Right-clicking an item shows **Delete from Safari…**, and for a folder also **New Folder…**. A deletion asks for confirmation first, and for a folder it shows how many items the folder holds. **New Folder…** asks for a name and adds an empty folder at the end of the folder. Spaces around the name are removed, and a name of only spaces cannot be used. A folder is made even when one with the same name exists.
+Right-clicking an item shows **Delete from Safari…** or **Delete from Chrome…**, and for a folder also **New Folder…**. A deletion asks for confirmation first, and for a folder it shows how many items the folder holds. **New Folder…** asks for a name and adds an empty folder at the end of the folder. Spaces around the name are removed, and a name of only spaces cannot be used. A folder is made even when one with the same name exists.
 
 To reorder or move items, turn **Show Differences Only** off, drag an item, and drop it between rows. Folders open and close with the mark at the start of their row, and all start closed. When the row just above the gap is an open folder, the item goes first in that folder. Otherwise, it goes right after that row, in the same folder. To place an item after a folder, close the folder before dropping. Dropping a folder into itself, or an item where it already is, changes nothing. Items cannot be dropped into the other browser’s pane. While **Show Differences Only** is on, some siblings are hidden, so items cannot be dragged, but the right-click menu still works.
 
-Only the items below the roots that sync, Safari Favorites and the Bookmarks Menu, can be edited. The roots themselves cannot be deleted or moved, and only receive new folders and moved items. The menu items cannot be chosen for items outside the roots. A drop that would place an item outside the roots changes nothing, and the top of the window says that bookmarks can be moved only within the folders that sync.
+Only the items below the roots that sync can be edited: Safari Favorites and the Bookmarks Menu, and the Chrome bookmarks bar and Other bookmarks. When Chrome has two roots of a kind, only the one sync uses can be edited. The roots themselves cannot be deleted or moved, and only receive new folders and moved items. The menu items cannot be chosen for items outside the roots or items Chrome does not let change. A drop that would place an item outside the roots changes nothing, and the top of the window says that bookmarks can be moved only within the folders that sync.
 
 Each Safari edit is written at once. Before writing, the app copies the original plist into `Safari Backups`. When Safari is running, nothing changes, and the app asks you to quit Safari and try again. When the Safari file changed since it was last read, nothing changes either; the app reads Safari again and asks you to try again. When the extension is connected, the app asks it to check Chrome right after the write.
+
+Each Chrome edit is written at the extension’s next check. The app asks the extension to check as soon as it accepts the edit, so the edit is written within seconds when the extension is connected, and within about 2 minutes otherwise. Until it is written, the Chrome pane shows **Writing the change to Chrome…** below its header. Meanwhile, neither browser can be edited, the app makes no sync contents, and no sync can be approved. The extension carries out one command at a time, and the app checks the Chrome tree and result that the next check reports before it sends the next command. A folder is deleted one item at a time, starting with its contents, and a new folder is made under a temporary title and then named. Edit commands are sent even while sync is paused. The app does not save a Chrome edit, so an edit still being written does not survive restarting the app.
+
+The app stops writing to Chrome and shows why at the top of the window in these cases:
+
+- Chrome changed before the command was sent.
+- Chrome changed after the command was sent, before its result arrived.
+- The extension refused the command.
+- The result did not match what was expected.
+- The creation of a folder could not be confirmed.
+- The extension did not report for 5 minutes.
+- The app was connected to another extension.
+
+When it stops after a command was sent, the app asks you to check the bookmarks in Chrome. When Chrome has not changed and neither the extension’s record of receiving the command nor its result has arrived, the app sends the same command again. A create command is not sent again, and the edit stops, when only that record arrives without a result. The extension refuses to create an item when one with the same temporary title already exists, so the same folder is never made twice.
 
 Bookmarks cannot be edited in the following cases. The menu items cannot be chosen, items cannot be dragged, and the reason appears below the pane’s header.
 
 - An approved sync is still waiting.
 - The browser’s read is waiting for confirmation after many bookmarks disappeared, or it failed. Confirm the read on the **Sync** page.
 - The browser has not been read yet, or its roots cannot be determined.
+- Chrome is not connected, or no Chrome read has arrived from the extension within 5 minutes.
+- A Chrome edit is still being written.
 
 When the app is busy with another task, such as a Chrome check, nothing changes, and the app asks you to try again once the current task finishes.
 

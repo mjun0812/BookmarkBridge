@@ -172,7 +172,7 @@ extension SyncCoordinator {
         guard tree.warnings.isEmpty else { throw AcquisitionError.incomplete }
         try store.prepareApplyStorage()
         let previous = try store.observation(for: key)?.current
-        var confirmed = previous?.externalNodes == tree.nodes
+        var confirmed = editResult || previous?.externalNodes == tree.nodes
         if var run = try store.activeRun(), var batch = run.sync {
             if key == run.safari.key, batch.expectedSafari == tree.nodes {
                 confirmed = true
@@ -668,46 +668,76 @@ enum BookmarkEdit: Equatable, Sendable {
 
 extension BrowserSnapshot {
     /// Whether `node` can be deleted or moved: it lies below a root that sync uses, and the browser lets it change.
-    func canEdit(_ node: BookmarkNode) -> Bool {
-        guard node.unmodifiable != true, let roots = try? SyncRoot.nodes(in: self) else { return false }
-        let rootIDs = Set(roots.values.map(\.id))
-        let parents = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0.parentID) })
-        var ancestor = node.parentID
-        while let id = ancestor {
-            if rootIDs.contains(id) { return true }
-            ancestor = parents[id] ?? nil
-        }
-        return false
-    }
+    func canEdit(_ node: BookmarkNode) -> Bool { editableIDs().items.contains(node.id) }
 
     /// Whether a new folder or a moved item can go into `folder`: a root that sync uses, or a folder that can be edited.
-    func canHold(_ folder: BookmarkNode) -> Bool {
-        guard folder.url == nil else { return false }
-        if let roots = try? SyncRoot.nodes(in: self), roots.values.contains(where: { $0.id == folder.id }) { return true }
-        return canEdit(folder)
+    func canHold(_ folder: BookmarkNode) -> Bool { editableIDs().folders.contains(folder.id) }
+
+    /// The items `canEdit` accepts and the folders `canHold` accepts, found in one pass, for a page that asks about every row.
+    func editableIDs() -> (items: Set<UUID>, folders: Set<UUID>) {
+        guard let roots = try? SyncRoot.nodes(in: self) else { return ([], []) }
+        let children = Dictionary(grouping: nodes, by: \.parentID)
+        var items: Set<UUID> = [], folders = Set(roots.values.map(\.id))
+        var stack = roots.values.flatMap { children[$0.id] ?? [] }
+        while let node = stack.popLast() {
+            guard node.unmodifiable != true else { continue }
+            items.insert(node.id)
+            if node.url == nil { folders.insert(node.id) }
+            stack += children[node.id] ?? []
+        }
+        return (items, folders)
     }
+
+    /// Why the Bookmarks page would not offer `edit`, or nil when it would.
+    fileprivate func refusal(of edit: BookmarkEdit) -> EditRefusal? {
+        let (items, folders) = editableIDs()
+        func node(_ id: String) -> BookmarkNode? { nodes.first { $0.externalID == id } }
+        switch edit {
+        case .delete(let id):
+            return node(id).map { items.contains($0.id) } == true ? nil : .outsideFolders
+        case let .move(id, parentID, position):
+            guard let item = node(id), items.contains(item.id), let parent = node(parentID), folders.contains(parent.id) else {
+                return .outsideFolders
+            }
+            let intoItself = parent.id == item.id || ChromePlanner.descendants(item, in: self).contains { $0.id == parent.id }
+            let remaining = childCount(of: parent) - (parent.id == item.parentID ? 1 : 0)
+            return !intoItself && (0...remaining).contains(position) ? nil : .invalidPlace
+        case let .createFolder(parentID, title):
+            guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return .noName }
+            return node(parentID).map { folders.contains($0.id) } == true ? nil : .outsideFolders
+        }
+    }
+
+    fileprivate func childCount(of folder: BookmarkNode) -> Int { nodes.count { $0.parentID == folder.id } }
 
     /// The single Safari write that makes `edit`, checked the way the Bookmarks page offers it.
     fileprivate func safariOperation(for edit: BookmarkEdit) throws -> SafariWriteOperation {
-        func node(_ id: String) -> BookmarkNode? { nodes.first { $0.externalID == id } }
-        func childCount(_ folder: BookmarkNode) -> Int { nodes.count { $0.parentID == folder.id } }
+        switch refusal(of: edit) {
+        case .outsideFolders: throw SafariWriteError.outsideScope
+        case .invalidPlace: throw SafariWriteError.invalidOperation
+        case .noName: throw EditRefusal.noName
+        case nil: break
+        }
         switch edit {
-        case .delete(let id):
-            guard let item = node(id), canEdit(item) else { throw SafariWriteError.outsideScope }
-            return .delete(id: id)
-        case let .move(id, parentID, position):
-            guard let item = node(id), canEdit(item), let parent = node(parentID), canHold(parent) else {
-                throw SafariWriteError.outsideScope
-            }
-            let intoItself = parent.id == item.id || ChromePlanner.descendants(item, in: self).contains { $0.id == parent.id }
-            let remaining = childCount(parent) - (parent.id == item.parentID ? 1 : 0)
-            guard !intoItself, (0...remaining).contains(position) else { throw SafariWriteError.invalidOperation }
-            return .move(id: id, parentID: parentID, position: position)
+        case .delete(let id): return .delete(id: id)
+        case let .move(id, parentID, position): return .move(id: id, parentID: parentID, position: position)
         case let .createFolder(parentID, title):
-            let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !title.isEmpty else { throw ApplyError.stopped(String(localized: "Enter a folder name.")) }
-            guard let parent = node(parentID), canHold(parent) else { throw SafariWriteError.outsideScope }
-            return .create(id: UUID(), parentID: parentID, position: childCount(parent), title: title, url: nil)
+            let parent = nodes.first { $0.externalID == parentID }!
+            return .create(id: UUID(), parentID: parentID, position: childCount(of: parent),
+                           title: title.trimmingCharacters(in: .whitespacesAndNewlines), url: nil)
+        }
+    }
+}
+
+/// Why an edit the Bookmarks page would not offer is refused.
+private enum EditRefusal: LocalizedError {
+    case outsideFolders, invalidPlace, noName
+
+    var errorDescription: String? {
+        switch self {
+        case .outsideFolders: String(localized: "Only items in the folders that sync can be changed.")
+        case .invalidPlace: String(localized: "The item can’t be moved there.")
+        case .noName: String(localized: "Enter a folder name.")
         }
     }
 }
@@ -761,30 +791,114 @@ struct ChromeEdit: Sendable {
     /// The title of the item already deleted from Safari, when this edit finishes a deletion from both browsers.
     var safariDeletion: String? = nil
 
-    /// Checks the edit against `snapshot`, the Chrome read the person changed. `date` starts the wait for the extension.
-    init(_ edit: BookmarkEdit, in snapshot: BrowserSnapshot, installationID: UUID, at date: Date = Date()) throws {
-        fatalError("skeleton: not implemented")
+    /// One command's worth of the edit. The extension deletes only empty folders and creates only under a temporary title,
+    /// so a folder is deleted item by item and named after it is created.
+    private enum Step: Sendable {
+        case delete(id: String)
+        case move(id: String, parentID: String, position: Int)
+        case create(parentID: String, title: String)
+        case finalize(id: String, operationID: UUID, title: String)
     }
 
-    /// Whether a command of the edit has been returned to the extension, so Chrome may have changed in part.
-    var sentCommand: Bool {
-        fatalError("skeleton: not implemented")
+    private let rootIDs: [String]
+    private var steps: [Step]
+    /// Chrome's tree before the command in `pending`, or before the first command until one is sent.
+    private var before: [ExternalNode]
+    private var pending: ChromeCommand?
+    private(set) var sentCommand = false
+    /// When the edit was accepted or the extension last moved it on.
+    private var heardAt: Date
+
+    /// Checks the edit against `snapshot`, the Chrome read the person changed. `date` starts the wait for the extension.
+    init(_ edit: BookmarkEdit, in snapshot: BrowserSnapshot, installationID: UUID, at date: Date = Date()) throws {
+        if let refusal = snapshot.refusal(of: edit) { throw refusal }
+        self.edit = edit
+        self.installationID = installationID
+        let roots = try SyncRoot.nodes(in: snapshot)
+        rootIDs = SyncRoot.allCases.map { roots[$0]!.externalID }
+        before = snapshot.externalNodes
+        heardAt = date
+        switch edit {
+        case .delete(let id):
+            let children = Dictionary(grouping: snapshot.nodes, by: \.parentID)
+            func contentsFirst(_ node: BookmarkNode) -> [String] {
+                (children[node.id] ?? []).sorted { $0.position < $1.position }.flatMap(contentsFirst) + [node.externalID]
+            }
+            steps = contentsFirst(snapshot.nodes.first { $0.externalID == id }!).map { .delete(id: $0) }
+        case let .move(id, parentID, position):
+            steps = [.move(id: id, parentID: parentID, position: position)]
+        case let .createFolder(parentID, title):
+            steps = [.create(parentID: parentID, title: title.trimmingCharacters(in: .whitespacesAndNewlines))]
+        }
     }
 
     /// Whether the extension has not checked for five minutes since the edit was accepted or last moved on, whatever
     /// state the Chrome read is in.
-    func hasGoneSilent(at date: Date) -> Bool {
-        fatalError("skeleton: not implemented")
-    }
+    func hasGoneSilent(at date: Date) -> Bool { date.timeIntervalSince(heardAt) > 300 }
 
     /// Whether `nodes` is the result of the command waiting for its result, so a read without bookmarks is not refused.
     func isResult(of nodes: [ExternalNode]) -> Bool {
-        fatalError("skeleton: not implemented")
+        pending.map { ChromeSyncExecution.matches(nodes, command: $0, before: before) != nil } ?? false
     }
 
     /// Moves on with the tree, receipt, and attempt of one extension check made at `date`. Each command has its own
     /// operation ID, except that a folder's name is set under the ID of its creation, so no two commands share an ID and phase.
     mutating func advance(_ nodes: [ExternalNode], receipt: ApplyReceipt?, attempt: ApplyAttempt?, at date: Date = Date()) -> ChromeEditStep {
-        fatalError("skeleton: not implemented")
+        heardAt = date
+        guard let command = pending else {
+            guard nodes == before else { return .failed(.chromeChanged, sent: false) }
+            return sendNext()
+        }
+        if let created = ChromeSyncExecution.matches(nodes, command: command, before: before) {
+            before = nodes
+            pending = nil
+            if case .create(_, let title) = steps.removeFirst() {
+                steps.insert(.finalize(id: created, operationID: command.operationID, title: title), at: 0)
+            }
+            return steps.isEmpty ? .finished : sendNext()
+        }
+        guard nodes == before else { return .failed(.chromeChanged, sent: true) }
+        // The extension keeps sending the last result until a newer command replaces it, so only this command's counts.
+        if let receipt, receipt.operationID == command.operationID, receipt.phase == command.phase {
+            return .failed(receipt.error == nil ? .resultMismatch(.chrome) : .chromeRejected, sent: true)
+        }
+        // A create that arrived without a result may have run, and sending it again could make the folder twice.
+        if command.phase == "create", let attempt, attempt.operationID == command.operationID, attempt.phase == command.phase {
+            return .failed(.uncertainCreate, sent: true)
+        }
+        // The extension checks each command's preconditions, so a delete or move sent again never runs twice.
+        return .send(command)
+    }
+
+    private mutating func sendNext() -> ChromeEditStep {
+        let command = command(for: steps[0])
+        pending = command
+        sentCommand = true
+        return .send(command)
+    }
+
+    private func command(for step: Step) -> ChromeCommand {
+        let byID = Dictionary(uniqueKeysWithValues: before.map { ($0.externalID, $0) })
+        func structural(_ phase: String, operationID: UUID = UUID(), _ id: String, parentID: String? = nil,
+                        title: String? = nil, index: Int? = nil) -> ChromeCommand {
+            let node = byID[id]!
+            return ChromeCommand(operationID: operationID, phase: phase, installationID: installationID, rootIDs: rootIDs,
+                                 parentID: parentID ?? node.parentID!, nodeID: id, title: title ?? node.title, url: node.url,
+                                 expectedTitle: node.title, expectedURL: node.url, index: index ?? node.position,
+                                 expectedParentID: node.parentID, expectedIndex: node.position)
+        }
+        switch step {
+        case .delete(let id):
+            return structural("delete", id)
+        case let .move(id, parentID, position):
+            return structural("move", id, parentID: parentID, index: position)
+        case let .finalize(id, operationID, title):
+            return structural("finalize", operationID: operationID, id, title: title)
+        case let .create(parentID, _):
+            let operationID = UUID()
+            return ChromeCommand(operationID: operationID, phase: "create", installationID: installationID, rootIDs: rootIDs,
+                                 parentID: parentID, nodeID: nil, title: "BookmarkBridge pending \(operationID.uuidString)", url: nil,
+                                 expectedTitle: nil, expectedURL: nil, index: before.count { $0.parentID == parentID })
+        }
     }
 }

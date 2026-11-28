@@ -80,7 +80,8 @@ final class BidirectionalSyncTests: XCTestCase {
 
     /// Sends the tree as the extension installation would. A model not connected to Chrome yet pairs with that installation first.
     @MainActor
-    private func receiveChrome(_ tree: ParsedTree, in model: PreviewModel, type: MessageEnvelope.Kind) async throws -> MessageResponse {
+    private func receiveChrome(_ tree: ParsedTree, in model: PreviewModel, type: MessageEnvelope.Kind,
+                               receipt: ApplyReceipt? = nil, attempt: ApplyAttempt? = nil) async throws -> MessageResponse {
         if model.chromeConnection == nil { try await model.pair(installationID: installation, through: fakeChrome) }
         let grouped = Dictionary(grouping: tree.nodes, by: \.parentID)
         func encode(_ node: ExternalNode) -> ChromeBookmark {
@@ -90,7 +91,7 @@ final class BidirectionalSyncTests: XCTestCase {
         }
         let message = MessageEnvelope(protocolVersion: 1, requestId: UUID(), type: type,
                                       payload: .init(nodes: (grouped[nil] ?? []).map(encode)), installationID: installation,
-                                      executionProtocol: 3)
+                                      receipt: receipt, executionProtocol: 3, attempt: attempt)
         let response = await model.receive(try JSONEncoder().encode(message))
         return try JSONDecoder().decode(MessageResponse.self, from: response)
     }
@@ -2244,6 +2245,342 @@ final class BidirectionalSyncTests: XCTestCase {
         await model.move(shown, from: try index("two", in: shown), to: try index("menu", in: shown) + 1, in: .safari)
         XCTAssertEqual(try Data(contentsOf: input), before)
         XCTAssertEqual(model.actionError, String(localized: "Bookmarks can be moved only within the folders that sync."))
+    }
+
+    @MainActor
+    func testChromeEditDeletesABookmarkAtTheNextCheck() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        await model.edit(.delete(id: "two"), in: .chrome)
+        XCTAssertNotNil(model.chromeEdit)
+        let commandResponse = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        let command = try XCTUnwrap(commandResponse.command)
+        XCTAssertEqual(command.phase, "delete")
+        XCTAssertEqual(command.nodeID, "two")
+        XCTAssertEqual(command.expectedTitle, "Two")
+        XCTAssertEqual(command.expectedURL, "https://sync.example/two")
+        XCTAssertEqual(command.expectedParentID, "a")
+        XCTAssertEqual(command.expectedIndex, 1)
+        XCTAssertEqual(command.index, 1)
+
+        _ = try await receiveChrome(chromeTree(a: [leaf("one", "One", "one"), leaf("three", "Three", "three")]), in: model, type: .applyPoll,
+                                    receipt: ApplyReceipt(operationID: command.operationID, phase: "delete", nodeID: "two", error: nil),
+                                    attempt: ApplyAttempt(operationID: command.operationID, phase: "delete"))
+        XCTAssertNil(model.chromeEdit)
+        XCTAssertNil(model.actionError)
+        XCTAssertEqual(try editEvents(model), [.edited(.chrome, .delete)])
+    }
+
+    @MainActor
+    func testChromeEditDeletesAFolderOneItemAtATime() async throws {
+        var menu = [folderNode("x", "X")]
+        var nested = ["x": [leaf("x1", "X1", "x1"), leaf("x2", "X2", "x2"), folderNode("y", "Y")], "y": [leaf("y1", "Y1", "y1")]]
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input, chrome: chromeTree(menu: menu, nested: nested))
+        await model.edit(.delete(id: "x"), in: .chrome)
+
+        var receipt: ApplyReceipt?, attempt: ApplyAttempt?
+        var operations: [UUID] = []
+        for (step, id) in ["x1", "x2", "y1", "y", "x"].enumerated() {
+            let response = try await receiveChrome(chromeTree(menu: menu, nested: nested), in: model, type: .applyPoll, receipt: receipt, attempt: attempt)
+            let command = try XCTUnwrap(response.command, "a command for \(id)")
+            XCTAssertEqual(command.phase, "delete")
+            XCTAssertEqual(command.nodeID, id)
+            if step == 1 {
+                // The extension sends its saved result again, without running anything new.
+                let repeated = try await receiveChrome(chromeTree(menu: menu, nested: nested), in: model, type: .applyPoll,
+                                                       receipt: receipt, attempt: attempt)
+                XCTAssertEqual(repeated.command?.operationID, command.operationID)
+                XCTAssertEqual(repeated.command?.nodeID, id)
+            }
+            operations.append(command.operationID)
+            menu.removeAll { $0.externalID == id }
+            nested = nested.mapValues { $0.filter { $0.externalID != id } }
+            receipt = ApplyReceipt(operationID: command.operationID, phase: "delete", nodeID: id, error: nil)
+            attempt = ApplyAttempt(operationID: command.operationID, phase: "delete")
+        }
+        XCTAssertEqual(Set(operations).count, 5)
+        XCTAssertNotNil(model.chromeEdit, "the folder itself is not checked yet")
+        _ = try await receiveChrome(chromeTree(menu: menu, nested: nested), in: model, type: .applyPoll, receipt: receipt, attempt: attempt)
+        XCTAssertNil(model.chromeEdit)
+        XCTAssertNil(model.actionError)
+        XCTAssertEqual(try editEvents(model), [.edited(.chrome, .delete)])
+    }
+
+    func testChromeEditMovesAnItemWithThePositionAfterRemoval() throws {
+        let snapshot = try SnapshotStore(url: database).accept(chromeTree(), for: chrome).current
+        var reorder = try ChromeEdit(.move(id: "one", parentID: "a", position: 2), in: snapshot, installationID: installation)
+        let within = try sentCommand(reorder.advance(snapshot.externalNodes, receipt: nil, attempt: nil))
+        XCTAssertEqual(within.phase, "move")
+        XCTAssertEqual(within.parentID, "a")
+        XCTAssertEqual(within.index, 2)
+        XCTAssertEqual(within.expectedIndex, 0)
+        let reordered = chromeTree(a: [leaf("two", "Two", "two"), leaf("three", "Three", "three"), leaf("one", "One", "one")])
+        XCTAssertTrue(isFinished(reorder.advance(reordered.nodes, receipt: nil, attempt: nil)))
+
+        var move = try ChromeEdit(.move(id: "one", parentID: "b", position: 0), in: snapshot, installationID: installation)
+        let across = try sentCommand(move.advance(snapshot.externalNodes, receipt: nil, attempt: nil))
+        XCTAssertEqual(across.parentID, "b")
+        XCTAssertEqual(across.expectedParentID, "a")
+        let moved = chromeTree(a: [leaf("two", "Two", "two"), leaf("three", "Three", "three")], b: [leaf("one", "One", "one")])
+        XCTAssertTrue(isFinished(move.advance(moved.nodes, receipt: nil, attempt: nil)))
+    }
+
+    func testChromeEditCreatesAFolderThenNamesIt() throws {
+        let snapshot = try SnapshotStore(url: database).accept(chromeTree(), for: chrome).current
+        var edit = try ChromeEdit(.createFolder(parentID: "a", title: "  New  "), in: snapshot, installationID: installation)
+        let create = try sentCommand(edit.advance(snapshot.externalNodes, receipt: nil, attempt: nil))
+        XCTAssertEqual(create.phase, "create")
+        XCTAssertEqual(create.parentID, "a")
+        XCTAssertEqual(create.index, 3)
+        XCTAssertNil(create.nodeID)
+        XCTAssertNil(create.url)
+        XCTAssertEqual(create.title, "BookmarkBridge pending \(create.operationID.uuidString)")
+
+        let staged = chromeTree(a: defaultChildren() + [folderNode("new", create.title)])
+        let finalize = try sentCommand(edit.advance(staged.nodes, receipt: nil, attempt: nil))
+        XCTAssertEqual(finalize.phase, "finalize")
+        XCTAssertEqual(finalize.operationID, create.operationID)
+        XCTAssertEqual(finalize.nodeID, "new")
+        XCTAssertEqual(finalize.title, "New")
+        XCTAssertEqual(finalize.expectedTitle, create.title)
+        XCTAssertTrue(isFinished(edit.advance(chromeTree(a: defaultChildren() + [folderNode("new", "New")]).nodes, receipt: nil, attempt: nil)))
+    }
+
+    func testChromeEditStopsWhenChromeChangedBeforeSending() throws {
+        let snapshot = try SnapshotStore(url: database).accept(chromeTree(), for: chrome).current
+        var edit = try ChromeEdit(.delete(id: "two"), in: snapshot, installationID: installation)
+        XCTAssertFalse(edit.sentCommand)
+        let changed = chromeTree(a: Array(defaultChildren().prefix(2)))
+        guard case .failed(let reason, let sent) = edit.advance(changed.nodes, receipt: nil, attempt: nil) else {
+            return XCTFail("the edit went on against a changed Chrome")
+        }
+        XCTAssertEqual(reason, .chromeChanged)
+        XCTAssertFalse(sent)
+    }
+
+    @MainActor
+    func testChromeEditRejectedByTheExtensionIsNotRetried() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        await model.edit(.delete(id: "two"), in: .chrome)
+        let commandResponse = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        let command = try XCTUnwrap(commandResponse.command)
+        let secret = "Private Title https://private.example/"
+        let rejected = try await receiveChrome(chromeTree(), in: model, type: .applyPoll,
+                                               receipt: ApplyReceipt(operationID: command.operationID, phase: "delete", nodeID: nil, error: secret),
+                                               attempt: ApplyAttempt(operationID: command.operationID, phase: "delete"))
+        XCTAssertNil(rejected.command)
+        XCTAssertNil(model.chromeEdit)
+        XCTAssertEqual(model.actionError, String(localized: "Could not confirm the change in Chrome. Check the bookmarks in Chrome."))
+        XCTAssertTrue(try XCTUnwrap(model.syncEvents).entries().contains { $0.event == .error(.edit, .chromeRejected) })
+        let logged = try await SnapshotStore(url: input.deletingLastPathComponent().appendingPathComponent("observations.sqlite")).database.read { db in
+            try Data.fetchAll(db, sql: "SELECT event FROM sync_events").map { String(decoding: $0, as: UTF8.self) }.joined()
+        }
+        XCTAssertFalse(logged.contains("Private Title"))
+        XCTAssertFalse(logged.contains("private.example"))
+        let next = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        XCTAssertNil(next.command)
+    }
+
+    func testUnansweredChromeEditIsSentAgain() throws {
+        let snapshot = try SnapshotStore(url: database).accept(chromeTree(), for: chrome).current
+        var edit = try ChromeEdit(.delete(id: "two"), in: snapshot, installationID: installation)
+        let first = try sentCommand(edit.advance(snapshot.externalNodes, receipt: nil, attempt: nil))
+        let again = try sentCommand(edit.advance(snapshot.externalNodes, receipt: nil, attempt: nil))
+        XCTAssertEqual(again.operationID, first.operationID)
+        XCTAssertEqual(again.phase, "delete")
+        XCTAssertEqual(again.nodeID, "two")
+    }
+
+    @MainActor
+    func testUncertainChromeFolderCreationIsNotSentAgain() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        await model.edit(.createFolder(parentID: "a", title: "New"), in: .chrome)
+        let createResponse = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        let create = try XCTUnwrap(createResponse.command)
+        XCTAssertEqual(create.phase, "create")
+        let unanswered = try await receiveChrome(chromeTree(), in: model, type: .applyPoll,
+                                                 attempt: ApplyAttempt(operationID: create.operationID, phase: "create"))
+        XCTAssertNil(unanswered.command)
+        XCTAssertNil(model.chromeEdit)
+        XCTAssertTrue(try XCTUnwrap(model.syncEvents).entries().contains { $0.event == .error(.edit, .uncertainCreate) })
+        let afterwards = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        XCTAssertNil(afterwards.command)
+    }
+
+    @MainActor
+    func testChromeEditOfTheOnlyBookmarkIsAccepted() async throws {
+        let unsynced: Set<String> = ["3", "outside"]
+        let only = chromeTree(nodes: chromeTree(bar: [leaf("only", "Only", "only")]).nodes.filter { !unsynced.contains($0.externalID) })
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input, chrome: only)
+        await model.edit(.delete(id: "only"), in: .chrome)
+        let commandResponse = try await receiveChrome(only, in: model, type: .applyPoll)
+        let command = try XCTUnwrap(commandResponse.command)
+        let empty = chromeTree(nodes: only.nodes.filter { $0.externalID != "only" })
+        let response = try await receiveChrome(empty, in: model, type: .applyPoll,
+                                               receipt: ApplyReceipt(operationID: command.operationID, phase: "delete", nodeID: "only", error: nil),
+                                               attempt: ApplyAttempt(operationID: command.operationID, phase: "delete"))
+        XCTAssertTrue(response.accepted)
+        XCTAssertEqual(model.chrome.phase, .fresh)
+        XCTAssertEqual(model.chrome.observation?.current.nodes.contains { $0.url != nil }, false)
+        XCTAssertNil(model.chromeEdit)
+        XCTAssertEqual(try editEvents(model), [.edited(.chrome, .delete)])
+    }
+
+    @MainActor
+    func testModelWaitsForTheChromeEditBeforeSyncing() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        await model.approveSync()
+        let firstSync = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        XCTAssertEqual(firstSync.syncPhase, .synced)
+        await model.syncContentsSettled()
+        // Safari drops Three and gains an item, so once Chrome drops Three too, only the new item is left to sync.
+        _ = try seedSafari(a: Array(defaultChildren().prefix(2)) + [leaf("safari-only", "Safari only", "safari-only")], at: input)
+        await model.refreshSafari()
+        await model.syncContentsSettled()
+
+        await model.edit(.delete(id: "three"), in: .chrome)
+        XCTAssertNotNil(model.chromeEdit)
+        await model.syncContentsSettled()
+        XCTAssertNil(model.applyPlan)
+        XCTAssertFalse(model.canApproveSync)
+        XCTAssertEqual(model.editBlocker(.chrome), String(localized: "Writing the change to Chrome…"))
+        XCTAssertEqual(model.editBlocker(.safari), String(localized: "Wait until the change is written to Chrome."))
+        let editing = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        XCTAssertEqual(editing.command?.phase, "delete")
+        XCTAssertEqual(editing.command?.nodeID, "three")
+        XCTAssertEqual(editing.syncPhase, .applying)
+        await model.syncContentsSettled()
+        XCTAssertNil(model.applyPlan)
+
+        let command = try XCTUnwrap(editing.command)
+        let synced = try await receiveChrome(chromeTree(a: Array(defaultChildren().prefix(2))), in: model, type: .applyPoll,
+                                             receipt: ApplyReceipt(operationID: command.operationID, phase: "delete", nodeID: "three", error: nil),
+                                             attempt: ApplyAttempt(operationID: command.operationID, phase: "delete"))
+        XCTAssertNil(model.chromeEdit)
+        XCTAssertEqual(synced.command?.phase, "create")
+        XCTAssertEqual(synced.command?.parentID, "a")
+
+        let pausedInput = try storagePlist()
+        _ = try seedSafari(at: pausedInput)
+        let paused = try await readModel(pausedInput)
+        await paused.setPaused(true)
+        _ = try await receiveChrome(chromeTree(), in: paused, type: .snapshot)
+        await paused.edit(.delete(id: "two"), in: .chrome)
+        let pausedEdit = try await receiveChrome(chromeTree(), in: paused, type: .applyPoll)
+        XCTAssertEqual(pausedEdit.command?.phase, "delete")
+        XCTAssertEqual(pausedEdit.command?.nodeID, "two")
+    }
+
+    @MainActor
+    func testChromeEditEndsWhenChromeGoesSilentOrReconnects() async throws {
+        let notSent = String(localized: "Chrome was not changed, because Chrome changed or the extension did not report. Try again.")
+        let sent = String(localized: "Could not confirm the change in Chrome. Check the bookmarks in Chrome.")
+
+        let silent = try await chromeEditingModel()
+        let sending = try await receiveChrome(chromeTree(), in: silent, type: .applyPoll)
+        XCTAssertNotNil(sending.command)
+        let lastAdvanced = Date()
+        // A read alone, without the edit's result, arrives a moment later and must not keep the edit waiting.
+        try await Task.sleep(for: .milliseconds(1200))
+        _ = try await receiveChrome(chromeTree(), in: silent, type: .snapshot)
+        silent.expireChrome(now: lastAdvanced.addingTimeInterval(200))
+        XCTAssertNotNil(silent.chromeEdit, "the edit waits five minutes")
+        silent.expireChrome(now: lastAdvanced.addingTimeInterval(300.6))
+        XCTAssertNil(silent.chromeEdit)
+        XCTAssertEqual(silent.actionError, sent)
+        XCTAssertTrue(try XCTUnwrap(silent.syncEvents).entries().contains { $0.event == .error(.edit, .waitingForChrome) })
+
+        let woken = try await chromeEditingModel()
+        await woken.wake()
+        XCTAssertEqual(woken.chrome.phase, .saved)
+        woken.expireChrome(now: Date().addingTimeInterval(301))
+        XCTAssertNil(woken.chromeEdit)
+        XCTAssertEqual(woken.actionError, notSent)
+
+        let paused = try await chromeEditingModel()
+        await paused.setPaused(true)
+        paused.expireChrome(now: Date().addingTimeInterval(301))
+        XCTAssertNil(paused.chromeEdit)
+        XCTAssertEqual(paused.actionError, notSent)
+
+        let reconnected = try await chromeEditingModel()
+        try await reconnected.pair(installationID: UUID(), through: fakeChrome)
+        XCTAssertNil(reconnected.chromeEdit)
+        XCTAssertTrue(try XCTUnwrap(reconnected.syncEvents).entries().contains { $0.event == .error(.edit, .superseded) })
+    }
+
+    /// A model that has read both browsers and accepted a deletion in Chrome that the extension has not checked yet.
+    @MainActor
+    private func chromeEditingModel() async throws -> PreviewModel {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        await model.edit(.delete(id: "two"), in: .chrome)
+        XCTAssertNotNil(model.chromeEdit)
+        return model
+    }
+
+    @MainActor
+    func testChromeEditNeedsAFreshChromeRead() async throws {
+        let stale = try await readModelOfItsOwn()
+        stale.expireChrome(now: Date().addingTimeInterval(301))
+        XCTAssertNotNil(stale.editBlocker(.chrome))
+        await stale.edit(.delete(id: "two"), in: .chrome)
+        XCTAssertNil(stale.chromeEdit)
+
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let emptied = try await readModel(input, chrome: chromeTree(extra: 30))
+        _ = try await receiveChrome(chromeTree(), in: emptied, type: .snapshot)
+        XCTAssertNotNil(emptied.pendingDrop(for: .chrome))
+        XCTAssertNotNil(emptied.editBlocker(.chrome))
+        await emptied.edit(.delete(id: "two"), in: .chrome)
+        XCTAssertNil(emptied.chromeEdit)
+
+        let failed = try await readModelOfItsOwn()
+        _ = try await receiveChrome(chromeTree(), in: failed, type: .readError)
+        XCTAssertEqual(failed.chrome.phase, .failed)
+        XCTAssertNotNil(failed.editBlocker(.chrome))
+        await failed.edit(.delete(id: "two"), in: .chrome)
+        XCTAssertNil(failed.chromeEdit)
+
+        let fresh = try await readModelOfItsOwn()
+        XCTAssertNil(fresh.editBlocker(.chrome))
+        await fresh.edit(.delete(id: "two"), in: .chrome)
+        XCTAssertNotNil(fresh.chromeEdit)
+    }
+
+    @MainActor
+    private func readModelOfItsOwn() async throws -> PreviewModel {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        return try await readModel(input)
+    }
+
+    private func sentCommand(_ step: ChromeEditStep, file: StaticString = #filePath, line: UInt = #line) throws -> ChromeCommand {
+        guard case .send(let command) = step else {
+            XCTFail("no command was sent: \(step)", file: file, line: line)
+            throw AcquisitionError.transport
+        }
+        return command
+    }
+
+    private func isFinished(_ step: ChromeEditStep) -> Bool { if case .finished = step { true } else { false } }
+
+    @MainActor
+    private func editEvents(_ model: PreviewModel) throws -> [SyncLogEvent] {
+        try XCTUnwrap(model.syncEvents).entries().map(\.event).filter { if case .edited = $0 { true } else { false } }
     }
 
     /// A Safari file in a storage folder of its own, so each model in a test keeps its own database.

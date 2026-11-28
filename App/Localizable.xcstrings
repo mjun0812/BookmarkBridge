@@ -1151,6 +1151,16 @@
         }
       }
     },
+    "Chrome was not changed, because Chrome changed or the extension did not report. Try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeが変わったか、拡張から報告が無いため、Chromeは変えていません。もう一度やり直してください。"
+          }
+        }
+      }
+    },
     "Chrome’s profile files could not be read. Chrome may have changed how it saves them; update BookmarkBridge.": {
       "localizations": {
         "ja": {
@@ -1387,6 +1397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeとの通信に失敗しました。BookmarkBridgeが起動しているかを確認してください。"
+          }
+        }
+      }
+    },
+    "Could not confirm the change in Chrome. Check the bookmarks in Chrome.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeでの変更を確かめられませんでした。Chromeのブックマークを確かめてください。"
           }
         }
       }
@@ -2417,6 +2437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "このブラウザにだけある項目"
+          }
+        }
+      }
+    },
+    "Only items in the folders that sync can be changed.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期するフォルダの中の項目だけを変えられます。"
           }
         }
       }
@@ -3737,6 +3767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "読み取った内容が空でした。前回の読み取りを使い続け、削除の判定を止めています。"
+          }
+        }
+      }
+    },
+    "The item can’t be moved there.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その場所へは移せません。"
           }
         }
       }
