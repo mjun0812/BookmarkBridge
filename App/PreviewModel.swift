@@ -399,6 +399,8 @@ final class PreviewModel: ObservableObject {
     /// The contents were made again after the deletions in them were approved, so the approval was withdrawn.
     @Published private(set) var contentsChangedSinceReview = false
     @Published var busyApplying = false
+    /// The Chrome edit waiting for the extension's checks. Only one at a time, and none survives a relaunch.
+    @Published private(set) var chromeEdit: ChromeEdit?
     @Published private(set) var paused: Bool
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published var loginError: String?
@@ -1682,6 +1684,102 @@ final class PreviewModel: ObservableObject {
         } catch { actionError = error.localizedDescription }
     }
 
+    /// Why `browser`'s bookmarks cannot be changed now, or nil when they can. `busyApplying` is not a reason: it is set briefly
+    /// at every extension check, so `edit` asks the person to wait instead.
+    func editBlocker(_ browser: BrowserSource) -> String? {
+        guard applyCoordinator != nil else { return String(localized: "The app’s storage could not be opened, so bookmarks can’t be changed.") }
+        if approvedRun != nil {
+            return String(localized: "Bookmarks can’t be changed until the approved sync finishes or you cancel it on the Sync page.")
+        }
+        if chromeEdit != nil {
+            return browser == .chrome ? String(localized: "Writing the change to Chrome…") : String(localized: "Wait until the change is written to Chrome.")
+        }
+        // While a read waits for confirmation, the page keeps the tree from before the items disappeared.
+        if pendingDrop(for: browser) != nil {
+            return String(localized: "Many bookmarks disappeared from \(browser.label). Check them on the Sync page before changing bookmarks.")
+        }
+        let state = browser == .safari ? safari : chrome
+        if state.phase == .failed {
+            return String(localized: "\(browser.label) can’t be read, so its bookmarks can’t be changed. Check the reason on the Sync page.")
+        }
+        guard let snapshot = state.observation?.current, browser == .safari || (chromeConnection != nil && chrome.canPreview) else {
+            return browser == .safari ? String(localized: "Safari bookmarks can be changed once Safari is read.")
+                : String(localized: "Chrome is not connected. Open Chrome with the extension running, then try again.")
+        }
+        do { _ = try SyncRoot.nodes(in: snapshot) } catch { return error.localizedDescription }
+        return nil
+    }
+
+    /// The other browser's copy that the current sync contents pair with `node`, or nil.
+    func counterpart(of node: BookmarkNode, in browser: BrowserSource) -> BookmarkNode? {
+        fatalError("skeleton: not implemented")
+    }
+
+    /// Writes Safari edits at once and queues Chrome edits for the extension's next check. A failure sets `actionError`.
+    func edit(_ edit: BookmarkEdit, in browser: BrowserSource) async {
+        if let blocker = editBlocker(browser) {
+            actionError = blocker
+            return
+        }
+        guard !busyApplying else {
+            actionError = String(localized: "Wait for the current task to finish, then try again.")
+            return
+        }
+        switch browser {
+        case .safari: await editSafari(edit)
+        case .chrome: fatalError("skeleton: not implemented")
+        }
+    }
+
+    private func editSafari(_ edit: BookmarkEdit) async {
+        busyApplying = true
+        // A read that started earlier would save its tree from before the edit after it.
+        while let pending = safariReadTask {
+            _ = try? await pending.value
+            await Task.yield()
+        }
+        do {
+            let observation = try await applyCoordinator!.editSafari(edit, observed: safari.observation!.current)
+            busyApplying = false
+            acceptSafari(observation)
+            actionError = nil
+            requestChromeCheck()
+        } catch {
+            busyApplying = false
+            syncEvents?.record(.error(.edit, SyncLogReason(error)))
+            switch error {
+            case SafariWriteError.safariRunning:
+                actionError = String(localized: "Quit Safari, then try again.")
+            case SafariWriteError.staleSnapshot:
+                await refreshSafari()
+                // A read that now waits for confirmation or fails would refuse the edit again, so it is not offered as a retry.
+                actionError = editBlocker(.safari)
+                    ?? String(localized: "Safari changed since it was last read. It was read again, so try again.")
+            default:
+                actionError = error.localizedDescription
+            }
+        }
+        rebuildSyncContentsIfNeeded()
+    }
+
+    /// Moves the row at `source` of `rows` to the gap before `destination`, as a drop in the list reports it.
+    func move(_ rows: [BookmarkTreeRow], from source: Int, to destination: Int, in browser: BrowserSource) async {
+        guard let target = BookmarkTreeRow.moveTarget(rows, from: source, to: destination),
+              let snapshot = (browser == .safari ? safari : chrome).observation?.current,
+              let parent = snapshot.nodes.first(where: { $0.id == target.parentID }) else { return }
+        let item = rows[source].node
+        guard snapshot.canEdit(item), snapshot.canHold(parent) else {
+            actionError = String(localized: "Bookmarks can be moved only within the folders that sync.")
+            return
+        }
+        await edit(.move(id: item.externalID, parentID: parent.externalID, position: target.position), in: browser)
+    }
+
+    /// Deletes the pair from Safari first, then queues the deletion in Chrome. Nothing changes when Safari fails.
+    func deleteFromBothBrowsers(safari: BookmarkNode, chrome: BookmarkNode) async {
+        fatalError("skeleton: not implemented")
+    }
+
     func stop() {
         stopped = true
         monitorTask?.cancel()
@@ -1729,5 +1827,52 @@ enum ChromeLauncher {
         configuration.arguments = ["--profile-directory=\(profileDirectory)", url.absoluteString]
         do { _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration) }
         catch { throw ChromeLaunchError.couldNotOpen(error.localizedDescription) }
+    }
+}
+
+/// One visible row of a browser's tree on the Bookmarks page. The tree is drawn as one flat list, because SwiftUI reorders
+/// rows by dragging only within a single ForEach.
+struct BookmarkTreeRow: Identifiable, Equatable {
+    let node: BookmarkNode
+    let depth: Int
+    /// A folder whose children are shown below it.
+    let expanded: Bool
+    var id: UUID { node.id }
+
+    /// The rows of `snapshot` from the top, with the children of the folders in `expanded`.
+    static func rows(_ snapshot: BrowserSnapshot, expanded: Set<UUID>) -> [BookmarkTreeRow] {
+        let children = Dictionary(grouping: snapshot.nodes, by: \.parentID)
+        func rows(below parent: UUID?, depth: Int) -> [BookmarkTreeRow] {
+            (children[parent] ?? []).sorted { $0.position < $1.position }.flatMap { node in
+                let open = node.url == nil && expanded.contains(node.id)
+                return [BookmarkTreeRow(node: node, depth: depth, expanded: open)] + (open ? rows(below: node.id, depth: depth + 1) : [])
+            }
+        }
+        return rows(below: nil, depth: 0)
+    }
+
+    /// Where the row at `source` lands when dropped before the row at `destination`: just below the row above the gap, or
+    /// first in it when that row is an open folder. Nil when nothing would change or a folder would go into itself.
+    static func moveTarget(_ rows: [BookmarkTreeRow], from source: Int, to destination: Int) -> (parentID: UUID, position: Int)? {
+        guard destination > 0 else { return nil }
+        let moved = rows[source], above = rows[destination - 1]
+        let parentID: UUID
+        var position: Int
+        if above.expanded {
+            parentID = above.node.id
+            position = 0
+        } else {
+            guard let parent = above.node.parentID else { return nil }
+            parentID = parent
+            position = above.node.position + 1
+        }
+        // The rows below an open folder that are deeper than it are its contents, and any folder a gap can drop into is shown.
+        let end = rows[(source + 1)...].firstIndex { $0.depth <= moved.depth } ?? rows.count
+        guard !rows[source..<end].contains(where: { $0.node.id == parentID }) else { return nil }
+        if parentID == moved.node.parentID {
+            if position > moved.node.position { position -= 1 }
+            if position == moved.node.position { return nil }
+        }
+        return (parentID, position)
     }
 }

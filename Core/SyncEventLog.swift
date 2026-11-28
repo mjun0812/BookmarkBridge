@@ -130,11 +130,16 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
     case held(SyncLogReason), applyFailed(SyncLogReason)
     case paused, resumed, cancelled, reviewClosed
     case error(Activity, SyncLogReason)
+    /// A change the person made on the Bookmarks page, recorded once it is checked in the browser.
+    case edited(BrowserSource, SyncLogPhase)
 
     enum Activity: String, Codable, Sendable {
         case safariAcquisition, chromeAcquisition
         // `folderApproval` was recorded before sync covered whole profiles. Kept so older log entries still decode and display.
         case startup, preview, folderApproval, syncEnablement, approval, sync, acquisitionConfirmation, cancel, closeReview, history
+        case edit
+        /// A deletion from both browsers that removed the item from Safari but could not remove it from Chrome.
+        case deleteFromBoth
 
         var label: String {
             switch self {
@@ -150,6 +155,8 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
             case .cancel: return String(localized: "Could not cancel the sync")
             case .closeReview: return String(localized: "Could not close the sync")
             case .history: return String(localized: "Could not load History")
+            case .edit: return String(localized: "Could not change the bookmarks")
+            case .deleteFromBoth: return String(localized: "Deleted from Safari only, not from Chrome")
             }
         }
     }
@@ -184,6 +191,7 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
         case .cancelled: return (String(localized: "Cancelled the sync"), nil)
         case .reviewClosed: return (String(localized: "Checked and closed the sync"), String(localized: "Saved the Chrome findings in History."))
         case .error(let activity, let reason): return (activity.label, reason.label)
+        case .edited(let browser, let phase): return (String(localized: "Changed the bookmarks in \(browser.label)"), phase.label)
         }
     }
 

@@ -1988,6 +1988,285 @@ final class BidirectionalSyncTests: XCTestCase {
         } catch {}
     }
 
+    func testSafariEditDeletesABookmarkAndKeepsABackup() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        let observation = try await actor.editSafari(.delete(id: "one"), observed: currentSafari(actor))
+        XCTAssertFalse(try SafariReader.read(plist).nodes.contains { $0.externalID == "one" })
+        XCTAssertFalse(observation.current.nodes.contains { $0.externalID == "one" })
+        XCTAssertTrue(observation.current.nodes.contains { $0.externalID == "two" })
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: backups.path).count, 1)
+        let edits = try actor.events.entries().map(\.event).filter { if case .edited = $0 { true } else { false } }
+        XCTAssertEqual(edits, [.edited(.safari, .delete)])
+    }
+
+    func testSafariEditDeletesALargeFolderWithoutReview() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari(b: (0..<30).map { leaf("big-\($0)", "Big \($0)", "big-\($0)") })
+        let observation = try await actor.editSafari(.delete(id: "b"), observed: currentSafari(actor))
+        let remaining = try SafariReader.read(plist).nodes.map(\.externalID)
+        XCTAssertFalse(remaining.contains { $0 == "b" || $0.hasPrefix("big-") })
+        XCTAssertEqual(observation.current.nodes.map(\.externalID), remaining)
+    }
+
+    func testSafariEditMovesWithinAFolderAndToAnotherRoot() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        var observed = try await actor.editSafari(.move(id: "one", parentID: "a", position: 2), observed: currentSafari(actor)).current
+        XCTAssertEqual(childNodes(try SafariReader.read(plist), of: "a").map(\.externalID), ["two", "three", "one"])
+        observed = try await actor.editSafari(.move(id: "two", parentID: "b", position: 0), observed: observed).current
+        _ = try await actor.editSafari(.move(id: "three", parentID: "menu", position: 0), observed: observed)
+        let tree = try SafariReader.read(plist)
+        XCTAssertEqual(childNodes(tree, of: "a").map(\.externalID), ["one"])
+        XCTAssertEqual(childNodes(tree, of: "b").map(\.externalID), ["two"])
+        XCTAssertEqual(childNodes(tree, of: "menu").map(\.externalID), ["three"])
+    }
+
+    func testSafariEditCreatesATrimmedFolderAtTheEnd() async throws {
+        let actor = try coordinator(writeback: true)
+        _ = try seedSafari()
+        let observed = try await actor.editSafari(.createFolder(parentID: "a", title: "  New  "), observed: currentSafari(actor)).current
+        let children = childNodes(try SafariReader.read(plist), of: "a")
+        XCTAssertEqual(children.map(\.title), ["One", "Two", "Three", "New"])
+        XCTAssertNil(children.last?.url)
+        let before = try Data(contentsOf: plist)
+        do {
+            _ = try await actor.editSafari(.createFolder(parentID: "a", title: "   "), observed: observed)
+            XCTFail("a folder without a name is not created")
+        } catch {}
+        XCTAssertEqual(try Data(contentsOf: plist), before)
+    }
+
+    func testSafariEditIsRefusedWithoutChangingTheFile() async throws {
+        _ = try seedSafari(a: defaultChildren() + [folderNode("inner", "Inner")])
+        let running = try SyncCoordinator(url: database, safariTarget: SafariSyncTarget(url: plist, backupDirectory: backups,
+                                                                                      isSafariRunning: { _ in true }))
+        try await assertSafariEditRefused(running, .delete(id: "one"), observed: currentSafari(running), as: .safariWrite(.safariRunning))
+
+        let actor = try coordinator(writeback: true)
+        let observed = try await currentSafari(actor)
+        try await assertSafariEditRefused(actor, .delete(id: "outside"), observed: observed, as: .safariWrite(.outsideScope))
+        try await assertSafariEditRefused(actor, .delete(id: "bar"), observed: observed, as: .safariWrite(.outsideScope))
+        try await assertSafariEditRefused(actor, .move(id: "a", parentID: "inner", position: 0), observed: observed,
+                                          as: .safariWrite(.invalidOperation))
+        _ = try seedSafari()
+        try await assertSafariEditRefused(actor, .delete(id: "one"), observed: observed, as: .safariWrite(.staleSnapshot))
+
+        let (s, c) = try await acquire(actor, chrome: chromeTree(a: defaultChildren() + [leaf("chrome-only", "Chrome only", "chrome-only")]))
+        _ = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        try await actor.approveSync(actor.previewSync(safari: s, chrome: c, installationID: installation), largeApproved: true, deletesApproved: false)
+        try await assertSafariEditRefused(actor, .delete(id: "one"), observed: s, as: .activePlan)
+    }
+
+    private func assertSafariEditRefused(_ actor: SyncCoordinator, _ edit: BookmarkEdit, observed: BrowserSnapshot, as reason: SyncLogReason,
+                                         line: UInt = #line) async throws {
+        let before = try Data(contentsOf: plist)
+        do {
+            _ = try await actor.editSafari(edit, observed: observed)
+            XCTFail("the edit was written", line: line)
+        } catch {
+            XCTAssertEqual(SyncLogReason(error), reason, line: line)
+        }
+        XCTAssertEqual(try Data(contentsOf: plist), before, line: line)
+    }
+
+    func testSafariEditIsSyncedAsASafariChange() async throws {
+        let actor = try coordinator(writeback: true)
+        // More synced items keep a reorder of two items from counting as a large change.
+        _ = try seedSafari(extra: 30)
+        try await establishBaseline(actor, chrome: chromeTree(extra: 30))
+        let baseline = try await savedBaseline(actor)
+        _ = try await actor.editSafari(.delete(id: "one"), observed: currentSafari(actor))
+        let afterDeletion = try await savedBaseline(actor)
+        XCTAssertEqual(afterDeletion, baseline)
+        let held = try await poll(actor, chrome: chromeTree(extra: 30))
+        XCTAssertNil(held.0)
+        XCTAssertEqual(held.1.logEvent, .held(.deleteApproval))
+
+        let chrome = chromeTree(a: Array(defaultChildren().dropFirst()), extra: 30)
+        let matched = try await poll(actor, chrome: chrome)
+        XCTAssertEqual(matched.1.phase, .upToDate)
+        _ = try await actor.editSafari(.move(id: "two", parentID: "a", position: 1), observed: currentSafari(actor))
+        let reorder = try await poll(actor, chrome: chrome)
+        XCTAssertEqual(reorder.0?.phase, "move")
+        XCTAssertEqual(reorder.0?.parentID, "a")
+    }
+
+    func testEditableItemsAreThoseBelowTheSyncRoots() throws {
+        let store = try SnapshotStore(url: database)
+        _ = try seedSafari(outside: [folderNode("outside-folder", "Outside folder")])
+        let safariRead = try store.accept(SafariReader.read(plist), for: safari).current
+        func node(_ id: String, in snapshot: BrowserSnapshot) throws -> BookmarkNode {
+            try XCTUnwrap(snapshot.nodes.first { $0.externalID == id })
+        }
+        for id in ["one", "a", "b"] { XCTAssertTrue(safariRead.canEdit(try node(id, in: safariRead)), id) }
+        for id in ["a", "b", "bar", "menu"] { XCTAssertTrue(safariRead.canHold(try node(id, in: safariRead)), id) }
+        for id in ["bar", "menu", "root", "outside", "outside-folder"] { XCTAssertFalse(safariRead.canEdit(try node(id, in: safariRead)), id) }
+        for id in ["root", "outside-folder", "one"] { XCTAssertFalse(safariRead.canHold(try node(id, in: safariRead)), id) }
+
+        let locked = ExternalNode(externalID: "locked", title: "Locked", url: nil, parentID: nil, position: 0, protectedRoot: false, unmodifiable: true)
+        let chromeRead = try store.accept(chromeTree(menu: [locked]), for: chrome).current
+        for id in ["locked", "outside", "1", "3"] { XCTAssertFalse(chromeRead.canEdit(try node(id, in: chromeRead)), id) }
+        for id in ["locked", "3"] { XCTAssertFalse(chromeRead.canHold(try node(id, in: chromeRead)), id) }
+        XCTAssertTrue(chromeRead.canEdit(try node("one", in: chromeRead)))
+        XCTAssertTrue(chromeRead.canHold(try node("2", in: chromeRead)))
+
+        let accountRead = try store.accept(accountChromeTree(chromeTree(), device: chromeTree()),
+                                           for: SourceKey(source: .chrome, profile: "account")).current
+        XCTAssertTrue(accountRead.canEdit(try node("account-one", in: accountRead)))
+        XCTAssertTrue(accountRead.canHold(try node("30", in: accountRead)))
+        XCTAssertFalse(accountRead.canEdit(try node("one", in: accountRead)))
+        XCTAssertFalse(accountRead.canHold(try node("a", in: accountRead)))
+        XCTAssertFalse(accountRead.canHold(try node("1", in: accountRead)))
+    }
+
+    func testTreeRowsAndDropTargets() throws {
+        let tree = chromeTree(bar: [folderNode("f", "F"), leaf("b1", "B1", "b1"), folderNode("e", "E"), leaf("b2", "B2", "b2")],
+                              nested: ["f": [leaf("f1", "F1", "f1"), leaf("f2", "F2", "f2")]])
+        let snapshot = try SnapshotStore(url: database).accept(tree, for: chrome).current
+        func id(_ externalID: String) -> UUID { snapshot.nodes.first { $0.externalID == externalID }!.id }
+        func shown(_ rows: [BookmarkTreeRow]) -> [String] { rows.map { "\($0.node.externalID)@\($0.depth)" } }
+
+        XCTAssertEqual(shown(BookmarkTreeRow.rows(snapshot, expanded: [])), ["0@0"])
+        XCTAssertEqual(shown(BookmarkTreeRow.rows(snapshot, expanded: [id("f")])), ["0@0"], "a folder inside a closed one stays hidden")
+        let closed = BookmarkTreeRow.rows(snapshot, expanded: [id("0"), id("1")])
+        XCTAssertEqual(shown(closed), ["0@0", "1@1", "f@2", "b1@2", "e@2", "b2@2", "2@1", "3@1"])
+        let open = BookmarkTreeRow.rows(snapshot, expanded: [id("0"), id("1"), id("f"), id("e")])
+        XCTAssertEqual(shown(open), ["0@0", "1@1", "f@2", "f1@3", "f2@3", "b1@2", "e@2", "b2@2", "2@1", "3@1"])
+        XCTAssertEqual(open.filter(\.expanded).map(\.node.externalID), ["0", "1", "f", "e"])
+
+        func target(_ rows: [BookmarkTreeRow], _ source: Int, _ destination: Int) -> String? {
+            BookmarkTreeRow.moveTarget(rows, from: source, to: destination).map { target in
+                "\(snapshot.nodes.first { $0.id == target.parentID }!.externalID)#\(target.position)"
+            }
+        }
+        // Rows of `open`: 0 top, 1 bar, 2 F, 3 F1, 4 F2, 5 B1, 6 E, 7 B2, 8 Other, 9 Mobile.
+        XCTAssertEqual(target(open, 7, 2), "1#0", "below an open folder, the item goes first in it")
+        XCTAssertEqual(target(open, 7, 3), "f#0")
+        XCTAssertEqual(target(open, 7, 5), "f#2", "below an open folder's last child, the item goes last in that folder")
+        XCTAssertEqual(target(open, 7, 7), "e#0", "below an open empty folder, the item goes into it")
+        XCTAssertEqual(target(open, 5, 9), "0#2", "below a closed root, the item lands beside it")
+        // Rows of `closed`: 0 top, 1 bar, 2 F, 3 B1, 4 E, 5 B2, 6 Other, 7 Mobile.
+        XCTAssertEqual(target(closed, 5, 3), "1#1", "below a closed folder, the item goes right after it")
+        XCTAssertEqual(target(closed, 2, 4), "1#1", "a later place in the same folder does not count the item itself")
+        XCTAssertNil(target(closed, 3, 3), "dropped where it already is")
+        XCTAssertNil(target(closed, 3, 4), "dropped right below itself")
+        XCTAssertNil(target(open, 2, 3), "a folder does not go into itself")
+        XCTAssertNil(target(open, 2, 5), "a folder does not go below its own contents")
+        XCTAssertNil(target(open, 5, 0))
+    }
+
+    @MainActor
+    func testModelEditsSafariAndRebuildsTheContents() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        XCTAssertNil(model.syncSummary?.safari[.added])
+        await model.edit(.delete(id: "one"), in: .safari)
+        await model.syncContentsSettled()
+        XCTAssertNil(model.actionError)
+        XCTAssertEqual(model.safari.observation?.current.nodes.contains { $0.externalID == "one" }, false)
+        XCTAssertFalse(try SafariReader.read(input).nodes.contains { $0.externalID == "one" })
+        XCTAssertEqual(model.syncSummary?.safari[.added], 1, "Chrome's copy of the deleted item is now added to Safari")
+    }
+
+    @MainActor
+    func testModelReportsWhySafariCannotBeEdited() async throws {
+        let running = try storagePlist()
+        let runningBytes = try seedSafari(at: running)
+        let runningModel = try await readModel(running, safariRunning: true)
+        await runningModel.edit(.delete(id: "one"), in: .safari)
+        XCTAssertEqual(try Data(contentsOf: running), runningBytes)
+        XCTAssertEqual(runningModel.actionError, String(localized: "Quit Safari, then try again."))
+
+        let changed = try storagePlist()
+        _ = try seedSafari(at: changed)
+        let changedModel = try await readModel(changed)
+        let changedBytes = try seedSafari(a: Array(defaultChildren().prefix(2)), at: changed)
+        await changedModel.edit(.delete(id: "one"), in: .safari)
+        XCTAssertEqual(try Data(contentsOf: changed), changedBytes)
+        XCTAssertEqual(changedModel.actionError, String(localized: "Safari changed since it was last read. It was read again, so try again."))
+        XCTAssertEqual(changedModel.safari.observation?.current.nodes.map(\.externalID), try SafariReader.read(changed).nodes.map(\.externalID))
+
+        let emptied = try storagePlist()
+        _ = try seedSafari(extra: 30, at: emptied)
+        let emptiedModel = try await readModel(emptied, chrome: chromeTree(extra: 30))
+        let emptiedBytes = try seedSafari(at: emptied)
+        await emptiedModel.edit(.delete(id: "one"), in: .safari)
+        XCTAssertEqual(try Data(contentsOf: emptied), emptiedBytes)
+        let review = try XCTUnwrap(emptiedModel.editBlocker(.safari), "a read waiting for confirmation blocks edits")
+        XCTAssertNotNil(emptiedModel.pendingDrop(for: .safari))
+        XCTAssertEqual(emptiedModel.actionError, review, "the person is not asked to try an edit that would be refused again")
+        await emptiedModel.edit(.delete(id: "two"), in: .safari)
+        XCTAssertEqual(try Data(contentsOf: emptied), emptiedBytes)
+
+        let approved = try storagePlist()
+        let approvedBytes = try seedSafari(at: approved)
+        let approvedModel = try await readModel(approved, chrome: chromeTree(a: defaultChildren() + [leaf("chrome-only", "Chrome only", "chrome-only")]))
+        XCTAssertNil(approvedModel.editBlocker(.safari))
+        await approvedModel.approveSync()
+        XCTAssertEqual(approvedModel.applyHistory.first?.status, "prepared")
+        XCTAssertNotNil(approvedModel.editBlocker(.safari))
+        await approvedModel.edit(.delete(id: "one"), in: .safari)
+        XCTAssertEqual(try Data(contentsOf: approved), approvedBytes)
+
+        let unreadable = try storagePlist()
+        _ = try seedSafari(at: unreadable)
+        let unreadableModel = try await readModel(unreadable)
+        let broken = Data("not a property list".utf8)
+        try broken.write(to: unreadable)
+        await unreadableModel.refreshSafari()
+        XCTAssertEqual(unreadableModel.safari.phase, .failed)
+        XCTAssertNotNil(unreadableModel.editBlocker(.safari))
+        await unreadableModel.edit(.delete(id: "one"), in: .safari)
+        XCTAssertEqual(try Data(contentsOf: unreadable), broken)
+    }
+
+    @MainActor
+    func testModelMovesADroppedRowOnlyInsideTheSyncRoots() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        func rows() throws -> [BookmarkTreeRow] {
+            let snapshot = try XCTUnwrap(model.safari.observation?.current)
+            let open = Set(snapshot.nodes.filter { $0.parentID == nil || ["bar", "a"].contains($0.externalID) }.map(\.id))
+            return BookmarkTreeRow.rows(snapshot, expanded: open)
+        }
+        func index(_ id: String, in rows: [BookmarkTreeRow]) throws -> Int { try XCTUnwrap(rows.firstIndex { $0.node.externalID == id }) }
+
+        var shown = try rows()
+        await model.move(shown, from: try index("one", in: shown), to: try index("three", in: shown) + 1, in: .safari)
+        XCTAssertNil(model.actionError)
+        XCTAssertEqual(childNodes(try SafariReader.read(input), of: "a").map(\.externalID), ["two", "three", "one"])
+
+        shown = try rows()
+        let before = try Data(contentsOf: input)
+        await model.move(shown, from: try index("two", in: shown), to: try index("menu", in: shown) + 1, in: .safari)
+        XCTAssertEqual(try Data(contentsOf: input), before)
+        XCTAssertEqual(model.actionError, String(localized: "Bookmarks can be moved only within the folders that sync."))
+    }
+
+    /// A Safari file in a storage folder of its own, so each model in a test keeps its own database.
+    private func storagePlist() throws -> URL {
+        let storage = directory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: storage, withIntermediateDirectories: false)
+        return storage.appendingPathComponent("Bookmarks.plist")
+    }
+
+    /// A model that stores beside `safariFile` and has read it and `tree` from Chrome.
+    @MainActor
+    private func readModel(_ safariFile: URL, chrome tree: ParsedTree? = nil, safariRunning: Bool = false) async throws -> PreviewModel {
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: safariFile.deletingLastPathComponent(), defaults: defaults, safariURL: safariFile,
+                                 chrome: fakeChrome, isSafariRunning: { _ in safariRunning })
+        await model.refreshSafari()
+        _ = try await receiveChrome(tree ?? chromeTree(), in: model, type: .snapshot)
+        await model.syncContentsSettled()
+        return model
+    }
+
     /// Safari's folder A holds two copies of One and Chrome's holds one, so none of the three can be paired. Only Safari has a bookmark in the menu.
     private func previewWithUnmatchedDuplicates(_ actor: SyncCoordinator) async throws -> ApplyPlan {
         _ = try seedSafari(a: defaultChildren() + [leaf("one-copy", "One", "one")], menu: [leaf("safari-menu", "Safari menu", "safari-menu")])
