@@ -2652,6 +2652,89 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertNil(model.applyPlan)
         XCTAssertEqual(model.excludingRules(in: .safari), safariBefore)
         XCTAssertEqual(model.excludingRules(in: .chrome), chromeBefore)
+        XCTAssertTrue(model.canEditIgnoreRules)
+
+        _ = try await model.pair(installationID: UUID(), through: fakeChrome)
+        XCTAssertFalse(model.canEditIgnoreRules, "the saved scope belongs to the previous connection until this one's first sync")
+        let addedToThePreviousScope = await model.editIgnoreRule(.folder(.menu, []), adding: true)
+        XCTAssertFalse(addedToThePreviousScope)
+        XCTAssertEqual(model.scope?.ignore?.rules, [rule])
+    }
+
+    @MainActor
+    func testSyncScopeCountsSyncedItemsPerRootPairAndExcludedItemsPerRule() async throws {
+        let input = try storagePlist()
+        let oneInB = leaf("b-one", "One in B", "one")
+        _ = try seedSafari(b: [oneInB, leaf("b-safari", "Safari in B", "b-safari")],
+                           menu: [leaf("m", "Menu", "m"), leaf("m-safari", "Safari menu", "m-safari")], at: input)
+        let model = try await readModel(input, chrome: chromeTree(b: [oneInB], menu: [leaf("m", "Menu", "m"), leaf("m-chrome", "Chrome menu", "m-chrome")]))
+        // Favorites: A with One, Two, Three, and B with One in B and Safari in B. The menu: Menu in both, one item in each browser only.
+        XCTAssertEqual(model.syncScopeCounts, SyncScopeCounts(synced: [.bar: 7, .menu: 3], excluded: 0, byRule: [:]))
+
+        let folder = SyncIgnoreRule.folder(.bar, ["B"]), url = SyncIgnoreRule.url("https://sync.example/one")
+        for rule in [folder, url] {
+            let added = await model.editIgnoreRule(rule, adding: true)
+            XCTAssertTrue(added)
+            await model.syncContentsSettled()
+        }
+        let counts = try XCTUnwrap(model.syncScopeCounts)
+        XCTAssertEqual(counts.synced, [.bar: 3, .menu: 3], "A, Two, and Three still sync")
+        XCTAssertEqual(counts.syncedTotal, 6)
+        XCTAssertEqual(counts.excluded, 4, "One in B matches both rules and counts once")
+        XCTAssertEqual(counts.byRule, [folder: 3, url: 2], "One in B counts under each rule")
+    }
+
+    @MainActor
+    func testSyncScopeCountsLeaveOutTheRootPairAndUnmatchedItems() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(menu: [leaf("m", "Menu", "m"), leaf("dup-1", "Dup", "dup"), leaf("dup-2", "Dup", "dup")], at: input)
+        let model = try await readModel(input, chrome: chromeTree(menu: [leaf("m", "Menu", "m"), leaf("dup", "Dup", "dup")]))
+        XCTAssertEqual(model.applyPlan?.sync?.preview?.unmatched.isEmpty, false)
+        XCTAssertEqual(model.syncScopeCounts?.synced[.menu], 1, "only Menu syncs; the three copies of Dup can’t be matched")
+
+        let rootPair = SyncIgnoreRule.folder(.bar, [])
+        let added = await model.editIgnoreRule(rootPair, adding: true)
+        XCTAssertTrue(added)
+        await model.syncContentsSettled()
+        // Favorites holds A with One, Two, and Three, and an empty B.
+        XCTAssertEqual(model.syncScopeCounts, SyncScopeCounts(synced: [.bar: 0, .menu: 1], excluded: 5, byRule: [rootPair: 5]))
+    }
+
+    @MainActor
+    func testSyncScopeCountsAreAbsentWithoutCurrentContents() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: input.deletingLastPathComponent(), defaults: defaults, safariURL: input,
+                                 chrome: fakeChrome, isSafariRunning: { _ in false })
+        await model.refreshSafari()
+        XCTAssertNil(model.syncScopeCounts, "Chrome is not connected")
+
+        _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
+        await model.syncContentsSettled()
+        let ready = SyncScopeCounts(synced: [.bar: 5, .menu: 0], excluded: 0, byRule: [:])
+        XCTAssertEqual(model.syncScopeCounts, ready)
+
+        await model.setPaused(true)
+        XCTAssertNil(model.syncScopeCounts, "paused without checking the current contents")
+        await model.checkContentsWhilePaused()
+        _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.syncScopeCounts, ready)
+        await model.setPaused(false)
+        _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.syncScopeCounts, ready)
+
+        await model.approveSync()
+        XCTAssertEqual(model.applyHistory.first?.status, "prepared")
+        XCTAssertNil(model.syncScopeCounts, "waiting for the approved sync")
+        let firstSync = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        XCTAssertEqual(firstSync.syncPhase, .synced)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.syncScopeCounts, ready)
     }
 
     @MainActor

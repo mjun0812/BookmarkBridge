@@ -517,14 +517,25 @@ enum SyncPlanner {
             ($0.safariPath, $0.chromePath, $0.id.kind.rawValue, $0.id.safari ?? "", $0.id.chrome ?? "")
                 < ($1.safariPath, $1.chromePath, $1.id.kind.rawValue, $1.id.safari ?? "", $1.id.chrome ?? "")
         }
+        // A pair has one ID in both trees, so it counts once, under its Safari place when Safari has it.
+        var syncedItems = Dictionary(uniqueKeysWithValues: SyncRoot.allCases.map { ($0, 0) })
+        for id in Set(l.keys).union(r.keys).subtracting(SyncRoot.itemIDs) {
+            let tree = l[id] != nil ? l : r
+            var parent = tree[id]!.parent
+            while !SyncRoot.itemIDs.contains(parent), let next = tree[parent]?.parent { parent = next }
+            if let root = SyncRoot.allCases.first(where: { $0.id == parent }) { syncedItems[root]! += 1 }
+        }
+        var excludedByRule: [SyncIgnoreRule: Set<UUID>] = [:]
+        for rule in scope.ignore?.rules ?? [] {
+            excludedByRule[rule] = matchingSubtrees(SyncIgnoreMatcher([rule]), in: [safariTree, chromeTree]).intersection(excluded)
+        }
         let batch = SyncBatch(initial: baseline == nil, items: items,
                               desired: items.compactMap { item in desired[item.id].map {
                                   SyncItem(id: item.id, safariID: lExternal[item.id], chromeID: rExternal[item.id], value: $0)
                               } }, safariEdits: safariEdits, chromeEdits: chromeEdits,
                               preview: SyncPreview(conflicts: sortedConflicts, safariImpact: safariImpact, chromeImpact: chromeImpact,
                                                    excluded: excludedItems, unmatched: unmatchedItems,
-                                                   // skeleton: not implemented
-                                                   syncedItems: [:], excludedByRule: [:]))
+                                                   syncedItems: syncedItems, excludedByRule: excludedByRule))
         return ApplyPlan(id: UUID(), scope: scope, safari: safari, chrome: chrome, links: links,
                          held: held, requiresLargeApproval: safariImpact.requiresApproval || chromeImpact.requiresApproval, sync: batch)
     }

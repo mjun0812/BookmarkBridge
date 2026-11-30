@@ -31,6 +31,16 @@
         }
       }
     },
+    "%lld items": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 項目"
+          }
+        }
+      }
+    },
     "%lld items · %@": {
       "localizations": {
         "ja": {
@@ -221,22 +231,12 @@
         }
       }
     },
-    "Add Folder Exclusion": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フォルダの除外ルールを追加"
-          }
-        }
-      }
-    },
     "Add URL or Domain Exclusion": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL・ドメインの除外ルールを追加"
+            "value": "URLかドメインの除外ルールを追加"
           }
         }
       }
@@ -641,6 +641,16 @@
         }
       }
     },
+    "Bookmarks Bar": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブックマークバー"
+          }
+        }
+      }
+    },
     "Bookmarks Menu": {
       "localizations": {
         "ja": {
@@ -677,6 +687,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "承認した同期が終わるか、「同期」のページで中止するまで、ブックマークを変えられません。"
+          }
+        }
+      }
+    },
+    "Bookmarks on subdomains of this domain": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このドメインのサブドメインのブックマーク"
+          }
+        }
+      }
+    },
+    "Bookmarks on this domain": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このドメインのブックマーク"
+          }
+        }
+      }
+    },
+    "Bookmarks with a matching URL": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このURLに一致するブックマーク"
           }
         }
       }
@@ -1011,16 +1051,6 @@
         }
       }
     },
-    "Choose Folders to Exclude": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "除外するフォルダを選ぶ"
-          }
-        }
-      }
-    },
     "Choose the Chrome profile to sync": {
       "localizations": {
         "ja": {
@@ -1061,32 +1091,12 @@
         }
       }
     },
-    "Chrome Other bookmarks": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeのその他のブックマーク"
-          }
-        }
-      }
-    },
     "Chrome Profile": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "Chromeのプロファイル"
-          }
-        }
-      }
-    },
-    "Chrome bookmarks bar": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeのブックマークバー"
           }
         }
       }
@@ -1207,16 +1217,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "この読み取りを確認するには、承認済みの同期を終えるか中止してください。"
-          }
-        }
-      }
-    },
-    "Complete or cancel the approved plan to edit rules.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "承認済みの計画を完了するか中止すると、ルールを変更できます。"
           }
         }
       }
@@ -1611,6 +1611,16 @@
         }
       }
     },
+    "Counts appear once the sync contents are ready.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期の内容ができると、件数が出ます。"
+          }
+        }
+      }
+    },
     "Create": {
       "localizations": {
         "ja": {
@@ -1627,16 +1637,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "削除"
-          }
-        }
-      }
-    },
-    "Delete exclusion rule %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "除外ルール %@ を削除"
           }
         }
       }
@@ -1871,26 +1871,6 @@
         }
       }
     },
-    "Excluded Items (%lld)": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "除外された項目 (%lld件)"
-          }
-        }
-      }
-    },
-    "Exclusion Rules": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "除外ルール"
-          }
-        }
-      }
-    },
     "Exclusion rules changed. Approve the new contents.": {
       "localizations": {
         "ja": {
@@ -2027,6 +2007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "フォルダの削除とサブツリーの変更の競合"
+          }
+        }
+      }
+    },
+    "Folders and URLs added here are not synced in either browser, even inside the folders above.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上のフォルダの中でも、ここに加えたフォルダとURLは、どちらのブラウザでも同期しません。"
           }
         }
       }
@@ -2251,6 +2241,16 @@
         }
       }
     },
+    "Left Out of Sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期しないもの"
+          }
+        }
+      }
+    },
     "Made the sync contents": {
       "localizations": {
         "ja": {
@@ -2421,16 +2421,6 @@
         }
       }
     },
-    "No items are excluded.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "除外された項目はありません。"
-          }
-        }
-      }
-    },
     "No percentage": {
       "localizations": {
         "ja": {
@@ -2481,6 +2471,16 @@
         }
       }
     },
+    "Nothing is left out of sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期しないものはありません。"
+          }
+        }
+      }
+    },
     "Nothing is written to either browser until you choose Start Sync.": {
       "localizations": {
         "ja": {
@@ -2517,6 +2517,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "BookmarkBridgeを開く"
+          }
+        }
+      }
+    },
+    "Open Bookmarks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「ブックマーク」を開く"
           }
         }
       }
@@ -2587,6 +2597,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "並び順の競合"
+          }
+        }
+      }
+    },
+    "Other Bookmarks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その他のブックマーク"
           }
         }
       }
@@ -2921,32 +2941,22 @@
         }
       }
     },
+    "Right-click a folder or bookmark on the Bookmarks page to leave it out of sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「ブックマーク」のページでフォルダかブックマークを右クリックすると、同期しないようにできます。"
+          }
+        }
+      }
+    },
     "Safari %lld / Chrome %lld": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "Safari %lld件 / Chrome %lld件"
-          }
-        }
-      }
-    },
-    "Safari Bookmarks Menu": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariのブックマークメニュー"
-          }
-        }
-      }
-    },
-    "Safari Favorites": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariのお気に入り"
           }
         }
       }
@@ -3107,16 +3117,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "下の「確認が必要なこと」を確かめてください。"
-          }
-        }
-      }
-    },
-    "Select a Folder": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フォルダを選択"
           }
         }
       }
@@ -3371,16 +3371,6 @@
         }
       }
     },
-    "Sync covers everything in these folders.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "次のフォルダの中身全体を同期します。"
-          }
-        }
-      }
-    },
     "Sync error": {
       "localizations": {
         "ja": {
@@ -3497,6 +3487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期は止まっています。下の「確認が必要なこと」を確かめてください。"
+          }
+        }
+      }
+    },
+    "Sync keeps the contents of these two pairs of folders the same in both browsers. The pairs are fixed and can’t be changed.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この2組のフォルダの中身を、両方のブラウザで同じに保ちます。組み合わせは決まっていて、変えられません。"
           }
         }
       }
@@ -3841,6 +3841,16 @@
         }
       }
     },
+    "The folder and everything in it": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダと、その中のすべて"
+          }
+        }
+      }
+    },
     "The input was empty. The previous read was kept and deletion checks were paused.": {
       "localizations": {
         "ja": {
@@ -4061,6 +4071,16 @@
         }
       }
     },
+    "These count the items in the synced folders as last read. A pair in both browsers counts once.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期するフォルダの中の項目を、今の読み取りで数えています。両方のブラウザにある組は、1つと数えます。"
+          }
+        }
+      }
+    },
     "These items are not synced because they can’t be paired one-to-one in the same folder. The app first pairs identical items, which are the same type and have the same title and URL, when each is the only one on its side. It then pairs the remaining items with similar items, which are the same type and have the same title or the same URL, when each is the only one on its side. If a browser has more than one identical item, delete the duplicates. Otherwise, change items so that each one has only one similar item in each browser. Then refresh bookmarks to pair them on the next sync.": {
       "localizations": {
         "ja": {
@@ -4206,7 +4226,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "URL・ドメイン"
+            "value": "URLかドメイン"
           }
         }
       }
@@ -4501,12 +4521,22 @@
         }
       }
     },
-    "You can set exclusion rules once Chrome is connected.": {
+    "You can change what is left out of sync once the approved sync finishes or you cancel it.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "除外ルールは、Chromeとつないだ後に設定できます。"
+            "value": "承認した同期が終わるか中止すると、同期しないものを変えられます。"
+          }
+        }
+      }
+    },
+    "You can choose what to leave out of sync once Chrome is connected.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期しないものは、Chromeとつないだ後に選べます。"
           }
         }
       }
@@ -4517,6 +4547,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeで確かめた内容を記録し、同期を閉じました。両方のブラウザを読み直した後で、「同期」のページで新しい内容を承認してください。"
+          }
+        }
+      }
+    },
+    "items left out of sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "項目を同期から外す"
+          }
+        }
+      }
+    },
+    "items to sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "項目が同期の対象"
           }
         }
       }

@@ -1452,36 +1452,19 @@ final class PreviewModel: ObservableObject {
 
     var canStartNewFirstSync: Bool { canReviewSync && !syncScopeMatches && syncRootIssue == nil }
 
-    /// A build running meanwhile is discarded when the rules change, so editing does not wait for it.
+    /// A build running meanwhile is discarded when the rules change, so editing does not wait for it. The rules belong to the
+    /// saved scope, so they wait while that scope is another connection's, until both reads of this one save its own scope.
     var canEditIgnoreRules: Bool {
-        !busyApplying && scope != nil && approvedRun == nil
-    }
-
-    /// Each root pair itself, then the folders below it in either browser.
-    var ignoreFolderCandidates: [SyncIgnoreRule] {
-        guard let scope else { return [] }
-        let sources = [(safari.observation?.current, scope.safariKey),
-                       (chrome.observation?.current, scope.chromeKey)]
-        var paths: [SyncRoot: Set<[String]>] = [:]
-        for (snapshot, key) in sources {
-            guard let snapshot, snapshot.key == key, let roots = try? SyncRoot.nodes(in: snapshot) else { continue }
-            for (root, node) in roots {
-                var byID: [UUID: [String]] = [node.id: []]
-                for folder in ChromePlanner.descendants(node, in: snapshot) where folder.url == nil {
-                    let path = byID[folder.parentID!]! + [folder.title]
-                    byID[folder.id] = path
-                    paths[root, default: []].insert(path)
-                }
-            }
-        }
-        return SyncRoot.allCases.flatMap { root in
-            ([[]] + (paths[root] ?? []).sorted { $0.lexicographicallyPrecedes($1) }).map { SyncIgnoreRule.folder(root, $0) }
-        }
+        !busyApplying && connectionMatches && approvedRun == nil
     }
 
     /// The counts the Sync Scope section shows, from the current contents of the saved scope and rules, or nil while there are none.
     var syncScopeCounts: SyncScopeCounts? {
-        fatalError("skeleton: not implemented")
+        guard let plan = applyPlan, plan.scope.id == scope?.id, plan.scope.ignore == scope?.ignore,
+              let batch = plan.sync, let preview = batch.preview else { return nil }
+        return SyncScopeCounts(synced: preview.syncedItems,
+                               excluded: batch.items.count { $0.excluded == true && !SyncRoot.itemIDs.contains($0.id) },
+                               byRule: preview.excludedByRule.mapValues { $0.subtracting(SyncRoot.itemIDs).count })
     }
 
     /// The rule that Don’t Sync adds for `node`: a folder rule for a folder, a URL rule for a bookmark, or nil outside the synced folders.
