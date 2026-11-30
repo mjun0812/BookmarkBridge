@@ -386,7 +386,7 @@ extension SyncCoordinator {
             }
         }
         guard chrome.nodes == run.chrome.nodes else {
-            throw ApplyError.stopped(String(localized: "Chrome changed after the plan was created. Cancel the approved sync in Details on the Sync page to review new contents."), reason: .chromeChanged)
+            throw ApplyError.stopped(String(localized: "Chrome changed after the plan was created. Cancel the approved sync on the Sync page to review new contents."), reason: .chromeChanged)
         }
         if !batch.safariEdits.isEmpty && !batch.safariVerified {
             if batch.expectedSafari == safari.externalNodes {

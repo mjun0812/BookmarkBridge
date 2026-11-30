@@ -37,7 +37,14 @@ extension Date {
 }
 
 enum WindowPage: CaseIterable, Hashable {
-    case sync, bookmarks, history, settings
+    case sync, scope, bookmarks, history, settings
+}
+
+/// A sheet of the Sync page, which shows what an item of Needs Your Attention is about.
+enum SyncSheet: Hashable, Identifiable {
+    case conflicts, contents, deletions, unmatched, uncertainCreate
+
+    var id: Self { self }
 }
 
 /// Something the person should look at or act on. The model lists these in the order the menu bar picks its first line from.
@@ -113,6 +120,18 @@ enum SyncAttention: Equatable {
         }
     }
 
+    /// The sheet the item's button opens, or nil when the item shows all it has in its row.
+    var sheet: SyncSheet? {
+        switch self {
+        case .conflicts: .conflicts
+        case .firstSync, .reviewChanges: .contents
+        case .deletions: .deletions
+        case .unmatched: .unmatched
+        case .uncertainCreate: .uncertainCreate
+        default: nil
+        }
+    }
+
     var detail: String? {
         switch self {
         case .startupFailed(let reason), .safariUnreadable(let reason), .chromeUnavailable(let reason), .chromePairingFailed(let reason),
@@ -161,7 +180,7 @@ struct SyncSummary: Equatable {
     var deletions: Int { (safari[.deleted] ?? 0) + (chrome[.deleted] ?? 0) }
 }
 
-/// What the Sync Scope section counts in the current contents. An item is a sync item, so a pair of copies counts once,
+/// What the Sync Scope page counts in the current contents. An item is a sync item, so a pair of copies counts once,
 /// and the root pairs themselves are never counted.
 struct SyncScopeCounts: Equatable {
     /// Items that take part in sync, by root pair.
@@ -405,6 +424,8 @@ final class PreviewModel: ObservableObject {
     @Published var actionError: String?
     @Published private(set) var syncFailure: SyncFailure?
     @Published var page = WindowPage.sync
+    /// The open sheet of the Sync page. Kept in memory only.
+    @Published var sheet: SyncSheet?
     @Published private var pollStatus: SyncPollStatus?
     @Published private var scopeSyncedAt: Date?
     /// The Chrome roots the scope last synced, nil before its first sync.
@@ -670,7 +691,12 @@ final class PreviewModel: ObservableObject {
         return scope
     }
 
-    private var approvedRun: ApplyPlan? { applyHistory.first { $0.status == "prepared" } }
+    var approvedRun: ApplyPlan? { applyHistory.first { $0.status == "prepared" } }
+
+    /// The approved sync waits for the person to check a Chrome creation the extension could not confirm.
+    var approvedSyncAwaitsCreateReview: Bool {
+        approvedRun?.sync.map { $0.uncertainCreateAttempt != nil && $0.chromePending != nil } == true
+    }
 
     /// History newest first. Events recorded under a plan that is no longer kept, or that was never approved, stand alone.
     /// Identical events next to each other on the same day share one row, so a failure that recurs at every check takes one line.
@@ -716,7 +742,7 @@ final class PreviewModel: ObservableObject {
                                             synced: pending.drop.syncedRemovalCount(scope: scope, installationID: pending.installationID),
                                             folders: pending.drop.removedTopLevelFolders))
         }
-        let uncertainCreate = approvedRun?.sync.map { $0.uncertainCreateAttempt != nil && $0.chromePending != nil } == true
+        let uncertainCreate = approvedSyncAwaitsCreateReview
         if uncertainCreate { items.append(.uncertainCreate) }
         if let syncFailure {
             items.append(.syncStopped(reason: syncFailure.message))
@@ -850,7 +876,7 @@ final class PreviewModel: ObservableObject {
         case paused, off, connecting, stopped, needsAttention, synced(lastSync: Date?), syncing, waitingForChrome
     }
 
-    /// How sync is doing apart from anything that needs the person. The status line and the sync switch both show it.
+    /// How sync is doing apart from anything that needs the person, which the status line shows.
     var syncState: SyncState {
         if paused { return .paused }
         if !syncScopeMatches {
@@ -913,7 +939,7 @@ final class PreviewModel: ObservableObject {
         case needsAttention
     }
 
-    /// What sync waits for before it starts, shown where the switch is while there is none.
+    /// What sync waits for before it starts, while there is no switch to pause or resume it.
     var syncSetupState: SyncSetupState? {
         guard !showsSyncSwitch else { return nil }
         guard let chromeConnection else {
@@ -926,6 +952,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func setPaused(_ value: Bool) async {
+        defer { settleSheet() }
         paused = value
         invalidateSyncInputs()
         conflictChoices = [:]
@@ -951,6 +978,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func wake() async {
+        defer { settleSheet() }
         chromeGeneration = UUID()
         sourceEpoch = UUID()
         safari.phase = safari.observation == nil ? .waiting : .saved
@@ -966,6 +994,7 @@ final class PreviewModel: ObservableObject {
 
     /// `now` lets a test reach the deadline without waiting five minutes.
     func expireChrome(now: Date = Date()) {
+        defer { settleSheet() }
         // The edit keeps its own clock, since waking or pausing leaves the Chrome read stale and the check below would never run.
         if let edit = chromeEdit, edit.hasGoneSilent(at: now) {
             endChromeEdit(reason: .waitingForChrome, sent: edit.sentCommand)
@@ -1458,7 +1487,7 @@ final class PreviewModel: ObservableObject {
         !busyApplying && connectionMatches && approvedRun == nil
     }
 
-    /// The counts the Sync Scope section shows, from the current contents of the saved scope and rules, or nil while there are none.
+    /// The counts the Sync Scope page shows, from the current contents of the saved scope and rules, or nil while there are none.
     var syncScopeCounts: SyncScopeCounts? {
         guard let plan = applyPlan, plan.scope.id == scope?.id, plan.scope.ignore == scope?.ignore,
               let batch = plan.sync, let preview = batch.preview else { return nil }
@@ -1603,6 +1632,38 @@ final class PreviewModel: ObservableObject {
         guard applyPlan?.sync?.preview?.conflicts.contains(where: { $0.id == id }) == true else { return }
         conflictChoices[id] = browser
         rebuildSyncContentsIfNeeded()
+        if sheet == .conflicts, conflictToChoose == nil { sheet = nil }
+    }
+
+    /// The conflict the conflicts sheet shows: the first in the current contents that has no choice yet. The choices are
+    /// kept apart from the contents, which are made again after each choice, so the next conflict shows while they are.
+    /// Paused contents cannot be approved, so their conflicts are not chosen.
+    var conflictToChoose: SyncConflict? {
+        guard !paused else { return nil }
+        return applyPlan?.sync?.preview?.conflicts.first { conflictChoices[$0.id] == nil }
+    }
+
+    /// Whether `sheet` has something to show now.
+    func canOpenSheet(_ sheet: SyncSheet) -> Bool {
+        switch sheet {
+        case .conflicts: conflictToChoose != nil
+        case .contents: applyPlan?.sync?.preview != nil
+        case .deletions: applyPlan?.sync?.deletes == true
+        case .unmatched: applyPlan?.sync?.preview?.unmatched.isEmpty == false
+        case .uncertainCreate: approvedSyncAwaitsCreateReview
+        }
+    }
+
+    func openSheet(_ sheet: SyncSheet) {
+        guard canOpenSheet(sheet) else { return }
+        self.sheet = sheet
+    }
+
+    /// Keeps a sheet whose subject is gone open while new contents are on their way, showing that they are being updated,
+    /// and closes it when none will come. While `busyApplying` is set, the operation that set it decides at its end.
+    private func settleSheet() {
+        guard let sheet, !busyApplying, !canOpenSheet(sheet), !buildingSyncContents, !preparingFirstSync else { return }
+        self.sheet = nil
     }
 
     /// Paused sync reads neither browser on its own, so the contents are made only on request, with the item ID differences
@@ -1637,11 +1698,13 @@ final class PreviewModel: ObservableObject {
     /// The inputs are taken when the triggering operation ends, so the build stands for that state. A read that arrives
     /// before the build finishes makes its result outdated, and the loop builds again from the newer reads.
     private func rebuildSyncContentsIfNeeded() {
+        defer { settleSheet() }
         if needsFirstSyncScope {
             preparingFirstSync = true
             Task {
                 await startNewFirstSync()
                 preparingFirstSync = false
+                settleSheet()
             }
             return
         }
@@ -1652,6 +1715,7 @@ final class PreviewModel: ObservableObject {
                 inputs = next
             }
             buildingSyncContents = false
+            settleSheet()
         }
     }
 
@@ -1703,7 +1767,7 @@ final class PreviewModel: ObservableObject {
     func approveSync() async {
         guard canApproveSync, let actor = applyCoordinator, let plan = applyPlan else { return }
         busyApplying = true
-        defer { busyApplying = false }
+        defer { busyApplying = false; settleSheet() }
         do {
             try await actor.approveSync(plan, largeApproved: true, deletesApproved: deletesApproved)
             deletesApproved = false
@@ -1738,7 +1802,7 @@ final class PreviewModel: ObservableObject {
     func closeUncertainCreate(runID: UUID, operationID: UUID, finding: String) async {
         guard !busyApplying, let actor = applyCoordinator else { return }
         busyApplying = true
-        defer { busyApplying = false }
+        defer { busyApplying = false; settleSheet() }
         do {
             try await actor.closeUncertainCreate(runID: runID, operationID: operationID, finding: finding)
             invalidateSyncInputs()
@@ -2001,6 +2065,12 @@ struct BookmarkTreeRow: Identifiable, Equatable {
             }
         }
         return rows(below: nil, depth: 0)
+    }
+
+    /// The folders open when the tree is first shown: the top folder named after the browser, so the folders inside it
+    /// are listed but stay closed.
+    static func initiallyExpanded(_ snapshot: BrowserSnapshot) -> Set<UUID> {
+        Set(snapshot.nodes.filter { $0.parentID == nil && $0.url == nil }.map(\.id))
     }
 
     /// Where the row at `source` lands when dropped before the row at `destination`: just below the row above the gap, or
