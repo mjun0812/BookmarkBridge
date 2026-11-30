@@ -2541,6 +2541,148 @@ final class BidirectionalSyncTests: XCTestCase {
     }
 
     @MainActor
+    func testDontSyncOffersAFolderRuleForFoldersAndAURLRuleForBookmarks() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input, chrome: chromeTree(menu: [folderNode("x", "X")], nested: ["x": [folderNode("y", "Y")]]))
+        func rule(_ id: String, in browser: BrowserSource) throws -> SyncIgnoreRule? {
+            model.exclusionRule(for: try readNode(id, in: browser, of: model), in: browser)
+        }
+        XCTAssertEqual(try rule("a", in: .safari), .folder(.bar, ["A"]))
+        XCTAssertEqual(try rule("y", in: .chrome), .folder(.menu, ["X", "Y"]))
+        XCTAssertEqual(try rule("bar", in: .safari), .folder(.bar, []))
+        XCTAssertEqual(try rule("2", in: .chrome), .folder(.menu, []))
+        XCTAssertEqual(try rule("one", in: .safari), .url("https://sync.example/one"))
+        XCTAssertEqual(try rule("two", in: .chrome), .url("https://sync.example/two"))
+        for id in ["root", "outside"] { XCTAssertNil(try rule(id, in: .safari), id) }
+        for id in ["0", "3", "outside"] { XCTAssertNil(try rule(id, in: .chrome), id) }
+    }
+
+    @MainActor
+    func testExcludedItemsCarryTheRulesThatLeaveThemOut() async throws {
+        let input = try storagePlist()
+        let inB = [leaf("b-one", "One in B", "one"), leaf("b-other", "Other", "other")]
+        _ = try seedSafari(b: inB, at: input)
+        let model = try await readModel(input, chrome: chromeTree(b: inB))
+        let folder = try XCTUnwrap(model.exclusionRule(for: try readNode("b", in: .safari, of: model), in: .safari))
+        let url = try XCTUnwrap(model.exclusionRule(for: try readNode("one", in: .safari, of: model), in: .safari))
+        for rule in [folder, url] {
+            let added = await model.editIgnoreRule(rule, adding: true)
+            XCTAssertTrue(added)
+        }
+        let top = { ItemExclusion(rule: $0, direct: true) }, inside = { ItemExclusion(rule: $0, direct: false) }
+        let expected: [String: [ItemExclusion]] = ["b": [top(folder)], "b-other": [inside(folder)], "b-one": [inside(folder), top(url)], "one": [top(url)]]
+        XCTAssertEqual(model.excludingRules(in: .safari), expected)
+        XCTAssertEqual(model.excludingRules(in: .chrome), expected, "Chrome's B and its copies carry the same rules")
+
+        let rootPair = try XCTUnwrap(model.exclusionRule(for: try readNode("bar", in: .safari, of: model), in: .safari))
+        let added = await model.editIgnoreRule(rootPair, adding: true)
+        XCTAssertTrue(added)
+        let safariRules = model.excludingRules(in: .safari), chromeRules = model.excludingRules(in: .chrome)
+        XCTAssertEqual(safariRules["bar"], [top(rootPair)])
+        XCTAssertEqual(chromeRules["1"], [top(rootPair)])
+        XCTAssertEqual(safariRules["b"], [top(folder), inside(rootPair)])
+        for id in ["menu", "root", "outside"] { XCTAssertNil(safariRules[id], id) }
+        for id in ["2", "0", "3", "outside"] { XCTAssertNil(chromeRules[id], id) }
+    }
+
+    @MainActor
+    func testExclusionFromTheBookmarksPageRebuildsTheContentsAndNeedsApprovalAfterTheFirstSync() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        let folder = try XCTUnwrap(model.exclusionRule(for: try readNode("a", in: .safari, of: model), in: .safari))
+        let folderAdded = await model.editIgnoreRule(folder, adding: true)
+        XCTAssertTrue(folderAdded)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.applyPlan?.scope.ignore?.rules, [folder])
+        XCTAssertEqual(model.applyPlan?.sync?.preview?.excluded.contains { $0.node.externalID == "a" }, true)
+        XCTAssertTrue(model.attention.contains(.firstSync))
+        XCTAssertFalse(model.attention.contains(.reviewChanges))
+        let folderRemoved = await model.editIgnoreRule(folder, adding: false)
+        XCTAssertTrue(folderRemoved)
+        XCTAssertNil(model.excludingRules(in: .safari)["a"])
+        XCTAssertEqual(model.scope?.ignore?.rules, [])
+
+        await model.syncContentsSettled()
+        await model.approveSync()
+        let firstSync = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        XCTAssertEqual(firstSync.syncPhase, .synced)
+        await model.syncContentsSettled()
+        XCTAssertFalse(model.attention.contains(.reviewChanges))
+
+        let url = try XCTUnwrap(model.exclusionRule(for: try readNode("two", in: .chrome, of: model), in: .chrome))
+        let urlAdded = await model.editIgnoreRule(url, adding: true)
+        XCTAssertTrue(urlAdded)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.applyPlan?.scope.ignore?.rules, [url])
+        XCTAssertTrue(model.attention.contains(.reviewChanges), "a changed exclusion needs approval after the first sync")
+        XCTAssertFalse(model.attention.contains(.firstSync))
+        let urlRemoved = await model.editIgnoreRule(url, adding: false)
+        XCTAssertTrue(urlRemoved)
+        XCTAssertNil(model.excludingRules(in: .chrome)["two"])
+        XCTAssertEqual(model.scope?.ignore?.rules, [])
+    }
+
+    @MainActor
+    func testExclusionMarksFollowTheSavedRulesWithoutSyncContents() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let suite = "BookmarkBridgeTests-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = PreviewModel(directory: input.deletingLastPathComponent(), defaults: defaults, safariURL: input,
+                                 chrome: fakeChrome, isSafariRunning: { _ in false })
+        await model.refreshSafari()
+        XCTAssertFalse(model.canEditIgnoreRules, "the rules belong to the scope saved once Chrome is connected")
+        XCTAssertEqual(model.excludingRules(in: .safari), [:])
+
+        _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
+        await model.syncContentsSettled()
+        XCTAssertTrue(model.canEditIgnoreRules)
+        let rule = try XCTUnwrap(model.exclusionRule(for: try readNode("a", in: .safari, of: model), in: .safari))
+        let added = await model.editIgnoreRule(rule, adding: true)
+        XCTAssertTrue(added)
+        await model.syncContentsSettled()
+        let safariBefore = model.excludingRules(in: .safari), chromeBefore = model.excludingRules(in: .chrome)
+        XCTAssertEqual(safariBefore["a"], [ItemExclusion(rule: rule, direct: true)])
+        XCTAssertEqual(chromeBefore["one"], [ItemExclusion(rule: rule, direct: false)])
+
+        await model.setPaused(true)
+        XCTAssertNil(model.applyPlan)
+        XCTAssertEqual(model.excludingRules(in: .safari), safariBefore)
+        XCTAssertEqual(model.excludingRules(in: .chrome), chromeBefore)
+    }
+
+    @MainActor
+    func testDontSyncIsUnavailableInsideItemsThatCantBeMatched() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(a: defaultChildren() + [leaf("one-copy", "One", "one")],
+                           menu: [folderNode("dup-1", "Dup"), folderNode("dup-2", "Dup")],
+                           nested: ["dup-1": [leaf("dup-1-child", "Inside", "inside")]], at: input)
+        let model = try await readModel(input, chrome: chromeTree(menu: [folderNode("dup", "Dup")],
+                                                                  nested: ["dup": [leaf("dup-child", "Inside", "inside")]]))
+        func reason(_ id: String, in browser: BrowserSource) throws -> String? {
+            model.exclusionBlocker(for: try readNode(id, in: browser, of: model), in: browser)
+        }
+        let unmatched = String(localized: "Items that can’t be matched, and the items inside them, can’t be left out of sync.")
+        for id in ["one", "one-copy", "dup-1", "dup-2", "dup-1-child"] { XCTAssertEqual(try reason(id, in: .safari), unmatched, id) }
+        for id in ["one", "dup", "dup-child"] { XCTAssertEqual(try reason(id, in: .chrome), unmatched, id) }
+        for id in ["two", "a", "bar", "menu"] { XCTAssertNil(try reason(id, in: .safari), id) }
+        for id in ["two", "a", "1", "2"] { XCTAssertNil(try reason(id, in: .chrome), id) }
+
+        await model.setPaused(true)
+        XCTAssertNil(model.applyPlan)
+        for id in ["one", "dup-1-child", "two"] { XCTAssertNil(try reason(id, in: .safari), id) }
+        for id in ["one", "dup-child"] { XCTAssertNil(try reason(id, in: .chrome), id) }
+    }
+
+    @MainActor
+    private func readNode(_ id: String, in browser: BrowserSource, of model: PreviewModel) throws -> BookmarkNode {
+        try XCTUnwrap((browser == .safari ? model.safari : model.chrome).observation?.current.nodes.first { $0.externalID == id }, id)
+    }
+
+    @MainActor
     func testDeletingFromBothBeforeTheFirstSyncLeavesTheItemOut() async throws {
         let input = try storagePlist()
         _ = try seedSafari(at: input)

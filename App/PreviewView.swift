@@ -189,6 +189,7 @@ private struct BrowserPane: View {
         let state = source == .safari ? model.safari : model.chrome
         let blocker = model.editBlocker(source)
         let bothBlocked = model.editBlocker(.safari) != nil || model.editBlocker(.chrome) != nil
+        let exclusions = model.excludingRules(in: source)
         VStack(alignment: .leading) {
             SourceHeader(source: source, state: state, showsSavedData: state.observation != nil && !state.canPreview)
             if state.observation != nil, let blocker {
@@ -204,8 +205,8 @@ private struct BrowserPane: View {
                     } else {
                         // Some siblings are hidden here, so a drop could not show where an item lands. The menu still works.
                         List(TreeItem.roots(snapshot, keeping: diff.visibleNodeIDs(in: snapshot))) { item in
-                            DifferenceTreeRow(item: item, source: source, differing: differing, base: base) { node in
-                                editMenu(node, editable: editable, blocker: blocker, bothBlocked: bothBlocked)
+                            DifferenceTreeRow(item: item, source: source, differing: differing, excluded: Set(exclusions.keys), base: base) { node in
+                                editMenu(node, editable: editable, blocker: blocker, bothBlocked: bothBlocked, exclusions: exclusions[node.externalID])
                             }
                         }
                     }
@@ -213,7 +214,9 @@ private struct BrowserPane: View {
                     let rows = BookmarkTreeRow.rows(snapshot, expanded: expanded)
                     List {
                         ForEach(rows) { row in
-                            outlineRow(row).contextMenu { editMenu(row.node, editable: editable, blocker: blocker, bothBlocked: bothBlocked) }
+                            outlineRow(row, excluded: exclusions[row.node.externalID] != nil).contextMenu {
+                                editMenu(row.node, editable: editable, blocker: blocker, bothBlocked: bothBlocked, exclusions: exclusions[row.node.externalID])
+                            }
                         }
                         .onMove(perform: blocker == nil ? { from, to in
                             Task { await model.move(rows, from: from.first!, to: to, in: source) }
@@ -247,7 +250,7 @@ private struct BrowserPane: View {
         }
     }
 
-    private func outlineRow(_ row: BookmarkTreeRow) -> some View {
+    private func outlineRow(_ row: BookmarkTreeRow, excluded: Bool) -> some View {
         HStack(spacing: 4) {
             if row.node.url == nil {
                 Button {
@@ -260,12 +263,14 @@ private struct BrowserPane: View {
             } else {
                 Color.clear.frame(width: 12, height: 1)
             }
-            TreeRow(node: row.node, source: source, counts: nil, base: base)
+            TreeRow(node: row.node, source: source, counts: nil, excluded: excluded, base: base)
         }
         .padding(.leading, CGFloat(row.depth) * 16)
     }
 
-    @ViewBuilder private func editMenu(_ node: BookmarkNode, editable: EditableNodes, blocker: String?, bothBlocked: Bool) -> some View {
+    /// `exclusions` are the rules that leave `node` out of sync, nil when none does.
+    @ViewBuilder private func editMenu(_ node: BookmarkNode, editable: EditableNodes, blocker: String?, bothBlocked: Bool,
+                                       exclusions: [ItemExclusion]?) -> some View {
         Button("Delete from \(source.label)…") { deletion = .one(node) }
             .disabled(blocker != nil || !editable.items.contains(node.id))
         if let other = model.counterpart(of: node, in: source) {
@@ -277,6 +282,23 @@ private struct BrowserPane: View {
         if node.url == nil {
             Button("New Folder…") { newFolderParent = node }
                 .disabled(blocker != nil || !editable.folders.contains(node.id))
+        }
+        if let exclusions {
+            Divider()
+            ForEach(exclusions, id: \.rule) { exclusion in
+                Button {
+                    Task { await model.editIgnoreRule(exclusion.rule, adding: false) }
+                } label: {
+                    exclusion.direct ? Text("Sync Again") : Text("Sync “\(exclusion.rule.label)” Again")
+                }
+                .disabled(!model.canEditIgnoreRules)
+            }
+        } else if let rule = model.exclusionRule(for: node, in: source) {
+            let unavailable = model.exclusionBlocker(for: node, in: source)
+            Divider()
+            Button("Don’t Sync") { Task { await model.editIgnoreRule(rule, adding: true) } }
+                .disabled(!model.canEditIgnoreRules || unavailable != nil)
+            if let unavailable { Text(unavailable) }
         }
     }
 
@@ -347,18 +369,22 @@ private struct DifferenceTreeRow<Menu: View>: View {
     let item: TreeItem
     let source: BrowserSource
     let differing: [UUID: CrossBrowserDiff.Counts]
+    /// External IDs of the items the saved rules leave out.
+    let excluded: Set<String>
     let base: BrowserSource
     let menu: (BookmarkNode) -> Menu
     @State private var expanded = true
     var body: some View {
         if let children = item.children {
             DisclosureGroup(isExpanded: $expanded) {
-                ForEach(children) { DifferenceTreeRow(item: $0, source: source, differing: differing, base: base, menu: menu) }
+                ForEach(children) { DifferenceTreeRow(item: $0, source: source, differing: differing, excluded: excluded, base: base, menu: menu) }
             } label: {
-                TreeRow(node: item.node, source: source, counts: differing[item.id], base: base).contextMenu { menu(item.node) }
+                TreeRow(node: item.node, source: source, counts: differing[item.id], excluded: excluded.contains(item.node.externalID), base: base)
+                    .contextMenu { menu(item.node) }
             }
         } else {
-            TreeRow(node: item.node, source: source, counts: differing[item.id], base: base).contextMenu { menu(item.node) }
+            TreeRow(node: item.node, source: source, counts: differing[item.id], excluded: excluded.contains(item.node.externalID), base: base)
+                .contextMenu { menu(item.node) }
         }
     }
 }
@@ -375,6 +401,8 @@ private struct TreeRow: View {
     let node: BookmarkNode
     let source: BrowserSource
     let counts: CrossBrowserDiff.Counts?
+    /// A saved rule leaves the item out of sync.
+    let excluded: Bool
     let base: BrowserSource
     var body: some View {
         let mark = counts?.mark(base: base)
@@ -384,6 +412,7 @@ private struct TreeRow: View {
                     Image(systemName: symbol).font(.caption.weight(.bold)).foregroundStyle(mark.tint)
                 }
                 Label(node.displayTitle(in: source), systemImage: node.url == nil ? "folder" : "bookmark")
+                    .foregroundStyle(excluded ? .secondary : .primary)
                 if let counts, let mark {
                     Group {
                         switch (counts.safari, counts.chrome) {
@@ -395,6 +424,12 @@ private struct TreeRow: View {
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .background(mark.tint.opacity(0.35), in: Capsule())
+                }
+                if excluded {
+                    Text("Not Synced")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 6).padding(.vertical, 1)
+                        .background(.orange.opacity(0.35), in: Capsule())
                 }
             }
             if let url = node.url { Text(url).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
