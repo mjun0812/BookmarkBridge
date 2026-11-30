@@ -325,13 +325,13 @@ The **History** page shows sync rows and event rows in one list, newest first. R
 
 A sync row stands for one approved sync, including a sync that started automatically because its changes were small. The row shows the time, the status, and the number of changes for each browser. The status is one of the following.
 
-| Status                 | Meaning                                                                                                    |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| **Sync finished**      | The results were verified in both browsers and the sync is done.                                           |
+| Status                 | Meaning                                                                                                                                                                                            |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Sync finished**      | The results were verified in both browsers and the sync is done.                                                                                                                                   |
 | **Waiting to sync**    | The sync is approved and continues at a Chrome extension check: within seconds when connected, otherwise within about 2 minutes. A sync waiting for Safari to quit continues when you quit Safari. |
-| **Stopped**            | The sync is approved but does not continue because of a failure or an unverified item creation in Chrome. |
-| **Cancelled**          | The approved sync was cancelled.                                                                           |
-| **Checked and closed** | The findings about an item creation in Chrome were recorded and the sync was closed.                       |
+| **Stopped**            | The sync is approved but does not continue because of a failure or an unverified item creation in Chrome.                                                                                          |
+| **Cancelled**          | The approved sync was cancelled.                                                                                                                                                                   |
+| **Checked and closed** | The findings about an item creation in Chrome were recorded and the sync was closed.                                                                                                               |
 
 Click **Show Details…** on a sync row to open a sheet with why it stopped, its changes, and its steps from approval to verification, each with its time. The sheet also has **Export Backup** and **Details**. **Details** shows the reasons changes were held, the plan ID, operation IDs, and the pre-apply observation time. Event rows do not show plan IDs.
 
