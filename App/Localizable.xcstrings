@@ -2546,7 +2546,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "対応付けを決められるまで同期しません。"
+            "value": "対応付けを決めるまで同期しません。"
           }
         }
       }
