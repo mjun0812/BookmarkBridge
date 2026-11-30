@@ -2520,6 +2520,121 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertTrue(try XCTUnwrap(reconnected.syncEvents).entries().contains { $0.event == .error(.edit, .superseded) })
     }
 
+    @MainActor
+    func testCounterpartComesFromTheSyncContents() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(a: defaultChildren() + [leaf("one-copy", "One", "one")], menu: [leaf("safari-only", "Safari only", "safari-only")], at: input)
+        let model = try await readModel(input)
+        func node(_ id: String, in browser: BrowserSource) throws -> BookmarkNode {
+            try XCTUnwrap((browser == .safari ? model.safari : model.chrome).observation?.current.nodes.first { $0.externalID == id })
+        }
+        XCTAssertEqual(model.counterpart(of: try node("two", in: .safari), in: .safari)?.externalID, "two")
+        XCTAssertEqual(model.counterpart(of: try node("two", in: .chrome), in: .chrome)?.externalID, "two")
+        XCTAssertEqual(model.counterpart(of: try node("a", in: .safari), in: .safari)?.externalID, "a")
+        XCTAssertNil(model.counterpart(of: try node("safari-only", in: .safari), in: .safari), "only Safari has it")
+        XCTAssertNil(model.counterpart(of: try node("one", in: .safari), in: .safari), "Safari has two copies to pair with Chrome's one")
+        XCTAssertNil(model.counterpart(of: try node("one", in: .chrome), in: .chrome))
+        XCTAssertNil(model.counterpart(of: try node("bar", in: .safari), in: .safari), "a root is not an item to delete")
+        await model.setPaused(true)
+        XCTAssertNil(model.applyPlan)
+        XCTAssertNil(model.counterpart(of: try node("two", in: .safari), in: .safari), "no sync contents, no pairs")
+    }
+
+    @MainActor
+    func testDeletingFromBothBeforeTheFirstSyncLeavesTheItemOut() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        try await deleteFromBoth("two", in: model)
+        XCTAssertFalse(try SafariReader.read(input).nodes.contains { $0.externalID == "two" })
+        XCTAssertNotNil(model.chromeEdit)
+
+        let response = try await finishChromeDeletion(of: "two", in: model)
+        XCTAssertNil(model.chromeEdit)
+        XCTAssertNil(response.command)
+        await model.syncContentsSettled()
+        let batch = try XCTUnwrap(model.applyPlan?.sync)
+        XCTAssertTrue(batch.initial)
+        XCTAssertTrue(batch.safariEdits.isEmpty, "Chrome's copy does not come back to Safari")
+        XCTAssertTrue(batch.chromeEdits.isEmpty)
+        XCTAssertEqual(try editEvents(model), [.edited(.chrome, .delete), .edited(.safari, .delete)])
+    }
+
+    @MainActor
+    func testDeletingFromBothAfterTheFirstSyncNeedsNoApproval() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        await model.approveSync()
+        let firstSync = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        XCTAssertEqual(firstSync.syncPhase, .synced)
+        await model.syncContentsSettled()
+
+        try await deleteFromBoth("two", in: model)
+        let response = try await finishChromeDeletion(of: "two", in: model)
+        XCTAssertEqual(response.syncPhase, .upToDate)
+        await model.syncContentsSettled()
+        XCTAssertFalse(model.attention.contains { if case .deletions = $0 { true } else { false } })
+        let scope = try XCTUnwrap(model.scope)
+        let store = try SnapshotStore(url: input.deletingLastPathComponent().appendingPathComponent("observations.sqlite"))
+        let baseline = try XCTUnwrap(store.syncBaseline(for: scope))
+        XCTAssertFalse(baseline.contains { $0.safariID == "two" || $0.chromeID == "two" })
+        XCTAssertTrue(baseline.contains { $0.safariID == "three" })
+    }
+
+    @MainActor
+    func testDeletingFromBothChangesNothingWhenSafariFails() async throws {
+        let input = try storagePlist()
+        let original = try seedSafari(at: input)
+        let model = try await readModel(input, safariRunning: true)
+        try await deleteFromBoth("two", in: model)
+        XCTAssertEqual(try Data(contentsOf: input), original)
+        XCTAssertNil(model.chromeEdit)
+        XCTAssertEqual(model.actionError, String(localized: "Quit Safari, then try again."))
+    }
+
+    @MainActor
+    func testDeletingFromBothReportsWhatToDoWhenChromeFails() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        try await deleteFromBoth("two", in: model)
+        let sent = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        let command = try XCTUnwrap(sent.command)
+        _ = try await receiveChrome(chromeTree(), in: model, type: .applyPoll,
+                                    receipt: ApplyReceipt(operationID: command.operationID, phase: "delete", nodeID: nil, error: "Refused"),
+                                    attempt: ApplyAttempt(operationID: command.operationID, phase: "delete"))
+        XCTAssertNil(model.chromeEdit)
+        let title = "Two"
+        XCTAssertEqual(model.actionError,
+                       String(localized: "“\(title)” was deleted from Safari but not from Chrome. In the Chrome pane, delete it with Delete from Chrome…."))
+        XCTAssertTrue(model.actionError?.contains(title) == true)
+        let failures = try XCTUnwrap(model.syncEvents).entries().filter { if case .error = $0.event { true } else { false } }.map(\.event)
+        XCTAssertEqual(failures, [.error(.deleteFromBoth, .chromeRejected)])
+        XCTAssertFalse(try SafariReader.read(input).nodes.contains { $0.externalID == "two" })
+        XCTAssertEqual(model.chrome.observation?.current.nodes.contains { $0.externalID == "two" }, true)
+    }
+
+    /// Deletes the Safari item `id` and the Chrome copy the sync contents pair with it.
+    @MainActor
+    private func deleteFromBoth(_ id: String, in model: PreviewModel) async throws {
+        let item = try XCTUnwrap(model.safari.observation?.current.nodes.first { $0.externalID == id })
+        let copy = try XCTUnwrap(model.counterpart(of: item, in: .safari))
+        await model.deleteFromBothBrowsers(safari: item, chrome: copy)
+    }
+
+    /// Answers the Chrome deletion of the bookmark `id` in folder A the way the extension does, and returns the reply to its result.
+    @MainActor
+    private func finishChromeDeletion(of id: String, in model: PreviewModel) async throws -> MessageResponse {
+        let sent = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        let command = try XCTUnwrap(sent.command)
+        XCTAssertEqual(command.phase, "delete")
+        XCTAssertEqual(command.nodeID, id)
+        return try await receiveChrome(chromeTree(a: defaultChildren().filter { $0.externalID != id }), in: model, type: .applyPoll,
+                                       receipt: ApplyReceipt(operationID: command.operationID, phase: "delete", nodeID: id, error: nil),
+                                       attempt: ApplyAttempt(operationID: command.operationID, phase: "delete"))
+    }
+
     /// A model that has read both browsers and accepted a deletion in Chrome that the extension has not checked yet.
     @MainActor
     private func chromeEditingModel() async throws -> PreviewModel {

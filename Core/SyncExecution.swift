@@ -666,6 +666,13 @@ enum BookmarkEdit: Equatable, Sendable {
     }
 }
 
+/// What the Bookmarks page can change in one read: the items it can delete or move, and the folders that can take new
+/// folders and moved items.
+struct EditableNodes: Sendable {
+    let items: Set<UUID>
+    let folders: Set<UUID>
+}
+
 extension BrowserSnapshot {
     /// Whether `node` can be deleted or moved: it lies below a root that sync uses, and the browser lets it change.
     func canEdit(_ node: BookmarkNode) -> Bool { editableIDs().items.contains(node.id) }
@@ -674,8 +681,8 @@ extension BrowserSnapshot {
     func canHold(_ folder: BookmarkNode) -> Bool { editableIDs().folders.contains(folder.id) }
 
     /// The items `canEdit` accepts and the folders `canHold` accepts, found in one pass, for a page that asks about every row.
-    func editableIDs() -> (items: Set<UUID>, folders: Set<UUID>) {
-        guard let roots = try? SyncRoot.nodes(in: self) else { return ([], []) }
+    func editableIDs() -> EditableNodes {
+        guard let roots = try? SyncRoot.nodes(in: self) else { return EditableNodes(items: [], folders: []) }
         let children = Dictionary(grouping: nodes, by: \.parentID)
         var items: Set<UUID> = [], folders = Set(roots.values.map(\.id))
         var stack = roots.values.flatMap { children[$0.id] ?? [] }
@@ -685,12 +692,12 @@ extension BrowserSnapshot {
             if node.url == nil { folders.insert(node.id) }
             stack += children[node.id] ?? []
         }
-        return (items, folders)
+        return EditableNodes(items: items, folders: folders)
     }
 
     /// Why the Bookmarks page would not offer `edit`, or nil when it would.
     fileprivate func refusal(of edit: BookmarkEdit) -> EditRefusal? {
-        let (items, folders) = editableIDs()
+        let editable = editableIDs(), items = editable.items, folders = editable.folders
         func node(_ id: String) -> BookmarkNode? { nodes.first { $0.externalID == id } }
         switch edit {
         case .delete(let id):

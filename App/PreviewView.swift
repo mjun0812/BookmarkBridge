@@ -176,12 +176,19 @@ private struct BrowserPane: View {
     let base: BrowserSource
     /// The open folders of the full tree, which starts with every folder closed.
     @State private var expanded: Set<UUID> = []
-    @State private var deletion: BookmarkNode?
+    @State private var deletion: Deletion?
     @State private var newFolderParent: BookmarkNode?
+
+    /// A deletion waiting for the person to confirm it.
+    private enum Deletion {
+        case one(BookmarkNode)
+        case both(safari: BookmarkNode, chrome: BookmarkNode)
+    }
 
     var body: some View {
         let state = source == .safari ? model.safari : model.chrome
         let blocker = model.editBlocker(source)
+        let bothBlocked = model.editBlocker(.safari) != nil || model.editBlocker(.chrome) != nil
         VStack(alignment: .leading) {
             SourceHeader(source: source, state: state, showsSavedData: state.observation != nil && !state.canPreview)
             if state.observation != nil, let blocker {
@@ -198,7 +205,7 @@ private struct BrowserPane: View {
                         // Some siblings are hidden here, so a drop could not show where an item lands. The menu still works.
                         List(TreeItem.roots(snapshot, keeping: diff.visibleNodeIDs(in: snapshot))) { item in
                             DifferenceTreeRow(item: item, source: source, differing: differing, base: base) { node in
-                                editMenu(node, editable: editable, blocker: blocker)
+                                editMenu(node, editable: editable, blocker: blocker, bothBlocked: bothBlocked)
                             }
                         }
                     }
@@ -206,7 +213,7 @@ private struct BrowserPane: View {
                     let rows = BookmarkTreeRow.rows(snapshot, expanded: expanded)
                     List {
                         ForEach(rows) { row in
-                            outlineRow(row).contextMenu { editMenu(row.node, editable: editable, blocker: blocker) }
+                            outlineRow(row).contextMenu { editMenu(row.node, editable: editable, blocker: blocker, bothBlocked: bothBlocked) }
                         }
                         .onMove(perform: blocker == nil ? { from, to in
                             Task { await model.move(rows, from: from.first!, to: to, in: source) }
@@ -221,12 +228,17 @@ private struct BrowserPane: View {
         }
         .padding().frame(minWidth: 380, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .confirmationDialog(deletion.map { deletionTitle($0) } ?? "", isPresented: Binding(get: { deletion != nil }, set: { if !$0 { deletion = nil } }),
-                            titleVisibility: .visible, presenting: deletion) { node in
-            Button("Delete", role: .destructive) { Task { await model.edit(.delete(id: node.externalID), in: source) } }
-        } message: { node in
-            if node.url == nil, let snapshot = state.observation?.current {
-                Text("This deletes the folder and the \(ChromePlanner.descendants(node, in: snapshot).count) items in it.")
+                            titleVisibility: .visible, presenting: deletion) { deletion in
+            Button("Delete", role: .destructive) {
+                Task {
+                    switch deletion {
+                    case .one(let node): await model.edit(.delete(id: node.externalID), in: source)
+                    case let .both(safari, chrome): await model.deleteFromBothBrowsers(safari: safari, chrome: chrome)
+                    }
+                }
             }
+        } message: { deletion in
+            if let message = deletionMessage(deletion) { Text(message) }
         }
         .sheet(item: $newFolderParent) { parent in
             NewFolderSheet(parent: parent.displayTitle(in: source)) { name in
@@ -253,17 +265,51 @@ private struct BrowserPane: View {
         .padding(.leading, CGFloat(row.depth) * 16)
     }
 
-    @ViewBuilder private func editMenu(_ node: BookmarkNode, editable: (items: Set<UUID>, folders: Set<UUID>), blocker: String?) -> some View {
-        Button("Delete from \(source.label)…") { deletion = node }
+    @ViewBuilder private func editMenu(_ node: BookmarkNode, editable: EditableNodes, blocker: String?, bothBlocked: Bool) -> some View {
+        Button("Delete from \(source.label)…") { deletion = .one(node) }
             .disabled(blocker != nil || !editable.items.contains(node.id))
+        if let other = model.counterpart(of: node, in: source) {
+            Button("Delete from Both Browsers…") {
+                deletion = source == .safari ? .both(safari: node, chrome: other) : .both(safari: other, chrome: node)
+            }
+            .disabled(bothBlocked || !editable.items.contains(node.id))
+        }
         if node.url == nil {
             Button("New Folder…") { newFolderParent = node }
                 .disabled(blocker != nil || !editable.folders.contains(node.id))
         }
     }
 
-    private func deletionTitle(_ node: BookmarkNode) -> String {
-        String(localized: "Delete “\(node.displayTitle(in: source))” from \(source.label)?")
+    private func deletionTitle(_ deletion: Deletion) -> String {
+        switch deletion {
+        case .one(let node): String(localized: "Delete “\(node.displayTitle(in: source))” from \(source.label)?")
+        case .both(let safari, _): String(localized: "Delete “\(safari.displayTitle(in: .safari))” from both browsers?")
+        }
+    }
+
+    /// How many items a folder holds, and what becomes of the other browser's copy when only one is deleted.
+    private func deletionMessage(_ deletion: Deletion) -> String? {
+        func contents(_ node: BookmarkNode, in browser: BrowserSource) -> Int? {
+            guard node.url == nil, let snapshot = (browser == .safari ? model.safari : model.chrome).observation?.current else { return nil }
+            return ChromePlanner.descendants(node, in: snapshot).count
+        }
+        switch deletion {
+        case .one(let node):
+            let other: BrowserSource = source == .safari ? .chrome : .safari
+            let copy: String? = if model.counterpart(of: node, in: source) == nil {
+                nil
+            } else if model.syncStarted {
+                String(localized: "The next sync asks whether to delete it from \(other.label) too.")
+            } else {
+                String(localized: "\(other.label) also has this item, so it comes back to \(source.label) at the first sync.")
+            }
+            let parts = [contents(node, in: source).map { String(localized: "This deletes the folder and the \($0) items in it.") }, copy]
+                .compactMap { $0 }
+            return parts.isEmpty ? nil : parts.joined(separator: " ")
+        case let .both(safari, chrome):
+            guard let inSafari = contents(safari, in: .safari), let inChrome = contents(chrome, in: .chrome) else { return nil }
+            return String(localized: "This deletes the folder and the \(inSafari) items in it from Safari, and the \(inChrome) items in it from Chrome.")
+        }
     }
 }
 
@@ -317,7 +363,7 @@ private struct DifferenceTreeRow<Menu: View>: View {
     }
 }
 
-private extension BookmarkNode {
+extension BookmarkNode {
     /// The title the tree shows: the browser's name for the top level, and Safari's own names for its root folders.
     func displayTitle(in source: BrowserSource) -> String {
         if title.isEmpty { return source.label }
