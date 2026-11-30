@@ -2188,7 +2188,8 @@ final class BidirectionalSyncTests: XCTestCase {
         let runningModel = try await readModel(running, safariRunning: true)
         await runningModel.edit(.delete(id: "one"), in: .safari)
         XCTAssertEqual(try Data(contentsOf: running), runningBytes)
-        XCTAssertEqual(runningModel.actionError, String(localized: "Quit Safari, then try again."))
+        XCTAssertNil(runningModel.actionError, "an edit made while Safari runs waits for Safari to quit instead of failing")
+        XCTAssertEqual(runningModel.waitingSafariEdit?.edit, .delete(id: "one"))
 
         let changed = try storagePlist()
         _ = try seedSafari(at: changed)
@@ -2825,6 +2826,7 @@ final class BidirectionalSyncTests: XCTestCase {
         try await deleteFromBoth("two", in: model)
         XCTAssertEqual(try Data(contentsOf: input), original)
         XCTAssertNil(model.chromeEdit)
+        XCTAssertNil(model.waitingSafariEdit, "a deletion from both browsers does not wait for Safari to quit")
         XCTAssertEqual(model.actionError, String(localized: "Quit Safari, then try again."))
     }
 

@@ -101,9 +101,8 @@ struct SafariWriter {
     }
 
     static func isSafariRunningForLivePlist(_ target: URL) -> Bool {
-        let live = FileManager.default.homeDirectoryForCurrentUser
-            .appendingPathComponent("Library/Safari/Bookmarks.plist").resolvingSymlinksInPath()
-        return target.standardizedFileURL == live && !NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Safari").isEmpty
+        guard let app = BridgePaths.safariApp(guarding: target) else { return false }
+        return !NSRunningApplication.runningApplications(withBundleIdentifier: app).isEmpty
     }
 
     private func takeLock(nextTo plist: URL) throws -> URL {

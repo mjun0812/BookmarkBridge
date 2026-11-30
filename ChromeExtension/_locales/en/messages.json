@@ -60,7 +60,7 @@
     "message": "Open the Sync page in BookmarkBridge and check what needs your attention."
   },
   "sync_waitingForSafari": {
-    "message": "Quit Safari and keep Chrome open. Wait for the next check or click Check and Apply Sync."
+    "message": "Writes to Safari when you quit it. Keep Chrome open."
   },
   "sync_waitingForChrome": {
     "message": "Keep Chrome open and wait for the next check, or click Check and Apply Sync."

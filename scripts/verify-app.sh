@@ -155,7 +155,9 @@ if command == 'start':
         subprocess.run(['defaults', 'delete', defaults_suite], capture_output=True)
         state['startedAt'] = int(time.time())
         process = subprocess.Popen([str(executable)], start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                   env=dict(os.environ, BOOKMARKBRIDGE_HOME=str(home), BOOKMARKBRIDGE_SAFARI_BOOKMARKS=str(safari_file)))
+                                   env=dict(os.environ, BOOKMARKBRIDGE_HOME=str(home), BOOKMARKBRIDGE_SAFARI_BOOKMARKS=str(safari_file),
+                                            # Calculator stands in for Safari, so starting and quitting it never touches the person's Safari.
+                                            BOOKMARKBRIDGE_SAFARI_APP='com.apple.calculator'))
         state['pid'] = process.pid
         write_json(instance_file, state)
         deadline = time.monotonic() + 10

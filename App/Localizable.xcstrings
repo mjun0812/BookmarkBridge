@@ -261,6 +261,16 @@
         }
       }
     },
+    "Adds the folder “%@” when you quit Safari.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを終了したらフォルダ「%@」を作ります。"
+          }
+        }
+      }
+    },
     "Affected item  %@": {
       "localizations": {
         "ja": {
@@ -307,16 +317,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "最初の同期の後は削除と競合を含まない少しの変更を自動で同期します。"
-          }
-        }
-      }
-    },
-    "After you quit Safari, sync continues at Chrome’s next check, within about 2 minutes.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariを終了するとChromeの次の確認(約2分以内)で同期を続けます。"
           }
         }
       }
@@ -407,6 +407,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "未対応のSafari項目を除外しました。"
+          }
+        }
+      }
+    },
+    "Another change can be made once the change waiting for Safari is written or cancelled.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを待っている変更を書き込むか取り消すと次の変更ができます。"
           }
         }
       }
@@ -767,6 +777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "承認済みの同期を中止"
+          }
+        }
+      }
+    },
+    "Cancel Change": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更を取り消す"
           }
         }
       }
@@ -1771,6 +1791,16 @@
         }
       }
     },
+    "Deletes “%@” when you quit Safari.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを終了したら「%@」を削除します。"
+          }
+        }
+      }
+    },
     "Deletion and edit conflict": {
       "localizations": {
         "ja": {
@@ -2391,6 +2421,16 @@
         }
       }
     },
+    "Moves “%@” when you quit Safari.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを終了したら「%@」を移動します。"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "ja": {
@@ -2571,16 +2611,6 @@
         }
       }
     },
-    "Nothing is written to either browser.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "どちらのブラウザにも書き込みません。"
-          }
-        }
-      }
-    },
     "Only in this browser": {
       "localizations": {
         "ja": {
@@ -2747,26 +2777,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "終了"
-          }
-        }
-      }
-    },
-    "Quit Safari and keep Chrome open for the next read.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariを終了してください。Chromeは開いたままで次の読み取りを待ってください。"
-          }
-        }
-      }
-    },
-    "Quit Safari to continue syncing": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期を続けるにはSafariを終了してください"
           }
         }
       }
@@ -3071,6 +3081,16 @@
         }
       }
     },
+    "Safari bookmarks changed while the change waited, so it was not written. Make the change again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待っている間にSafariのブックマークが変わったので変更は書き込みませんでした。もう一度変更してください。"
+          }
+        }
+      }
+    },
     "Safari changed after the plan was created. Check History.": {
       "localizations": {
         "ja": {
@@ -3137,6 +3157,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safariのみ"
+          }
+        }
+      }
+    },
+    "Safari was open, so the write waits until Safari quits.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariが開いていたのでSafariの終了まで書き込みを待ちます。"
           }
         }
       }
@@ -3677,6 +3707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "「%@」と同期します。最初の同期からやり直します。除外ルールは引き継ぎません。"
+          }
+        }
+      }
+    },
+    "Sync writes to neither browser.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期はどちらのブラウザにも書き込みません。"
           }
         }
       }
@@ -4461,6 +4501,16 @@
         }
       }
     },
+    "Waiting for Safari to quit": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariの終了を待っています"
+          }
+        }
+      }
+    },
     "Waiting for changes to finish.": {
       "localizations": {
         "ja": {
@@ -4551,12 +4601,52 @@
         }
       }
     },
+    "When you quit Safari, the change you made on the Bookmarks page is written to it. Sync waits until then.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを終了すると「ブックマーク」のページで行った変更を書き込みます。それまで同期は待ちます。"
+          }
+        }
+      }
+    },
+    "When you quit Safari, the changes are written to it at once and sync continues.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを終了するとすぐに変更を書き込んで同期を続けます。"
+          }
+        }
+      }
+    },
     "When you turn sync back on, these contents are synced. Deletions and conflicts still need your review then.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "同期をオンに戻すとこの内容を同期します。削除と競合はそのときに確認を求めます。"
+          }
+        }
+      }
+    },
+    "Will write to Safari when you quit it": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを終了したら書き込みます"
+          }
+        }
+      }
+    },
+    "Writes to Safari when you quit it. Keep Chrome open.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを終了したら書き込みます。Chromeは開いたままにしてください。"
           }
         }
       }
