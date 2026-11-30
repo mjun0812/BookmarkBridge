@@ -195,6 +195,13 @@ private struct BrowserPane: View {
         let exclusions = model.excludingRules(in: source)
         VStack(alignment: .leading) {
             SourceHeader(source: source, state: state, showsSavedData: state.observation != nil && !state.canPreview)
+            if source == .safari, let waiting = model.waitingSafariEdit {
+                HStack {
+                    Text(waiting.summary).font(.callout)
+                    Button("Cancel Change") { model.cancelWaitingSafariEdit() }
+                        .disabled(model.busyApplying)
+                }
+            }
             if state.observation != nil, let blocker {
                 Text(blocker).font(.callout).foregroundStyle(.secondary)
             }
@@ -885,7 +892,8 @@ private struct SyncPage: View {
 
     /// What to do now, or what the app does next. The status line above it already says how sync stands.
     private var guidance: String? {
-        if model.paused { return String(localized: "Nothing is written to either browser.") }
+        // A paused sync still lets an edit made while Safari was open be written when Safari quits.
+        if model.paused { return String(localized: "Sync writes to neither browser.") }
         switch model.syncSetupState {
         case .connecting(let profile):
             return String(localized: "Chrome opens a tab in the “\(profile)” profile, and the tab closes on its own once connected.")
@@ -903,6 +911,9 @@ private struct SyncPage: View {
         return switch model.syncState {
         case .syncing: String(localized: "Changes are synced at Chrome’s next check, within about 2 minutes.")
         case .waitingForChrome: String(localized: "Sync with Chrome runs at the extension’s next check, within about 2 minutes.")
+        case .waitingForSafari: model.waitingSafariEdit == nil
+            ? String(localized: "When you quit Safari, the changes are written to it at once and sync continues.")
+            : String(localized: "When you quit Safari, the change you made on the Bookmarks page is written to it. Sync waits until then.")
         default: nil
         }
     }

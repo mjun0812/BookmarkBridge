@@ -100,7 +100,7 @@ enum ApplyRunNotice: Codable, Equatable, Sendable {
         case .closedForReview:
             String(localized: "Your Chrome findings were recorded and the sync was closed. After both browsers are read again, approve the new contents on the Sync page.")
         case .waitingForSafari:
-            String(localized: "Quit Safari and keep Chrome open for the next read.")
+            String(localized: "Writes to Safari when you quit it. Keep Chrome open.")
         case .safariVerified:
             String(localized: "Changes were verified in Safari. \(SyncPollStatus.waitingForChrome.message)")
         case .applyingChrome:

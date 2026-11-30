@@ -585,11 +585,12 @@ final class BookmarkTests: XCTestCase {
             XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
 
             await model.edit(.delete(id: "5"), in: .safari)
+            XCTAssertNil(model.actionError)
             if safariRunning {
-                XCTAssertEqual(model.actionError, String(localized: "Quit Safari, then try again."))
-                XCTAssertNil(try nextCheck(listener.peer), "a refused edit changed nothing to check")
+                XCTAssertNotNil(model.waitingSafariEdit)
+                XCTAssertNil(try nextCheck(listener.peer), "an edit that waits for Safari changed nothing to check")
             } else {
-                XCTAssertNil(model.actionError)
+                XCTAssertNil(model.waitingSafariEdit)
                 XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
                 XCTAssertNil(try nextCheck(listener.peer))
             }
@@ -2229,15 +2230,47 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
-    private func syncModel(safari data: Data, safariRunning: Bool = false) throws -> (model: PreviewModel, input: URL, defaults: UserDefaults) {
+    private func syncModel(safari data: Data, safariRunning: SafariRunning = SafariRunning(false)) throws -> (model: PreviewModel, input: URL, defaults: UserDefaults) {
         let input = directory.appendingPathComponent(UUID().uuidString + ".plist")
         try data.write(to: input)
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let model = PreviewModel(directory: directory, defaults: defaults, safariURL: input, chrome: fakeChrome,
-                                 isSafariRunning: { _ in safariRunning })
+                                 isSafariRunning: { _ in safariRunning.value })
         return (model, input, defaults)
+    }
+
+    /// A model whose approved first sync adds Chrome's only item to Safari, and has stopped at writing Safari, which is running.
+    @MainActor
+    private func syncWaitingForSafari() async throws -> (model: PreviewModel, input: URL, safari: SafariRunning, chrome: Data, identity: UUID) {
+        let safari = SafariRunning(true)
+        let (model, input, _) = try syncModel(safari: safariSample(), safariRunning: safari)
+        let identity = UUID()
+        let chrome = try chromeSample(other: [chromeLeaf("20", "Chrome only", "https://chrome-only.test/")])
+        try await approveFirstSync(model, chrome: chrome, installationID: identity)
+        XCTAssertEqual(model.applyHistory.first?.sync?.safariEdits.count, 1)
+        let response = try await sendChrome(chrome, to: model, installationID: identity)
+        XCTAssertEqual(response.syncPhase, .waitingForSafari)
+        return (model, input, safari, chrome, identity)
+    }
+
+    /// A model whose first sync is done and whose Safari edit waits for Safari, which is running, to quit. The edit deletes "5".
+    @MainActor
+    private func safariEditWaiting() async throws -> (model: PreviewModel, input: URL, safari: SafariRunning, identity: UUID) {
+        let safari = SafariRunning(true)
+        let (model, input, _) = try syncModel(safari: safariSample(), safariRunning: safari)
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        await model.edit(.delete(id: "5"), in: .safari)
+        XCTAssertEqual(model.waitingSafariEdit?.edit, .delete(id: "5"))
+        return (model, input, safari, identity)
+    }
+
+    private func safariBackupCount() throws -> Int {
+        let backups = directory.appendingPathComponent("Safari Backups")
+        guard FileManager.default.fileExists(atPath: backups.path) else { return 0 }
+        return try FileManager.default.contentsOfDirectory(at: backups, includingPropertiesForKeys: nil).count
     }
 
     /// Sends the tree as the extension installation would. A model not connected to Chrome yet pairs with that installation first.
@@ -2306,21 +2339,227 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
-    func testAttentionAsksToQuitSafariWhileAPlanWaitsForSafari() async throws {
-        let (model, _, _) = try syncModel(safari: safariSample(), safariRunning: true)
-        let identity = UUID()
-        let chrome = try chromeSample(other: [chromeLeaf("20", "Chrome only", "https://chrome-only.test/")])
-        try await approveFirstSync(model, chrome: chrome, installationID: identity)
-        XCTAssertEqual(model.applyHistory.first?.sync?.safariEdits.count, 1)
-        let response = try await sendChrome(chrome, to: model, installationID: identity)
-        XCTAssertEqual(response.syncPhase, .waitingForSafari)
-        XCTAssertEqual(model.attention, [.quitSafari])
-        XCTAssertEqual(model.statusLine, SyncAttention.quitSafari.title)
-        XCTAssertTrue(model.needsAttention)
+    func testWaitingForSafariIsShownAsAWait() async throws {
+        let model = try await syncWaitingForSafari().model
+        XCTAssertTrue(model.attention.isEmpty)
+        XCTAssertFalse(model.needsAttention, "waiting for Safari to quit does not mark the menu bar")
+        XCTAssertEqual(model.syncState, .waitingForSafari)
+        XCTAssertEqual(model.statusLine, String(localized: "Will write to Safari when you quit it"))
         // The approved sync is waiting for Safari, not syncing, so the page does not say it is syncing.
-        XCTAssertTrue(model.approvedSyncStopped)
         XCTAssertFalse(model.syncInProgress)
-        XCTAssertEqual(model.syncState, .stopped)
+        XCTAssertFalse(model.approvedSyncStopped)
+        let statuses = model.historyRows(try XCTUnwrap(model.syncEvents).entries()).compactMap { row -> SyncHistoryStatus? in
+            guard case .sync(_, _, let status, _) = row else { return nil }
+            return status
+        }
+        XCTAssertEqual(statuses, [.waiting])
+    }
+
+    func testOnlyAWaitingSyncSaysTheWriteWaitsForSafari() {
+        let waiting = SyncLogEvent.held(.safariWrite(.safariRunning)).text
+        XCTAssertEqual(waiting.title, String(localized: "Waiting for Safari to quit"))
+        XCTAssertEqual(waiting.detail, String(localized: "Safari was open, so the write waits until Safari quits."))
+        let refused = SyncLogEvent.error(.edit, .safariWrite(.safariRunning)).text
+        XCTAssertEqual(refused.detail, SafariWriteError.safariRunning.localizedDescription, "a refused edit asks to quit Safari instead")
+        XCTAssertNotEqual(refused.detail, waiting.detail)
+    }
+
+    @MainActor
+    func testQuittingSafariWritesTheWaitingSyncAtOnce() async throws {
+        let waiting = try await syncWaitingForSafari()
+        let listener = try await listen(waiting.model, from: waiting.identity)
+        defer { Darwin.close(listener.peer) }
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        let before = try Data(contentsOf: waiting.input)
+
+        waiting.safari.value = false
+        await waiting.model.safariQuit()
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        XCTAssertNil(try nextCheck(listener.peer))
+        XCTAssertEqual(try Data(contentsOf: waiting.input), before, "Safari is written at the extension's check, not at the quit")
+
+        let written = try await sendChrome(waiting.chrome, to: waiting.model, installationID: waiting.identity)
+        XCTAssertEqual(written.syncPhase, .waitingForChrome)
+        XCTAssertNil(written.command)
+        XCTAssertTrue(try SafariReader.read(waiting.input).nodes.contains { $0.url == "https://chrome-only.test/" })
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow", "the write to Safari asks for the next check at once")
+        XCTAssertNil(try nextCheck(listener.peer))
+
+        let finished = try await sendChrome(waiting.chrome, to: waiting.model, installationID: waiting.identity)
+        XCTAssertEqual(finished.syncPhase, .synced)
+        XCTAssertNil(try nextCheck(listener.peer), "a finished sync asks for no further check")
+    }
+
+    @MainActor
+    func testQuittingSafariWhilePausedAsksForNothing() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        let listener = try await listen(model, from: identity)
+        defer { Darwin.close(listener.peer) }
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+
+        await model.setSyncOn(false)
+        await model.safariQuit()
+        XCTAssertNil(try nextCheck(listener.peer))
+
+        await model.setSyncOn(true)
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        await model.safariQuit()
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow", "the same quit asks for a check while sync is on")
+    }
+
+    @MainActor
+    func testSyncKeepsWaitingWhileSafariStillRuns() async throws {
+        let waiting = try await syncWaitingForSafari()
+        let before = try Data(contentsOf: waiting.input)
+        await waiting.model.safariQuit()
+        let response = try await sendChrome(waiting.chrome, to: waiting.model, installationID: waiting.identity)
+        XCTAssertEqual(try Data(contentsOf: waiting.input), before)
+        XCTAssertEqual(response.syncPhase, .waitingForSafari)
+        XCTAssertNil(response.command)
+        XCTAssertEqual(waiting.model.syncState, .waitingForSafari)
+    }
+
+    @MainActor
+    func testSafariEditWaitsWhileSafariIsRunning() async throws {
+        let safari = SafariRunning(true)
+        let (model, input, _) = try syncModel(safari: safariSample(), safariRunning: safari)
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        let before = try Data(contentsOf: input)
+
+        await model.edit(.delete(id: "5"), in: .safari)
+        XCTAssertEqual(try Data(contentsOf: input), before)
+        XCTAssertNil(model.actionError)
+        XCTAssertEqual(model.waitingSafariEdit?.edit, .delete(id: "5"))
+        let reason = String(localized: "Another change can be made once the change waiting for Safari is written or cancelled.")
+        XCTAssertEqual(model.editBlocker(.safari), reason)
+        XCTAssertEqual(model.editBlocker(.chrome), reason)
+        await model.syncContentsSettled()
+        XCTAssertNil(model.applyPlan)
+        XCTAssertEqual(model.syncState, .waitingForSafari)
+        XCTAssertEqual(model.statusLine, String(localized: "Will write to Safari when you quit it"))
+
+        let response = try await sendChrome(chromeSample(other: [chromeLeaf("20", "Chrome only", "https://chrome-only.test/")]), to: model,
+                                            installationID: identity)
+        XCTAssertEqual(response.syncPhase, .waitingForSafari)
+        XCTAssertNil(response.command)
+        await model.syncContentsSettled()
+        XCTAssertNil(model.applyPlan)
+        XCTAssertFalse(model.canApproveSync)
+        await model.approveSync()
+        XCTAssertNil(model.approvedRun)
+        XCTAssertEqual(try Data(contentsOf: input), before)
+    }
+
+    @MainActor
+    func testWaitingSafariEditIsWrittenWhenSafariQuits() async throws {
+        let waiting = try await safariEditWaiting()
+        let listener = try await listen(waiting.model, from: waiting.identity)
+        defer { Darwin.close(listener.peer) }
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        let backups = try safariBackupCount()
+
+        waiting.safari.value = false
+        await waiting.model.safariQuit()
+        XCTAssertFalse(try SafariReader.read(waiting.input).nodes.contains { $0.externalID == "5" })
+        XCTAssertEqual(try safariBackupCount(), backups + 1)
+        XCTAssertNil(waiting.model.waitingSafariEdit)
+        XCTAssertNil(waiting.model.actionError)
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        XCTAssertEqual(waiting.model.safari.observation?.current.nodes.contains { $0.externalID == "5" }, false)
+        await waiting.model.syncContentsSettled()
+        XCTAssertNotNil(waiting.model.applyPlan, "the contents are made again from the written Safari")
+    }
+
+    @MainActor
+    func testWaitingSafariEditIsDroppedWhenSafariChanged() async throws {
+        let waiting = try await safariEditWaiting()
+        try safariSample(menu: [safariLeaf("safari-only", "Safari only", "https://safari-only.test/")]).write(to: waiting.input)
+        let changed = try Data(contentsOf: waiting.input)
+
+        waiting.safari.value = false
+        await waiting.model.safariQuit()
+        XCTAssertEqual(try Data(contentsOf: waiting.input), changed)
+        XCTAssertNil(waiting.model.waitingSafariEdit)
+        XCTAssertEqual(waiting.model.actionError,
+                       String(localized: "Safari bookmarks changed while the change waited, so it was not written. Make the change again."))
+    }
+
+    @MainActor
+    func testWaitingSafariEditStaysUntilSafariHasQuit() async throws {
+        let waiting = try await safariEditWaiting()
+        let before = try Data(contentsOf: waiting.input)
+        await waiting.model.safariQuit()
+        XCTAssertEqual(waiting.model.waitingSafariEdit?.edit, .delete(id: "5"))
+        XCTAssertNil(waiting.model.actionError)
+        XCTAssertEqual(try Data(contentsOf: waiting.input), before)
+
+        waiting.safari.value = false
+        await waiting.model.writeWaitingSafariEdit()
+        XCTAssertFalse(try SafariReader.read(waiting.input).nodes.contains { $0.externalID == "5" })
+        XCTAssertNil(waiting.model.waitingSafariEdit)
+    }
+
+    @MainActor
+    func testWaitingSafariEditCanBeCancelled() async throws {
+        let waiting = try await safariEditWaiting()
+        let listener = try await listen(waiting.model, from: waiting.identity)
+        defer { Darwin.close(listener.peer) }
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        XCTAssertNil(waiting.model.applyPlan)
+        let before = try Data(contentsOf: waiting.input)
+
+        waiting.model.cancelWaitingSafariEdit()
+        XCTAssertNil(waiting.model.waitingSafariEdit)
+        XCTAssertEqual(try nextCheck(listener.peer)?.type, "checkNow")
+        await waiting.model.syncContentsSettled()
+        XCTAssertNotNil(waiting.model.applyPlan)
+
+        waiting.safari.value = false
+        await waiting.model.safariQuit()
+        XCTAssertEqual(try Data(contentsOf: waiting.input), before)
+    }
+
+    @MainActor
+    func testWaitingSafariEditKeepsThePausedStatusLine() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample(), safariRunning: SafariRunning(true))
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: UUID())
+        await model.setSyncOn(false)
+        await model.edit(.delete(id: "5"), in: .safari)
+        XCTAssertEqual(model.waitingSafariEdit?.edit, .delete(id: "5"))
+        XCTAssertEqual(model.syncState, .paused)
+        XCTAssertEqual(model.statusLine, String(localized: "Sync is paused"))
+    }
+
+    func testSafariStandInGuardsOnlyTheSeparateStorageFile() throws {
+        let home = directory.appendingPathComponent("home")
+        let live = home.appendingPathComponent("Library/Safari/Bookmarks.plist")
+        try FileManager.default.createDirectory(at: live.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try safariSample().write(to: live)
+        let linkToLive = directory.appendingPathComponent("link.plist")
+        try FileManager.default.createSymbolicLink(at: linkToLive, withDestinationURL: live)
+        let separate = directory.appendingPathComponent("Bookmarks.plist")
+        let other = directory.appendingPathComponent("other.plist")
+        let all = ["BOOKMARKBRIDGE_HOME": directory.path, "BOOKMARKBRIDGE_SAFARI_APP": "com.apple.calculator",
+                   "BOOKMARKBRIDGE_SAFARI_BOOKMARKS": separate.path]
+        func without(_ name: String) -> [String: String] { all.filter { $0.key != name } }
+        func app(_ target: URL, _ environment: [String: String]) -> String? {
+            BridgePaths.safariApp(guarding: target, environment: environment, home: home)
+        }
+
+        var liveAsSeparate = all
+        liveAsSeparate["BOOKMARKBRIDGE_SAFARI_BOOKMARKS"] = live.path
+        for environment in [[:], without("BOOKMARKBRIDGE_SAFARI_BOOKMARKS"), all, liveAsSeparate] {
+            XCTAssertEqual(app(live, environment), "com.apple.Safari", "\(environment)")
+        }
+        XCTAssertEqual(app(linkToLive, [:]), "com.apple.Safari")
+        XCTAssertEqual(app(separate, all), "com.apple.calculator")
+        for environment in [["BOOKMARKBRIDGE_SAFARI_BOOKMARKS": separate.path], without("BOOKMARKBRIDGE_SAFARI_APP"), without("BOOKMARKBRIDGE_HOME")] {
+            XCTAssertNil(app(separate, environment), "\(environment)")
+        }
+        for environment in [[:], all] { XCTAssertNil(app(other, environment)) }
     }
 
     @MainActor
@@ -2499,12 +2738,8 @@ final class BookmarkTests: XCTestCase {
 
     @MainActor
     func testExpiredChromeReadDropsStaleSyncState() async throws {
-        let (model, _, _) = try syncModel(safari: safariSample(), safariRunning: true)
-        let identity = UUID()
-        let chrome = try chromeSample(other: [chromeLeaf("20", "Chrome only", "https://chrome-only.test/")])
-        try await approveFirstSync(model, chrome: chrome, installationID: identity)
-        try await sendChrome(chrome, to: model, installationID: identity)
-        XCTAssertEqual(model.attention, [.quitSafari])
+        let model = try await syncWaitingForSafari().model
+        XCTAssertEqual(model.syncState, .waitingForSafari)
         model.expireChrome(now: Date().addingTimeInterval(301))
         XCTAssertEqual(model.chrome.phase, .saved)
         XCTAssertTrue(model.attention.isEmpty)
@@ -2514,16 +2749,12 @@ final class BookmarkTests: XCTestCase {
 
     @MainActor
     func testReadFailureComesBeforeStaleSyncState() async throws {
-        let (model, input, _) = try syncModel(safari: safariSample(), safariRunning: true)
-        let identity = UUID()
-        let chrome = try chromeSample(other: [chromeLeaf("20", "Chrome only", "https://chrome-only.test/")])
-        try await approveFirstSync(model, chrome: chrome, installationID: identity)
-        try await sendChrome(chrome, to: model, installationID: identity)
-        XCTAssertEqual(model.attention.first, .quitSafari)
+        let (model, input, _, _, _) = try await syncWaitingForSafari()
+        XCTAssertEqual(model.syncState, .waitingForSafari)
         try FileManager.default.removeItem(at: input)
         await model.refreshSafari()
         XCTAssertEqual(model.attention.first, .safariUnreadable(reason: try XCTUnwrap(model.safari.error)))
-        XCTAssertFalse(model.attention.contains(.quitSafari))
+        XCTAssertNotEqual(model.syncState, .waitingForSafari)
         XCTAssertEqual(model.statusLine, String(localized: "Can’t read Safari"))
     }
 
@@ -3473,6 +3704,12 @@ final class BookmarkTests: XCTestCase {
 
 }
 
+
+/// Whether Safari counts as running. A test switches it while the model holds it, as Safari starting or quitting would.
+final class SafariRunning: @unchecked Sendable {
+    var value: Bool
+    init(_ value: Bool) { self.value = value }
+}
 
 extension PreviewModel {
     /// A model whose Chrome is `chrome`, so it never reads or opens the person's Chrome.

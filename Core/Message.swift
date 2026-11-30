@@ -67,6 +67,18 @@ enum BridgePaths {
         if let path = ProcessInfo.processInfo.environment["BOOKMARKBRIDGE_SAFARI_BOOKMARKS"] { return URL(fileURLWithPath: path) }
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Safari/Bookmarks.plist")
     }
+    /// The bundle ID of the app that must not run while `target` is written, or nil when no app guards it. The person's own
+    /// Safari file is always guarded by Safari. A stand-in app guards only the Safari file of separate storage, so a
+    /// verification instance can start and quit the stand-in without the person's Safari stopping its writes.
+    static func safariApp(guarding target: URL, environment: [String: String] = ProcessInfo.processInfo.environment,
+                          home: URL = FileManager.default.homeDirectoryForCurrentUser) -> String? {
+        let path = target.resolvingSymlinksInPath().path
+        if path == home.appendingPathComponent("Library/Safari/Bookmarks.plist").resolvingSymlinksInPath().path { return "com.apple.Safari" }
+        guard environment["BOOKMARKBRIDGE_HOME"] != nil, let app = environment["BOOKMARKBRIDGE_SAFARI_APP"],
+              let file = environment["BOOKMARKBRIDGE_SAFARI_BOOKMARKS"],
+              path == URL(fileURLWithPath: file).resolvingSymlinksInPath().path else { return nil }
+        return app
+    }
     /// Separate storage keeps its settings apart too, so pausing or choosing a profile there leaves the person's own copy unchanged.
     static var defaults: UserDefaults {
         guard let home = ProcessInfo.processInfo.environment["BOOKMARKBRIDGE_HOME"] else { return .standard }

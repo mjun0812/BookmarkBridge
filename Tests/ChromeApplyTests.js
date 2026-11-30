@@ -403,8 +403,8 @@ async function testPopupShowsLastCheckAndLastSyncSeparately() {
     checkedAt: 1795238400000, lastSyncedAt: 1795152000000,
   };
   for (const [lang, waiting, noRecord, lastCheck, lastSync] of [
-    ["en", /Quit Safari and keep Chrome open/, "Last sync: No record", "Last check", "Last sync"],
-    ["ja", /Safariを終了し、Chromeを開いたまま/, "最終同期: 記録なし", "最終確認", "最終同期"],
+    ["en", /Writes to Safari when you quit it/, "Last sync: No record", "Last check", "Last sync"],
+    ["ja", /Safariを終了したら書き込みます/, "最終同期: 記録なし", "最終確認", "最終同期"],
   ]) {
     const messages = JSON.parse(fs.readFileSync(`ChromeExtension/_locales/${lang}/messages.json`, "utf8"));
     const elements = new Map(["#send", "#apply", "#status", "#sync-status", "#sync-time", "#check-time"]

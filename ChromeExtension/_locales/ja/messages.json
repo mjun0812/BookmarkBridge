@@ -60,7 +60,7 @@
     "message": "BookmarkBridgeの「同期」のページで、確認が必要なことを確かめてください。"
   },
   "sync_waitingForSafari": {
-    "message": "Safariを終了し、Chromeを開いたまま次の確認を待つか、「同期を確認して反映」を押してください。"
+    "message": "Safariを終了したら書き込みます。Chromeは開いたままにしてください。"
   },
   "sync_waitingForChrome": {
     "message": "Chromeを開いたまま次の確認を待つか、「同期を確認して反映」を押してください。"

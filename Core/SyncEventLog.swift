@@ -183,6 +183,9 @@ enum SyncLogEvent: Codable, Equatable, Sendable {
         case .chromeVerified(let phase): return (String(localized: "Checked the change in Chrome"), phase?.label)
         case .completed: return (String(localized: "Checked the results in both browsers"), nil)
         case .held(.waitingForChrome): return (String(localized: "Waiting for Chrome"), SyncLogReason.waitingForChrome.label)
+        // The reason's own label asks to quit Safari, which suits an edit refused for it but not a sync that waits on its own.
+        case .held(.safariWrite(.safariRunning)):
+            return (String(localized: "Waiting for Safari to quit"), String(localized: "Safari was open, so the write waits until Safari quits."))
         case .held(let reason) where reason.waitsForThePerson: return (String(localized: "Waiting for your review"), reason.label)
         case .held(let reason): return (String(localized: "Waiting to sync"), reason.label)
         case .applyFailed(let reason): return (String(localized: "Sync stopped after an error"), reason.label)

@@ -68,7 +68,6 @@ enum SyncAttention: Equatable {
     case acquisitionReview(BrowserSource, removed: Int, synced: Int?, folders: [String])
     case uncertainCreate
     case syncStopped(reason: String)
-    case quitSafari
     case foldersUnavailable(reason: String)
     /// Chrome now has another root of a kind than the one the last sync used, such as after signing in or out of Chrome,
     /// so sync is off until turned on again.
@@ -107,7 +106,6 @@ enum SyncAttention: Equatable {
         case .acquisitionReview(let browser, _, _, _): String(localized: "Many bookmarks disappeared from \(browser.label)")
         case .uncertainCreate: String(localized: "Check the item created in Chrome")
         case .syncStopped: String(localized: "Sync stopped. Review the details.")
-        case .quitSafari: String(localized: "Quit Safari to continue syncing")
         case .foldersUnavailable: String(localized: "Check your bookmark folders")
         case .chromeRootsChanged: String(localized: "The Chrome folders to sync changed")
         case .conflicts(let count): String(localized: "Conflicts need your choice: \(count)")
@@ -151,7 +149,6 @@ enum SyncAttention: Equatable {
              synced.map { String(localized: "Missing items in the synced bookmarks: \($0).") } ?? String(localized: "Sync is not on for these bookmarks.")]
                 .compactMap { $0 }.joined(separator: " ")
         case .uncertainCreate: nil
-        case .quitSafari: String(localized: "After you quit Safari, sync continues at Chrome’s next check, within about 2 minutes.")
         case .chromeRootsChanged: String(localized: "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Choose Start a New First Sync to start again from a first sync.")
         case .firstSync: String(localized: "Nothing is written to either browser until you choose Start Sync.")
         case .conflicts, .heldChanges, .deletions, .reviewChanges: nil
@@ -210,7 +207,7 @@ enum SyncHistoryStatus: Equatable {
         case "reviewed": self = .closedForReview
         case "prepared":
             switch run.notice {
-            case .failed, .waitingForSafari, .uncertainCreate: self = .stopped
+            case .failed, .uncertainCreate: self = .stopped
             default: self = .waiting
             }
         // `held` is written only when a sync is cancelled.
@@ -391,6 +388,24 @@ enum ChromePairingOutcome: Equatable {
     }
 }
 
+/// A Safari edit made while Safari was open, written once Safari quits.
+struct WaitingSafariEdit {
+    let edit: BookmarkEdit
+    /// The read the edit was made on. The edit is written only while the file still holds it.
+    let observed: BrowserSnapshot
+
+    /// What the edit does once Safari quits. The edit was checked against `observed` before it was kept, so its items are there.
+    var summary: String {
+        func title(_ id: String) -> String { observed.nodes.first { $0.externalID == id }!.displayTitle(in: .safari) }
+        return switch edit {
+        case .delete(let id): String(localized: "Deletes “\(title(id))” when you quit Safari.")
+        case .move(let id, _, _): String(localized: "Moves “\(title(id))” when you quit Safari.")
+        case .createFolder(_, let name):
+            String(localized: "Adds the folder “\(name.trimmingCharacters(in: .whitespacesAndNewlines))” when you quit Safari.")
+        }
+    }
+}
+
 @MainActor
 final class PreviewModel: ObservableObject {
     @Published var safari = SourceViewState()
@@ -442,6 +457,8 @@ final class PreviewModel: ObservableObject {
     @Published var busyApplying = false
     /// The Chrome edit waiting for the extension's checks. Only one at a time, and none survives a relaunch.
     @Published private(set) var chromeEdit: ChromeEdit?
+    /// The Safari edit waiting for Safari to quit. Only one at a time, and none survives a relaunch.
+    @Published private(set) var waitingSafariEdit: WaitingSafariEdit?
     @Published private(set) var paused: Bool
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published var loginError: String?
@@ -456,6 +473,7 @@ final class PreviewModel: ObservableObject {
     private var monitorTask: Task<Void, Never>?
     private var pairingTask: Task<Void, Never>?
     private var wakeObserver: NSObjectProtocol?
+    private var safariQuitObserver: NSObjectProtocol?
     private var safariReadTask: Task<Observation, Error>?
     private var safariGeneration = UUID()
     private var sourceEpoch = UUID()
@@ -524,6 +542,13 @@ final class PreviewModel: ObservableObject {
         wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.wake() }
         }
+        // The same app that keeps the file from being written, so the quit that ends a wait is the one the write checks.
+        let safariApp = BridgePaths.safariApp(guarding: safariURL) ?? "com.apple.Safari"
+        safariQuitObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification,
+                                                                               object: nil, queue: .main) { [weak self] notification in
+            guard (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier == safariApp else { return }
+            Task { @MainActor in await self?.safariQuit() }
+        }
         await refreshChromeProfiles()
         monitorTask = Task { [weak self] in
             while !Task.isCancelled {
@@ -532,6 +557,8 @@ final class PreviewModel: ObservableObject {
                 self.refreshLoginStatus()
                 self.expireChrome()
                 await self.refreshChromeProfiles()
+                // Edits can be made while paused, and a quit noticed while Safari still looked open would otherwise leave the edit waiting.
+                await self.writeWaitingSafariEdit()
                 if !self.paused { await self.refreshSafari() }
             }
         }
@@ -676,6 +703,13 @@ final class PreviewModel: ObservableObject {
         requestChromeCheck()
     }
 
+    /// Writes what waited for Safari to quit. A waiting edit is written here; a waiting sync writes at the extension's check,
+    /// which reads Chrome again first, so Safari is not given changes from a Chrome read that is out of date.
+    func safariQuit() async {
+        await writeWaitingSafariEdit()
+        if canSyncNow { await syncNow() }
+    }
+
     /// When the app last made sure both browsers match: a finished sync, or a sync check that found nothing to change.
     var lastSyncedAt: Date? {
         guard let id = connectedScope?.id else { return nil }
@@ -749,7 +783,6 @@ final class PreviewModel: ObservableObject {
         } else if let pollStatus, pollStatus.phase == .review, !uncertainCreate {
             items.append(.syncStopped(reason: pollStatus.message))
         }
-        if pollStatus?.phase == .waitingForSafari { items.append(.quitSafari) }
         if let syncRootIssue { items.append(.foldersUnavailable(reason: syncRootIssue)) }
         if connectionMatches, chromeRootsChanged { items.append(.chromeRootsChanged) }
         if syncScopeMatches, !paused, approvedRun == nil { items += approvalAttention }
@@ -863,17 +896,22 @@ final class PreviewModel: ObservableObject {
     /// without approval.
     var syncInProgress: Bool {
         guard !paused, syncScopeMatches, chrome.canPreview else { return false }
-        if approvedRun != nil { return !approvedSyncStopped }
+        if approvedRun != nil { return !approvedSyncStopped && !waitingForSafari }
         return applyPlan.map { $0.hasChanges && !needsSyncReview } ?? false
     }
 
-    /// The approved sync waits for Safari to quit or stopped on a failure, as the attention list shows, rather than syncing.
+    /// The approved sync stopped on a failure, as the attention list shows, rather than syncing.
     var approvedSyncStopped: Bool {
-        approvedRun != nil && (syncFailure != nil || pollStatus?.phase == .waitingForSafari || pollStatus?.phase == .review)
+        approvedRun != nil && (syncFailure != nil || pollStatus?.phase == .review)
+    }
+
+    /// A write waits for Safari to quit: an edit made while Safari was open, or an approved sync that reached Safari while it was.
+    var waitingForSafari: Bool {
+        waitingSafariEdit != nil || (approvedRun != nil && syncFailure == nil && pollStatus?.phase == .waitingForSafari)
     }
 
     enum SyncState: Equatable {
-        case paused, off, connecting, stopped, needsAttention, synced(lastSync: Date?), syncing, waitingForChrome
+        case paused, off, connecting, stopped, needsAttention, synced(lastSync: Date?), syncing, waitingForChrome, waitingForSafari
     }
 
     /// How sync is doing apart from anything that needs the person, which the status line shows.
@@ -886,6 +924,7 @@ final class PreviewModel: ObservableObject {
         }
         if approvedSyncStopped { return .stopped }
         if needsAttention { return .needsAttention }
+        if waitingForSafari { return .waitingForSafari }
         if bothBrowsersMatch { return .synced(lastSync: lastSyncedAt) }
         // With Chrome connected, what is left is the app reading Safari or working out the contents.
         if syncInProgress || buildingSyncContents || chrome.canPreview { return .syncing }
@@ -905,6 +944,7 @@ final class PreviewModel: ObservableObject {
             return lastSync.map { String(localized: "Synced · Last sync \($0.shortDisplay)") } ?? String(localized: "Synced")
         case .syncing: return String(localized: "Syncing…")
         case .waitingForChrome: return String(localized: "Waiting for Chrome")
+        case .waitingForSafari: return String(localized: "Will write to Safari when you quit it")
         }
     }
 
@@ -1291,6 +1331,11 @@ final class PreviewModel: ObservableObject {
                     if message.attempt != nil { await restoreApplyState() }
                     return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: .paused)
                 }
+                // A sync would change the Safari tree the waiting edit was made on, and the edit would then be dropped.
+                if waitingSafariEdit != nil {
+                    return encodeSyncResponse(message.requestId, count: tree.nodes.count,
+                                              status: SyncPollStatus(.waitingForSafari, ApplyRunNotice.waitingForSafari.label))
+                }
                 let source: Observation
                 do { source = try await acquireSafari() }
                 catch {
@@ -1319,6 +1364,9 @@ final class PreviewModel: ObservableObject {
                 if let command {
                     syncEvents?.record(.chromeCommand(SyncLogPhase(rawValue: command.phase)), planID: status.planID)
                 }
+                // The check wrote Safari, and the approved sync needs a Chrome read made after that write to go on.
+                // That next check sends a command or finishes, so checks do not keep asking for each other.
+                if command == nil, status.phase == .waitingForChrome, approvedRun != nil { requestChromeCheck() }
                 return encodeSyncResponse(message.requestId, count: tree.nodes.count, status: status, command: command)
             case .snapshot:
                 chrome.phase = .loading
@@ -1686,9 +1734,11 @@ final class PreviewModel: ObservableObject {
     }
 
     /// The inputs for new contents, or nil while they cannot be made: a read is missing or stale, sync is not on for this
-    /// connection, the folders cannot be paired, something else is changing the state, an approved sync is still waiting, or a Chrome edit is being written.
+    /// connection, the folders cannot be paired, something else is changing the state, an approved sync is still waiting, or an
+    /// edit is being written to Chrome or waits for Safari to quit.
     private var syncContentsInputs: SyncContentsInputs? {
-        guard !busyApplying, !paused || pausedContentsRequested, approvedRun == nil, chromeEdit == nil, syncScopeMatches, syncRootIssue == nil,
+        guard !busyApplying, !paused || pausedContentsRequested, approvedRun == nil, chromeEdit == nil, waitingSafariEdit == nil,
+              syncScopeMatches, syncRootIssue == nil,
               safari.canPreview, chrome.canPreview, let scope, let installationID = chromeConnection?.installationID,
               let safari = safari.observation?.current, let chrome = chrome.observation?.current else { return nil }
         return SyncContentsInputs(epoch: sourceEpoch, scope: scope, safari: safari, chrome: chrome, installationID: installationID)
@@ -1840,6 +1890,9 @@ final class PreviewModel: ObservableObject {
         if chromeEdit != nil {
             return browser == .chrome ? String(localized: "Writing the change to Chrome…") : String(localized: "Wait until the change is written to Chrome.")
         }
+        if waitingSafariEdit != nil {
+            return String(localized: "Another change can be made once the change waiting for Safari is written or cancelled.")
+        }
         // While a read waits for confirmation, the page keeps the tree from before the items disappeared.
         if pendingDrop(for: browser) != nil {
             return String(localized: "Many bookmarks disappeared from \(browser.label). Check them on the Sync page before changing bookmarks.")
@@ -1868,7 +1921,8 @@ final class PreviewModel: ObservableObject {
         return browser == .safari ? chromeNode : safariNode
     }
 
-    /// Writes Safari edits at once and queues Chrome edits for the extension's next check. A failure sets `actionError`.
+    /// Writes Safari edits at once, or keeps one until Safari quits, and queues Chrome edits for the extension's next check.
+    /// A failure sets `actionError`.
     func edit(_ edit: BookmarkEdit, in browser: BrowserSource) async {
         if let blocker = editBlocker(browser) {
             actionError = blocker
@@ -1879,7 +1933,7 @@ final class PreviewModel: ObservableObject {
             return
         }
         switch browser {
-        case .safari: await editSafari(edit)
+        case .safari: await editSafari(edit, observed: safari.observation!.current, waits: true)
         case .chrome: editChrome(edit)
         }
     }
@@ -1916,9 +1970,10 @@ final class PreviewModel: ObservableObject {
             : String(localized: "Chrome was not changed, because Chrome changed or the extension did not report. Try again.")
     }
 
-    /// Returns whether Safari was changed.
+    /// Writes `edit`, made on the Safari read `observed`, and returns whether Safari was changed. When Safari is open, an edit
+    /// that `waits` is kept until Safari quits instead of failing.
     @discardableResult
-    private func editSafari(_ edit: BookmarkEdit) async -> Bool {
+    private func editSafari(_ edit: BookmarkEdit, observed: BrowserSnapshot, waits: Bool) async -> Bool {
         busyApplying = true
         // A read that started earlier would save its tree from before the edit after it.
         while let pending = safariReadTask {
@@ -1926,8 +1981,9 @@ final class PreviewModel: ObservableObject {
             await Task.yield()
         }
         do {
-            let observation = try await applyCoordinator!.editSafari(edit, observed: safari.observation!.current)
+            let observation = try await applyCoordinator!.editSafari(edit, observed: observed)
             busyApplying = false
+            waitingSafariEdit = nil
             acceptSafari(observation)
             actionError = nil
             requestChromeCheck()
@@ -1935,6 +1991,18 @@ final class PreviewModel: ObservableObject {
             return true
         } catch {
             busyApplying = false
+            if waits, case SafariWriteError.safariRunning = error {
+                // A waiting edit that finds Safari still open stays as it is, with nothing to report.
+                guard waitingSafariEdit == nil else { return false }
+                waitingSafariEdit = WaitingSafariEdit(edit: edit, observed: observed)
+                actionError = nil
+                // The contents and the last sync check describe Safari before the edit, and nothing syncs until it is written.
+                pollStatus = nil
+                clearSyncContents()
+                return false
+            }
+            let waited = waitingSafariEdit != nil
+            waitingSafariEdit = nil
             syncEvents?.record(.error(.edit, SyncLogReason(error)))
             switch error {
             case SafariWriteError.safariRunning:
@@ -1942,14 +2010,30 @@ final class PreviewModel: ObservableObject {
             case SafariWriteError.staleSnapshot:
                 await refreshSafari()
                 // A read that now waits for confirmation or fails would refuse the edit again, so it is not offered as a retry.
-                actionError = editBlocker(.safari)
-                    ?? String(localized: "Safari changed since it was last read. It was read again, so try again.")
+                actionError = editBlocker(.safari) ?? (waited
+                    ? String(localized: "Safari bookmarks changed while the change waited, so it was not written. Make the change again.")
+                    : String(localized: "Safari changed since it was last read. It was read again, so try again."))
             default:
                 actionError = error.localizedDescription
             }
             rebuildSyncContentsIfNeeded()
             return false
         }
+    }
+
+    /// Writes the edit that waits for Safari to quit, unless Safari is still open. Nothing is written while another task runs,
+    /// since an extension check may be reading or writing Safari.
+    func writeWaitingSafariEdit() async {
+        guard let waiting = waitingSafariEdit, !busyApplying else { return }
+        await editSafari(waiting.edit, observed: waiting.observed, waits: true)
+    }
+
+    /// Drops the edit that waits for Safari to quit, so sync goes on with Safari as it is.
+    func cancelWaitingSafariEdit() {
+        guard waitingSafariEdit != nil, !busyApplying else { return }
+        waitingSafariEdit = nil
+        rebuildSyncContentsIfNeeded()
+        requestChromeCheck()
     }
 
     /// Moves the row at `source` of `rows` to the gap before `destination`, as a drop in the list reports it.
@@ -1988,7 +2072,8 @@ final class PreviewModel: ObservableObject {
             actionError = error.localizedDescription
             return
         }
-        guard await editSafari(.delete(id: item.externalID)) else { return }
+        // Deleting from Safari first relies on Safari failing without changes, so the deletion does not wait for Safari to quit.
+        guard await editSafari(.delete(id: item.externalID), observed: safari.observation!.current, waits: false) else { return }
         deletion.safariDeletion = item.displayTitle(in: .safari)
         chromeEdit = deletion
         pollStatus = nil
@@ -2004,6 +2089,8 @@ final class PreviewModel: ObservableObject {
         pairingTask = nil
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         wakeObserver = nil
+        if let safariQuitObserver { NSWorkspace.shared.notificationCenter.removeObserver(safariQuitObserver) }
+        safariQuitObserver = nil
         safariGeneration = UUID()
         chromeGeneration = UUID()
         server?.stop()
