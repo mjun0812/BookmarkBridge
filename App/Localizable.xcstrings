@@ -3271,6 +3271,16 @@
         }
       }
     },
+    "Show Details…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "詳細を見る…"
+          }
+        }
+      }
+    },
     "Show Differences Only": {
       "localizations": {
         "ja": {

@@ -2157,6 +2157,16 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertNil(target(open, 5, 0))
     }
 
+    func testTreeStartsWithTheTopFolderOpen() throws {
+        let tree = chromeTree(bar: [folderNode("f", "F"), leaf("b1", "B1", "b1")], nested: ["f": [leaf("f1", "F1", "f1")]])
+        let snapshot = try SnapshotStore(url: database).accept(tree, for: chrome).current
+
+        let rows = BookmarkTreeRow.rows(snapshot, expanded: BookmarkTreeRow.initiallyExpanded(snapshot))
+        XCTAssertEqual(rows.map { "\($0.node.externalID)@\($0.depth)" }, ["0@0", "1@1", "2@1", "3@1"],
+                       "the browser's folder lists its folders, whose contents stay hidden")
+        XCTAssertEqual(rows.filter(\.expanded).map(\.node.externalID), ["0"])
+    }
+
     @MainActor
     func testModelEditsSafariAndRebuildsTheContents() async throws {
         let input = try storagePlist()

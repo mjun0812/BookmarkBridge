@@ -33,3 +33,6 @@ jobs:
           node --check ChromeExtension/service-worker.js
           node --check ChromeExtension/popup.js
           node Tests/ChromeApplyTests.js
+      - name: Check that pages hide no content behind disclosures
+        run: |
+          test "$(grep -rnE 'DisclosureGroup|OutlineGroup\(|isExpanded:' App | grep -vc 'DisclosureGroup(isExpanded: \$expanded)')" = 0

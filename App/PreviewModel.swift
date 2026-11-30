@@ -2067,6 +2067,12 @@ struct BookmarkTreeRow: Identifiable, Equatable {
         return rows(below: nil, depth: 0)
     }
 
+    /// The folders open when the tree is first shown: the top folder named after the browser, so the folders inside it
+    /// are listed but stay closed.
+    static func initiallyExpanded(_ snapshot: BrowserSnapshot) -> Set<UUID> {
+        Set(snapshot.nodes.filter { $0.parentID == nil && $0.url == nil }.map(\.id))
+    }
+
     /// Where the row at `source` lands when dropped before the row at `destination`: just below the row above the gap, or
     /// first in it when that row is an open folder. Nil when nothing would change or a folder would go into itself.
     static func moveTarget(_ rows: [BookmarkTreeRow], from source: Int, to destination: Int) -> (parentID: UUID, position: Int)? {

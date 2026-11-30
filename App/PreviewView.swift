@@ -177,8 +177,8 @@ private struct BrowserPane: View {
     /// When set, only the differing items of this browser and their ancestors are shown.
     let diff: CrossBrowserDiff?
     let base: BrowserSource
-    /// The open folders of the full tree, which starts with every folder closed.
-    @State private var expanded: Set<UUID> = []
+    /// The open folders of the full tree. Until the person opens or closes one, only the browser's own folder is open.
+    @State private var expanded: Set<UUID>?
     @State private var deletion: Deletion?
     @State private var newFolderParent: BookmarkNode?
 
@@ -214,10 +214,11 @@ private struct BrowserPane: View {
                         }
                     }
                 } else {
-                    let rows = BookmarkTreeRow.rows(snapshot, expanded: expanded)
+                    let open = expanded ?? BookmarkTreeRow.initiallyExpanded(snapshot)
+                    let rows = BookmarkTreeRow.rows(snapshot, expanded: open)
                     List {
                         ForEach(rows) { row in
-                            outlineRow(row, excluded: exclusions[row.node.externalID] != nil).contextMenu {
+                            outlineRow(row, open: open, excluded: exclusions[row.node.externalID] != nil).contextMenu {
                                 editMenu(row.node, editable: editable, blocker: blocker, bothBlocked: bothBlocked, exclusions: exclusions[row.node.externalID])
                             }
                         }
@@ -253,11 +254,11 @@ private struct BrowserPane: View {
         }
     }
 
-    private func outlineRow(_ row: BookmarkTreeRow, excluded: Bool) -> some View {
+    private func outlineRow(_ row: BookmarkTreeRow, open: Set<UUID>, excluded: Bool) -> some View {
         HStack(spacing: 4) {
             if row.node.url == nil {
                 Button {
-                    if row.expanded { expanded.remove(row.node.id) } else { expanded.insert(row.node.id) }
+                    expanded = row.expanded ? open.subtracting([row.node.id]) : open.union([row.node.id])
                 } label: {
                     Image(systemName: row.expanded ? "chevron.down" : "chevron.right").frame(width: 12)
                 }
@@ -471,6 +472,8 @@ private struct HistoryPage: View {
     @State private var entries: [SyncLogEntry]?
     @State private var loadFailed = false
     @State private var retry = 0
+    /// The sync whose record is open in a sheet. Kept here rather than on its row, which the lazy list may drop.
+    @State private var shownSync: UUID?
 
     private enum Tab { case syncLog, browserChanges }
 
@@ -496,6 +499,11 @@ private struct HistoryPage: View {
                         }
                     }
                 }.padding(20)
+            }
+        }
+        .sheet(isPresented: Binding(get: { shownSync != nil }, set: { if !$0 { shownSync = nil } })) {
+            if let shownSync {
+                SyncHistorySheet(model: model, planID: shownSync, entries: entries ?? []) { self.shownSync = nil }
             }
         }
         // The log keeps loading on either tab, so switching back shows it without waiting.
@@ -536,9 +544,9 @@ private struct HistoryPage: View {
                                 ForEach(Array(day.rows.enumerated()), id: \.element.id) { index, row in
                                     if index > 0 { Divider() }
                                     switch row {
-                                    case .sync(let planID, let date, let status, let events):
+                                    case .sync(let planID, let date, let status, _):
                                         if let run = model.applyHistory.first(where: { $0.id == planID }) {
-                                            SyncHistoryRowView(model: model, run: run, date: date, status: status, events: events)
+                                            SyncHistoryRowView(run: run, date: date, status: status) { shownSync = planID }
                                         }
                                     case .event(let entry, let count, let firstAt): HistoryEventRow(entry: entry, count: count, firstAt: firstAt)
                                     }
@@ -582,52 +590,22 @@ private extension SyncHistoryStatus {
 }
 
 private struct SyncHistoryRowView: View {
-    @ObservedObject var model: PreviewModel
     let run: ApplyPlan
     let date: Date
     let status: SyncHistoryStatus
-    let events: [SyncLogEntry]
+    let showDetails: () -> Void
 
     var body: some View {
-        DisclosureGroup {
-            VStack(alignment: .leading, spacing: 10) {
-                if let message = run.statusDetail { Text(message).foregroundStyle(.secondary) }
-                if let batch = run.sync {
-                    ForEach(BrowserSource.allCases, id: \.self) { destination in
-                        let edits = destination == .safari ? batch.safariEdits : batch.chromeEdits
-                        if !edits.isEmpty {
-                            Text("To \(destination.label)").font(.headline)
-                            EditList(changes: edits, destination: destination)
-                        }
-                    }
-                }
-                if !events.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ForEach(events) { entry in
-                            let text = entry.event.text
-                            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                                Text(entry.date.formatted(date: .omitted, time: .shortened)).monospacedDigit().foregroundStyle(.secondary)
-                                Text(text.title)
-                                if let detail = text.detail { Text(detail).foregroundStyle(.secondary) }
-                            }
-                        }
-                    }.font(.callout)
-                }
-                Button("Export Backup") { Task { await model.exportBackup(run.id) } }
-                DisclosureGroup("Details") { details.padding(.top, 8) }
+        HStack(spacing: 12) {
+            Text(date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+            status.badge
+            if let batch = run.sync {
+                destinationSummary(batch.safariEdits, .safari)
+                destinationSummary(batch.chromeEdits, .chrome)
+                if batch.safariEdits.isEmpty && batch.chromeEdits.isEmpty { Text("No changes").foregroundStyle(.secondary) }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 8)
-        } label: {
-            HStack(spacing: 12) {
-                Text(date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
-                status.badge
-                if let batch = run.sync {
-                    destinationSummary(batch.safariEdits, .safari)
-                    destinationSummary(batch.chromeEdits, .chrome)
-                    if batch.safariEdits.isEmpty && batch.chromeEdits.isEmpty { Text("No changes").foregroundStyle(.secondary) }
-                }
-            }
+            Spacer()
+            Button("Show Details…", action: showDetails)
         }
         .padding(.vertical, 6)
     }
@@ -640,8 +618,74 @@ private struct SyncHistoryRowView: View {
             }
         }
     }
+}
 
-    private var details: some View {
+/// The record of one sync, opened from its row. It looks the sync up each time, so a sync still waiting shows its latest
+/// steps, and the sheet stays empty rather than stale if the record is pruned meanwhile.
+private struct SyncHistorySheet: View {
+    @ObservedObject var model: PreviewModel
+    let planID: UUID
+    let entries: [SyncLogEntry]
+    let close: () -> Void
+
+    var body: some View {
+        let run = model.applyHistory.first { $0.id == planID }
+        let row = model.historyRows(entries).first { if case .sync(planID, _, _, _) = $0 { true } else { false } }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                if case let .sync(_, date, status, _)? = row {
+                    Text(date.formatted(date: .abbreviated, time: .shortened)).font(.title3.weight(.semibold))
+                    status.badge
+                }
+            }
+            .padding(20)
+            Divider()
+            ScrollView {
+                if let run, case let .sync(_, _, _, events)? = row {
+                    record(run, events: events).frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                }
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button("Done", action: close).keyboardShortcut(.defaultAction)
+            }
+            .padding(16)
+        }
+        .frame(minWidth: 620, idealWidth: 760, minHeight: 360, idealHeight: 560)
+    }
+
+    private func record(_ run: ApplyPlan, events: [SyncLogEntry]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let message = run.statusDetail { Text(message).foregroundStyle(.secondary) }
+            if let batch = run.sync {
+                ForEach(BrowserSource.allCases, id: \.self) { destination in
+                    let edits = destination == .safari ? batch.safariEdits : batch.chromeEdits
+                    if !edits.isEmpty {
+                        Text("To \(destination.label)").font(.headline)
+                        EditList(changes: edits, destination: destination)
+                    }
+                }
+            }
+            if !events.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(events) { entry in
+                        let text = entry.event.text
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(entry.date.formatted(date: .omitted, time: .shortened)).monospacedDigit().foregroundStyle(.secondary)
+                            Text(text.title)
+                            if let detail = text.detail { Text(detail).foregroundStyle(.secondary) }
+                        }
+                    }
+                }.font(.callout)
+            }
+            Button("Export Backup") { Task { await model.exportBackup(run.id) } }
+            Text("Details").font(.headline).padding(.top, 8)
+            details(run)
+        }
+    }
+
+    private func details(_ run: ApplyPlan) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(run.held.enumerated()), id: \.offset) { _, reason in Text(reason.label).foregroundStyle(.orange) }
             if let batch = run.sync {
@@ -660,7 +704,6 @@ private struct SyncHistoryRowView: View {
             }
             Text("Plan ID  \(run.id.uuidString)").font(.caption).textSelection(.enabled)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -682,15 +725,6 @@ private struct HistoryEventRow: View {
                     }
                 }
                 if let detail = text.detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
-                // An event of a sync that was never kept, such as a failed approval, still shows which plan it was for.
-                if let planID = entry.planID {
-                    DisclosureGroup("Details") {
-                        Text("Plan ID  \(planID.uuidString)").font(.caption).foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .font(.caption)
-                }
             }
         }
         .padding(.vertical, 8)
@@ -1321,12 +1355,9 @@ private struct SettingsPage: View {
                         Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red)
                     }
                     if let connection = model.chromeConnection {
-                        DisclosureGroup("Details") {
-                            Text("Extension installation ID  \(connection.installationID.uuidString)")
-                                .textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.top, 4)
-                        }
+                        Text("Extension installation ID  \(connection.installationID.uuidString)")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .textSelection(.enabled)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
