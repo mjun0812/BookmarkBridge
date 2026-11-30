@@ -116,6 +116,10 @@ struct SyncPreview: Sendable {
     let excluded: [SyncExcludedItem]
     /// The items that could not be paired and their candidates in the other browser. Their descendants are counted, not listed.
     let unmatched: [SyncUnmatchedItem]
+    /// The items below each root pair that take part in sync, a pair of copies counted once. The root pairs themselves are not counted.
+    let syncedItems: [SyncRoot: Int]
+    /// The sync item IDs each rule leaves out: its matches in either browser and their descendants. Rules can overlap.
+    let excludedByRule: [SyncIgnoreRule: Set<UUID>]
 
     var hasUnresolvedConflicts: Bool { conflicts.contains { $0.choice == nil } }
 }
@@ -518,7 +522,9 @@ enum SyncPlanner {
                                   SyncItem(id: item.id, safariID: lExternal[item.id], chromeID: rExternal[item.id], value: $0)
                               } }, safariEdits: safariEdits, chromeEdits: chromeEdits,
                               preview: SyncPreview(conflicts: sortedConflicts, safariImpact: safariImpact, chromeImpact: chromeImpact,
-                                                   excluded: excludedItems, unmatched: unmatchedItems))
+                                                   excluded: excludedItems, unmatched: unmatchedItems,
+                                                   // skeleton: not implemented
+                                                   syncedItems: [:], excludedByRule: [:]))
         return ApplyPlan(id: UUID(), scope: scope, safari: safari, chrome: chrome, links: links,
                          held: held, requiresLargeApproval: safariImpact.requiresApproval || chromeImpact.requiresApproval, sync: batch)
     }

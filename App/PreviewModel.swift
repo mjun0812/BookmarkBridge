@@ -161,6 +161,26 @@ struct SyncSummary: Equatable {
     var deletions: Int { (safari[.deleted] ?? 0) + (chrome[.deleted] ?? 0) }
 }
 
+/// What the Sync Scope section counts in the current contents. An item is a sync item, so a pair of copies counts once,
+/// and the root pairs themselves are never counted.
+struct SyncScopeCounts: Equatable {
+    /// Items that take part in sync, by root pair.
+    let synced: [SyncRoot: Int]
+    /// Items any rule leaves out.
+    let excluded: Int
+    /// Items each rule leaves out. An item that several rules match counts under each of them.
+    let byRule: [SyncIgnoreRule: Int]
+
+    var syncedTotal: Int { synced.values.reduce(0, +) }
+}
+
+/// A rule that leaves an item out of sync. `direct` is true when the item is the topmost item the rule leaves out in that
+/// browser's read: the folder or bookmark the rule matches, rather than something inside a matching folder.
+struct ItemExclusion: Equatable {
+    let rule: SyncIgnoreRule
+    let direct: Bool
+}
+
 /// How an approved sync stands, in the words History uses.
 enum SyncHistoryStatus: Equatable {
     case synced, waiting, stopped, cancelled, closedForReview
@@ -1457,6 +1477,65 @@ final class PreviewModel: ObservableObject {
         return SyncRoot.allCases.flatMap { root in
             ([[]] + (paths[root] ?? []).sorted { $0.lexicographicallyPrecedes($1) }).map { SyncIgnoreRule.folder(root, $0) }
         }
+    }
+
+    /// The counts the Sync Scope section shows, from the current contents of the saved scope and rules, or nil while there are none.
+    var syncScopeCounts: SyncScopeCounts? {
+        fatalError("skeleton: not implemented")
+    }
+
+    /// The rule that Don’t Sync adds for `node`: a folder rule for a folder, a URL rule for a bookmark, or nil outside the synced folders.
+    func exclusionRule(for node: BookmarkNode, in browser: BrowserSource) -> SyncIgnoreRule? {
+        guard let snapshot = (browser == .safari ? safari : chrome).observation?.current,
+              let roots = try? SyncRoot.nodes(in: snapshot) else { return nil }
+        let rootPairs = Dictionary(uniqueKeysWithValues: roots.map { ($1.id, $0) })
+        let byID = Dictionary(uniqueKeysWithValues: snapshot.nodes.map { ($0.id, $0) })
+        var path: [String] = [], current = node
+        while true {
+            if let root = rootPairs[current.id] { return node.url.map(SyncIgnoreRule.url) ?? .folder(root, path) }
+            guard let parent = current.parentID.flatMap({ byID[$0] }) else { return nil }
+            path.insert(current.title, at: 0)
+            current = parent
+        }
+    }
+
+    /// The external IDs of the items in `browser`'s latest read that the saved rules leave out, each with those rules in rule order.
+    /// The rules are matched against the read itself, so the marks also show while there are no sync contents.
+    func excludingRules(in browser: BrowserSource) -> [String: [ItemExclusion]] {
+        guard let scope, let rules = scope.ignore?.rules, !rules.isEmpty,
+              let snapshot = (browser == .safari ? safari : chrome).observation?.current,
+              let roots = try? SyncRoot.nodes(in: snapshot) else { return [:] }
+        // Folder rules follow titles down from the fixed root pair IDs, so the read's root items take those IDs, as in a sync plan.
+        let ids = Dictionary(uniqueKeysWithValues: roots.map { ($1.id, $0.id) })
+        var nodes = Dictionary(uniqueKeysWithValues: roots.map { ($0.id, $1) })
+        var tree = Dictionary(uniqueKeysWithValues: roots.map { root, node in
+            (root.id, SyncValue(title: node.title, url: nil, parent: scope.id, position: 0))
+        })
+        for node in roots.values.flatMap({ ChromePlanner.descendants($0, in: snapshot) }) {
+            nodes[node.id] = node
+            tree[node.id] = SyncValue(title: node.title, url: node.url, parent: ids[node.parentID!] ?? node.parentID!, position: node.position)
+        }
+        let children = Dictionary(grouping: tree.keys, by: { tree[$0]!.parent })
+        var result: [String: [ItemExclusion]] = [:]
+        for rule in rules {
+            let matches = SyncIgnoreMatcher([rule]).matches(in: tree)
+            var pending = Array(matches), inside: Set<UUID> = []
+            while let id = pending.popLast() {
+                for child in children[id, default: []] where inside.insert(child).inserted { pending.append(child) }
+            }
+            for id in matches { result[nodes[id]!.externalID, default: []].append(ItemExclusion(rule: rule, direct: true)) }
+            for id in inside { result[nodes[id]!.externalID, default: []].append(ItemExclusion(rule: rule, direct: false)) }
+        }
+        return result
+    }
+
+    /// Why Don’t Sync cannot be chosen for `node`, or nil. The current contents set aside an item that can’t be matched,
+    /// with everything inside it, and rules do not apply there.
+    func exclusionBlocker(for node: BookmarkNode, in browser: BrowserSource) -> String? {
+        guard applyPlan?.sync?.items.contains(where: { $0.unmatched == true && $0.externalID(in: browser) == node.externalID }) == true else {
+            return nil
+        }
+        return String(localized: "Items that can’t be matched, and the items inside them, can’t be left out of sync.")
     }
 
     func addIgnorePattern(_ pattern: String) async -> Bool {

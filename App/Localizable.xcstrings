@@ -1821,6 +1821,16 @@
         }
       }
     },
+    "Don’t Sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期しないようにする"
+          }
+        }
+      }
+    },
     "Enter a domain (such as *.example.com) or a URL with a scheme (such as https://example.com/private/*).": {
       "localizations": {
         "ja": {
@@ -2171,6 +2181,16 @@
         }
       }
     },
+    "Items that can’t be matched, and the items inside them, can’t be left out of sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応付けを決められない項目と、その中の項目は、同期しないようにできません。"
+          }
+        }
+      }
+    },
     "Items that can’t be matched: %lld": {
       "localizations": {
         "ja": {
@@ -2437,6 +2457,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期しているプロファイルの拡張から連絡がありません"
+          }
+        }
+      }
+    },
+    "Not Synced": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期しない"
           }
         }
       }
@@ -3301,6 +3331,16 @@
         }
       }
     },
+    "Sync Again": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期に戻す"
+          }
+        }
+      }
+    },
     "Sync Log": {
       "localizations": {
         "ja": {
@@ -3537,6 +3577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "「%@」と同期します。最初の同期からやり直し、除外ルールは引き継ぎません。"
+          }
+        }
+      }
+    },
+    "Sync “%@” Again": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」を同期に戻す"
           }
         }
       }

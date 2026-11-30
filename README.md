@@ -187,6 +187,18 @@ An edit only changes the browser’s bookmarks. It does not change the sync rule
 
 **Delete from Both Browsers…** appears only for an item that the current sync contents pair with an item in the other browser. Before the first sync, the pairs come from the first sync’s contents. When there are no sync contents, for example while paused before **Check Current Contents** is clicked, it does not appear. For a folder, the confirmation shows how many items the folder holds in each browser. The app first makes sure Chrome can take the deletion, then deletes the item from Safari, and then writes the deletion to Chrome at the extension’s next check. When the Safari deletion fails, neither browser changes. An item deleted from both browsers does not appear in the first sync’s contents before the first sync. After the first sync starts, the next sync finds both browsers matching without asking you to approve a deletion. When writing to Chrome stops after the item was deleted from Safari, the app names the item and asks you to delete it in the Chrome pane with **Delete from Chrome…**.
 
+The right-click menu can also leave items out of sync. Right-clicking a root that sync uses or an item below it shows **Don’t Sync**, also while **Show Differences Only** is on. For a folder, it adds an exclusion rule for that folder, with the root pair and folder names as that pane’s browser has them. For a root, the rule is for the root pair. For a bookmark, it adds a URL rule that matches the complete stored URL, so other bookmarks with the same URL stop syncing in both browsers too. The rules added this way also appear in the list of exclusion rules.
+
+Items that a saved exclusion rule matches appear in dimmed text with a **Not Synced** tag. The tags come from matching the saved rules against each browser’s latest read, so they also show while there are no sync contents, for example while sync is paused. Right-clicking a tagged row shows, in place of **Don’t Sync**, one item for each rule that leaves the row out, which removes that rule. On the item the rule matches, it reads **Sync Again**. On an item inside a matching folder, it reads **Sync “<rule name>” Again**, and choosing it brings the whole folder back into sync.
+
+**Don’t Sync** and **Sync Again** cannot be chosen in these cases:
+
+- Chrome is not connected yet, so no sync scope has been saved.
+- An approved sync is still waiting.
+- The app is busy with another task.
+
+**Don’t Sync** also cannot be chosen for an item that the current sync contents can’t match, or an item inside one, and the menu says why. After an exclusion rule changes, the app works as described in [Exclusion rules](#exclusion-rules).
+
 ## Syncing all bookmarks
 
 Sync covers every folder and bookmark under these two root pairs.
@@ -231,7 +243,7 @@ If that happens, use the affected item and temporary title shown in **Needs Your
 
 ### Exclusion rules
 
-Once the first sync appears, set exclusion rules under **Sync Scope** on the **Settings** page. **Sync Scope** shows the folders sync pairs, Safari Favorites with the Chrome bookmarks bar and the Safari Bookmarks Menu with Chrome Other bookmarks, with the exclusion rules below them. Choose a folder or enter a URL or domain pattern. Click **Add** to save it or **Delete** beside a rule to remove it.
+Once the first sync appears, set exclusion rules under **Sync Scope** on the **Settings** page. **Sync Scope** shows the folders sync pairs, Safari Favorites with the Chrome bookmarks bar and the Safari Bookmarks Menu with Chrome Other bookmarks, with the exclusion rules below them. Choose a folder or enter a URL or domain pattern. Click **Add** to save it or **Delete** beside a rule to remove it. Folders and bookmarks can also be left out with **Don’t Sync** in the right-click menu on the **Bookmarks** page, as described in [Editing bookmarks](#editing-bookmarks). To remove a rule there, right-click a row tagged **Not Synced** and choose **Sync Again**.
 Complete or cancel the approved plan before editing rules. The app makes the sync contents again after each change. Expand **Excluded Items** under **Details** in the contents to see the path and URL for each browser. Approve the new contents with **Approve and Sync** and let the sync complete to resume automatic sync.
 
 A folder rule names a root pair followed by folder names below it. It excludes the matching folders and all their descendants. A rule for `Favorites / Bookmarks Bar / Work / Drafts` excludes the `Drafts` folder within `Work` directly under Favorites and the bookmarks bar in both browsers. Folders with the same names under the Bookmarks Menu and Other bookmarks are not excluded. All folders with the same path are excluded.
@@ -240,7 +252,7 @@ The folder choices also include each root pair itself. Choosing a root pair excl
 
 A URL rule begins with a scheme, as in `https://example.com/private/*`. It matches the complete stored URL and is case-sensitive. The wildcard `*` matches zero or more characters. Domain rules match the URL’s lowercased host name. `example.com` matches only that domain, and `*.example.com` matches subdomains such as `news.example.com`.
 
-If a paired item matches a rule in one browser, both copies are excluded. If only one item of a newly paired pair matches a rule, both items are excluded without a conflict, and the other item is not added to the other browser either. Each browser keeps its own copy, and changes to excluded items stay local. A plan is put on hold if it would delete, move, or rename a folder containing excluded items.
+If a paired item matches a rule in one browser, both copies are excluded. If only one item of a newly paired pair matches a rule, both items are excluded without a conflict, and the other item is not added to the other browser either. Each browser keeps its own copy, and changes to excluded items stay local. A plan is put on hold if it would delete, move, or rename a folder containing excluded items. The **Not Synced** tags on the **Bookmarks** page come from matching the rules in each browser separately. So when the two copies of a pair have different names or URLs, only the copy that matches a rule is tagged. Rules are not applied inside items that can’t be matched, but items there that match a URL or domain rule are still tagged.
 
 When you remove a rule or an item no longer matches in either browser, the app compares the current state of items returning to sync. A copy present in only one browser is a candidate for addition. If both copies have different values, check the conflict in **Needs Your Attention**. After removing a rule, every non-excluded item present on only one side is a candidate for addition. This preserves items whose other copy disappeared while excluded.
 
