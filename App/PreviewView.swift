@@ -840,7 +840,7 @@ private struct SyncPage: View {
                     .disabled(!model.canToggleSync)
             }
             // An unverified Chrome creation is closed from its sheet instead, which records what the person found.
-            if model.applyHistory.contains(where: { $0.status == "prepared" }), !model.approvedSyncAwaitsCreateReview {
+            if model.approvedRun != nil, !model.approvedSyncAwaitsCreateReview {
                 Button("Cancel Approved Sync", role: .destructive) { Task { await model.cancelSync() } }
                     .disabled(model.busyApplying)
             }
@@ -985,7 +985,7 @@ private struct AttentionList: View {
     @ViewBuilder private func summary(_ item: SyncAttention) -> some View {
         switch item {
         case .uncertainCreate:
-            if let batch = model.applyHistory.first(where: { $0.status == "prepared" })?.sync, let command = batch.chromePending {
+            if let batch = model.approvedRun?.sync, let command = batch.chromePending {
                 Text("Affected item  \(batch.chromeEdits[batch.chromeIndex].path)")
                 Text("Temporary title  \(command.title)")
             }
@@ -1193,7 +1193,7 @@ private struct SyncSheetView: View {
         case .deletions: deletions
         case .unmatched: unmatched
         case .uncertainCreate:
-            if let run = model.applyHistory.first(where: { $0.status == "prepared" }), let batch = run.sync, let command = batch.chromePending {
+            if let run = model.approvedRun, let batch = run.sync, let command = batch.chromePending {
                 UncertainCreateReview(model: model, run: run, edit: batch.chromeEdits[batch.chromeIndex], command: command)
                     .id(command.operationID)
             }
@@ -1505,7 +1505,7 @@ private struct IgnoreRulesView: View {
                         .accessibilityLabel(String(localized: "Sync “\(rule.label)” Again"))
                 }
             }
-            if model.applyHistory.contains(where: { $0.status == "prepared" }) {
+            if model.approvedRun != nil {
                 Text("You can change what is left out of sync once the approved sync finishes or you cancel it.")
                     .foregroundStyle(.secondary)
             }

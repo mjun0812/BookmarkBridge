@@ -691,7 +691,7 @@ final class PreviewModel: ObservableObject {
         return scope
     }
 
-    private var approvedRun: ApplyPlan? { applyHistory.first { $0.status == "prepared" } }
+    var approvedRun: ApplyPlan? { applyHistory.first { $0.status == "prepared" } }
 
     /// The approved sync waits for the person to check a Chrome creation the extension could not confirm.
     var approvedSyncAwaitsCreateReview: Bool {
