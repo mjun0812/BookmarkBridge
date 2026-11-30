@@ -2909,6 +2909,153 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    func testSyncScopeIsItsOwnPage() async throws {
+        XCTAssertEqual(WindowPage.allCases, [.sync, .scope, .bookmarks, .history, .settings])
+        let (model, _, _) = try syncModel(safari: safariSample())
+        XCTAssertEqual(model.page, .sync)
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        try await sendChrome(chromeSample(removing: ["9"]), to: model, installationID: identity)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.attention.first, .deletions(1))
+        model.page = .scope
+        model.performStatusLineAction()
+        XCTAssertEqual(model.page, .sync)
+    }
+
+    @MainActor
+    func testConflictSheetAdvancesToTheNextConflictAndClosesAfterTheLast() async throws {
+        let (model, input, _) = try syncModel(safari: safariSample(menu: [safariLeaf("m1", "First", "https://first.test/"),
+                                                                           safariLeaf("m2", "Second", "https://second.test/")]))
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(other: [chromeLeaf("20", "First", "https://first.test/"),
+                                                                     chromeLeaf("21", "Second", "https://second.test/", index: 1)]),
+                                  installationID: identity)
+        try safariSample(menu: [safariLeaf("m1", "Safari first", "https://first.test/"),
+                                safariLeaf("m2", "Safari second", "https://second.test/")]).write(to: input)
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(other: [chromeLeaf("20", "Chrome first", "https://first.test/"),
+                                                  chromeLeaf("21", "Chrome second", "https://second.test/", index: 1)]),
+                             to: model, .snapshot, installationID: identity)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.attention, [.conflicts(2)])
+        XCTAssertEqual(SyncAttention.conflicts(2).sheet, .conflicts)
+        let conflicts = try XCTUnwrap(model.applyPlan?.sync?.preview?.conflicts)
+        XCTAssertEqual(conflicts.count, 2)
+
+        model.openSheet(.conflicts)
+        XCTAssertEqual(model.sheet, .conflicts)
+        let first = try XCTUnwrap(model.conflictToChoose)
+        XCTAssertEqual(first.id, conflicts[0].id)
+        model.chooseConflict(first.id, browser: .chrome)
+        XCTAssertEqual(model.sheet, .conflicts)
+        let second = try XCTUnwrap(model.conflictToChoose)
+        XCTAssertNotEqual(second.id, first.id)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.sheet, .conflicts)
+        XCTAssertEqual(model.conflictToChoose?.id, second.id)
+        model.chooseConflict(second.id, browser: .safari)
+        XCTAssertNil(model.sheet)
+        await model.syncContentsSettled()
+        XCTAssertNil(model.sheet)
+        XCTAssertNil(model.conflictToChoose)
+    }
+
+    @MainActor
+    func testSheetOpensOnlyWithItsItemAndClosesWhenTheItemLeaves() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.attention, [.firstSync])
+        XCTAssertEqual(SyncAttention.firstSync.sheet, .contents)
+        model.openSheet(.contents)
+        XCTAssertEqual(model.sheet, .contents)
+        model.sheet = nil
+        await model.approveSync()
+        let finished = try await sendChrome(chromeSample(), to: model, installationID: identity)
+        XCTAssertEqual(finished.syncPhase, .synced)
+        await model.syncContentsSettled()
+
+        XCTAssertEqual(model.applyPlan?.sync?.deletes, false)
+        model.openSheet(.deletions)
+        XCTAssertNil(model.sheet)
+        try await sendChrome(chromeSample(removing: ["9"]), to: model, .snapshot, installationID: identity)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.attention.first, .deletions(1))
+        XCTAssertEqual(SyncAttention.deletions(1).sheet, .deletions)
+        model.openSheet(.deletions)
+        XCTAssertEqual(model.sheet, .deletions)
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
+        await model.syncContentsSettled()
+        XCTAssertNotNil(model.applyPlan)
+        XCTAssertEqual(model.applyPlan?.sync?.deletes, false)
+        XCTAssertNil(model.sheet)
+    }
+
+    @MainActor
+    func testUncertainCreateSheetClosesOnceTheFindingsAreRecorded() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample(menu: [safariLeaf("safari-only", "Safari only", "https://safari-only.test/")]))
+        let identity = UUID()
+        let chrome = try chromeSample()
+        try await approveFirstSync(model, chrome: chrome, installationID: identity)
+        let dispatched = try await sendChrome(chrome, to: model, installationID: identity)
+        let create = try XCTUnwrap(dispatched.command)
+        try await sendChrome(chrome, to: model, installationID: identity, attempt: ApplyAttempt(operationID: create.operationID, phase: "create"))
+        XCTAssertEqual(model.attention, [.uncertainCreate])
+        XCTAssertEqual(SyncAttention.uncertainCreate.sheet, .uncertainCreate)
+        model.openSheet(.uncertainCreate)
+        XCTAssertEqual(model.sheet, .uncertainCreate)
+        let run = try XCTUnwrap(model.applyHistory.first { $0.status == "prepared" })
+        await model.closeUncertainCreate(runID: run.id, operationID: create.operationID, finding: "Found the item and kept it.")
+        XCTAssertNil(model.actionError)
+        XCTAssertNil(model.sheet)
+    }
+
+    @MainActor
+    func testSheetStaysOpenWhenAPollRebuildsTheContents() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        try await sendChrome(chromeSample(removing: ["9"]), to: model, installationID: identity)
+        await model.syncContentsSettled()
+        model.openSheet(.deletions)
+        XCTAssertEqual(model.sheet, .deletions)
+        // The check accepts the new Chrome read while it is applying, which drops the contents until it ends.
+        let response = try await sendChrome(chromeSample(other: [chromeLeaf("20", "New", "https://new.test/")], removing: ["9"]),
+                                            to: model, installationID: identity)
+        XCTAssertEqual(response.syncPhase, .waitingForApproval)
+        XCTAssertEqual(model.sheet, .deletions)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.sheet, .deletions)
+        XCTAssertEqual(model.applyPlan?.sync?.deletes, true)
+    }
+
+    @MainActor
+    func testSheetClosesWhenTheContentsWillNotBeRebuilt() async throws {
+        let (paused, _, _) = try syncModel(safari: safariSample())
+        let pausedIdentity = UUID()
+        try await finishFirstSync(paused, chrome: chromeSample(), installationID: pausedIdentity)
+        try await sendChrome(chromeSample(removing: ["9"]), to: paused, .snapshot, installationID: pausedIdentity)
+        await paused.syncContentsSettled()
+        paused.openSheet(.deletions)
+        XCTAssertEqual(paused.sheet, .deletions)
+        await paused.setPaused(true)
+        XCTAssertNil(paused.sheet)
+
+        let (stale, _, _) = try syncModel(safari: safariSample())
+        let staleIdentity = UUID()
+        try await finishFirstSync(stale, chrome: chromeSample(), installationID: staleIdentity)
+        try await sendChrome(chromeSample(removing: ["9"]), to: stale, .snapshot, installationID: staleIdentity)
+        await stale.syncContentsSettled()
+        stale.openSheet(.deletions)
+        XCTAssertEqual(stale.sheet, .deletions)
+        stale.expireChrome(now: Date().addingTimeInterval(301))
+        XCTAssertNil(stale.sheet)
+    }
+
+    @MainActor
     func testStableReadDoesNotRebuildTheContents() async throws {
         let (model, _, _) = try syncModel(safari: safariSample())
         let identity = UUID()

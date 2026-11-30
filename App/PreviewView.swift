@@ -5,6 +5,7 @@ private extension WindowPage {
     var title: LocalizedStringKey {
         switch self {
         case .sync: "Sync"
+        case .scope: "Sync Scope"
         case .bookmarks: "Bookmarks"
         case .history: "History"
         case .settings: "Settings"
@@ -14,6 +15,7 @@ private extension WindowPage {
     var icon: String {
         switch self {
         case .sync: "arrow.triangle.2.circlepath"
+        case .scope: "folder.badge.gearshape"
         case .bookmarks: "book"
         case .history: "clock"
         case .settings: "gearshape"
@@ -38,6 +40,7 @@ struct PreviewView: View {
                 ActionErrorBar(model: model)
                 switch model.page {
                 case .sync: SyncPage(model: model)
+                case .scope: SyncScopePage(model: model)
                 case .bookmarks: BookmarksPage(model: model, differencesOnly: $differencesOnly, base: $base)
                 case .history: HistoryPage(model: model)
                 case .settings: SettingsPage(model: model)
@@ -45,7 +48,7 @@ struct PreviewView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        // The sync, history, and settings pages show the saved plans and scope, so reload them whenever one of them opens.
+        // Every page but Bookmarks shows the saved plans or scope, so reload them whenever one of those opens.
         .task(id: model.page) {
             guard model.page != .bookmarks else { return }
             await model.restoreApplyState()
@@ -751,225 +754,159 @@ private struct SyncPage: View {
     @ObservedObject var model: PreviewModel
 
     var body: some View {
-        // An unverified Chrome creation is reviewed in the attention list instead.
-        let approved = model.applyHistory.first { $0.status == "prepared" }
-        let uncertainCreate = approved?.sync.map { $0.uncertainCreateAttempt != nil && $0.chromePending != nil } == true
-        let canCancel = approved != nil && !uncertainCreate
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 16) {
-                // The Syncing box already says when Chrome syncs, so the note stands alone only while nothing shows it.
-                readStatus(showsNextCheck: model.syncState == .waitingForChrome || (model.syncState == .syncing && !model.syncInProgress))
-                syncSwitch
-                if model.paused { pausedContents }
-                if model.syncInProgress || canCancel { syncing(canCancel: canCancel) }
+            VStack(alignment: .leading, spacing: 24) {
+                header
+                if model.paused, let summary = model.syncSummary { pausedContents(summary) }
                 AttentionList(model: model)
-                SyncScopeSection(model: model)
-            }.padding(20)
+                ScopeSummary(model: model)
+            }
+            .padding(20)
         }
+        .sheet(item: $model.sheet) { SyncSheetView(model: model, sheet: $0) }
     }
 
-    private func readStatus(showsNextCheck: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 24) {
-                ForEach(BrowserSource.allCases, id: \.self) { source in
-                    let state = source == .safari ? model.safari : model.chrome
-                    HStack(spacing: 6) {
-                        Text(source.label).fontWeight(.semibold)
-                        Image(systemName: state.summaryIcon).foregroundStyle(state.summaryColor)
-                        Text(state.summary).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            if showsNextCheck {
-                Text("Sync with Chrome runs at the extension’s next check, within about 2 minutes.")
-                    .font(.callout).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var syncSwitch: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Sync").font(.title2.weight(.semibold))
-                Text(switchStatus).foregroundStyle(.secondary)
-                if let deviceOnly = model.chromeDeviceOnlyItems {
-                    Text("Syncing the Chrome bookmarks saved to your Google Account. \(deviceOnly) items saved only on this device are not synced.")
+    private var header: some View {
+        HStack(alignment: .top, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(model.statusLine).font(.title2.weight(.semibold))
+                if let guidance { Text(guidance).foregroundStyle(.secondary) }
+                if model.chromeDeviceOnlyItems != nil, !model.syncStarted {
+                    Text("To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then choose Start Sync. If you start sync first, Chrome may show the same bookmarks twice.")
                         .font(.callout).foregroundStyle(.secondary)
-                    if !model.syncStarted {
-                        Text("To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then choose Start Sync. If you start sync first, Chrome may show the same bookmarks twice.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
+                }
+                readStatus
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            actions
+        }
+    }
+
+    private var readStatus: some View {
+        HStack(spacing: 20) {
+            ForEach(BrowserSource.allCases, id: \.self) { source in
+                let state = source == .safari ? model.safari : model.chrome
+                HStack(spacing: 5) {
+                    Text(source.label).fontWeight(.semibold)
+                    Image(systemName: state.summaryIcon).foregroundStyle(state.summaryColor)
+                    Text(state.summary).foregroundStyle(.secondary)
                 }
             }
-            Spacer()
+        }
+        .font(.callout)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 12) {
             // Before the first sync starts there is nothing to pause, and Start Sync is what starts it.
             if model.showsSyncSwitch {
                 Toggle("Sync", isOn: Binding(get: { model.syncIsOn }, set: { on in Task { await model.setSyncOn(on) } }))
                     .toggleStyle(.switch).labelsHidden()
                     .disabled(!model.canToggleSync)
             }
+            // An unverified Chrome creation is closed from its sheet instead, which records what the person found.
+            if model.applyHistory.contains(where: { $0.status == "prepared" }), !model.approvedSyncAwaitsCreateReview {
+                Button("Cancel Approved Sync", role: .destructive) { Task { await model.cancelSync() } }
+                    .disabled(model.busyApplying)
+            }
+            if model.paused {
+                Button("Check Current Contents") { Task { await model.checkContentsWhilePaused() } }
+                    .disabled(model.buildingSyncContents || model.busyApplying)
+                if model.buildingSyncContents { ProgressView().controlSize(.small) }
+                if model.pausedContentsWaitForChrome {
+                    Text("Waiting for Chrome’s next read, within about 2 minutes.").foregroundStyle(.secondary)
+                }
+            }
+            // The contents are approved as a whole, so one button covers every item that asks for approval.
+            if model.needsSyncReview, !model.paused {
+                Button(model.applyPlan?.sync?.initial == true ? LocalizedStringKey("Start Sync") : "Approve and Sync") {
+                    Task { await model.approveSync() }
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .disabled(!model.canApproveSync)
+            }
         }
     }
 
-    private var switchStatus: String {
+    /// What to do now, or what the app does next. The status line above it already says how sync stands.
+    private var guidance: String? {
+        if model.paused { return String(localized: "Nothing is written to either browser.") }
         switch model.syncSetupState {
         case .connecting(let profile):
-            return String(localized: "Connecting to Chrome… Chrome opens a tab in the “\(profile)” profile, and the tab closes on its own once connected.")
+            return String(localized: "Chrome opens a tab in the “\(profile)” profile, and the tab closes on its own once connected.")
         case .waitingForChrome(let profile):
             return String(localized: "Waiting for word from the Chrome extension in “\(profile)”. Open this profile in Chrome.")
-        case .reviewFirstSync: return String(localized: "Review the first sync and choose Start Sync.")
-        case .foldersChanged: return String(localized: "Sync is stopped. See Needs Your Attention below.")
-        case .needsAttention: return String(localized: "See Needs Your Attention below.")
-        case nil: break
+        default: break
         }
+        if model.needsSyncReview {
+            if let approvalBlocker { return approvalBlocker }
+            if model.applyPlan?.sync?.initial == true { return String(localized: "Nothing is written to either browser until you choose Start Sync.") }
+            if model.applyPlan?.sync?.safariEdits.isEmpty == false { return String(localized: "Changes to Safari are written while Safari is closed.") }
+            return nil
+        }
+        if model.needsAttention { return String(localized: "See Needs Your Attention below.") }
         return switch model.syncState {
-        case .paused: String(localized: "Sync is paused")
-        case .off: String(localized: "Sync is off")
-        case .connecting: String(localized: "Connecting to Chrome…")
-        case .stopped: String(localized: "Stopped. See Needs Your Attention below.")
-        case .needsAttention: String(localized: "See Needs Your Attention below.")
-        case .synced(let lastSync): lastSync.map { String(localized: "Last sync  \($0.shortDisplay)") } ?? String(localized: "Synced")
-        case .syncing: String(localized: "Syncing…")
-        case .waitingForChrome: String(localized: "Waiting for Chrome")
+        case .syncing: String(localized: "Changes are synced at Chrome’s next check, within about 2 minutes.")
+        case .waitingForChrome: String(localized: "Sync with Chrome runs at the extension’s next check, within about 2 minutes.")
+        default: nil
         }
     }
 
-    private var pausedContents: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Sync is paused. Nothing is written to either browser.")
-                if model.applyPlan != nil {
-                    SyncContentsView(model: model, showsRecoveryIDs: true)
-                    if let summary = model.syncSummary { pendingReviews(summary) }
-                    Text("When you turn sync back on, these contents are synced. Deletions and conflicts still need your review then.")
-                        .foregroundStyle(.secondary)
-                }
-                HStack {
-                    Button("Check Current Contents") { Task { await model.checkContentsWhilePaused() } }
-                        .disabled(model.buildingSyncContents || model.busyApplying)
-                    if model.buildingSyncContents { ProgressView().controlSize(.small) }
-                    if model.pausedContentsWaitForChrome {
-                        Text("Waiting for Chrome’s next read, within about 2 minutes.").foregroundStyle(.secondary)
-                    }
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading)
+    /// Why the approval button cannot be chosen yet.
+    private var approvalBlocker: String? {
+        guard let plan = model.applyPlan, let batch = plan.sync, let preview = batch.preview else { return nil }
+        if model.buildingSyncContents { return String(localized: "Updating the contents…") }
+        if model.busyApplying || model.safari.phase == .loading || model.chrome.phase == .loading {
+            return String(localized: "Reading the browsers…")
         }
+        if preview.hasUnresolvedConflicts { return String(localized: "Choose which version to keep for each conflict.") }
+        if !plan.held.isEmpty { return String(localized: "Fix the items in Needs Your Attention to sync.") }
+        if batch.deletes, !model.deletesApproved { return String(localized: "Review the deletions and approve them.") }
+        return nil
     }
 
-    /// What will ask for review once sync resumes, listed without actions because paused contents cannot be approved.
-    @ViewBuilder private func pendingReviews(_ summary: SyncSummary) -> some View {
-        let counts = [(summary.conflicts, String(localized: "Conflicts: \(summary.conflicts)")),
-                      (summary.held, String(localized: "Changes to fix: \(summary.held)")),
-                      (summary.deletions, String(localized: "Deletions: \(summary.deletions)"))].filter { $0.0 > 0 }
-        if !counts.isEmpty {
-            HStack(spacing: 16) {
-                ForEach(counts, id: \.1) { Label($0.1, systemImage: "exclamationmark.triangle") }
-            }.foregroundStyle(.orange)
-        }
-    }
-
-    /// While an approved sync is stopped, Needs Your Attention says why, so only the way to cancel it stays here.
-    private func syncing(canCancel: Bool) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                if !model.approvedSyncStopped {
-                    Label("Syncing…", systemImage: "arrow.triangle.2.circlepath").font(.headline)
-                    Text("Changes are synced at Chrome’s next check, within about 2 minutes.")
-                        .foregroundStyle(.secondary)
-                }
-                if canCancel {
-                    DisclosureGroup("Details") {
-                        Button("Cancel Approved Sync", role: .destructive) { Task { await model.cancelSync() } }
-                            .disabled(model.busyApplying)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.top, 4)
-                    }
-                }
-            }.frame(maxWidth: .infinity, alignment: .leading)
+    /// What will sync once sync resumes, without actions, because paused contents cannot be approved.
+    private func pausedContents(_ summary: SyncSummary) -> some View {
+        let reviews = [(summary.conflicts, String(localized: "Conflicts: \(summary.conflicts)")),
+                       (summary.held, String(localized: "Changes to fix: \(summary.held)")),
+                       (summary.deletions, String(localized: "Deletions: \(summary.deletions)"))].filter { $0.0 > 0 }
+        return GroupBox {
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text("Contents to Sync When Resumed").fontWeight(.semibold)
+                DestinationCounts(summary: summary)
+                ForEach(reviews, id: \.1) { Label($0.1, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                Spacer(minLength: 0)
+                Button("Show Contents…") { model.openSheet(.contents) }
+                    .disabled(!model.canOpenSheet(.contents))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
 
-/// The summary of the current sync contents, with the full list and the details behind disclosures.
-private struct SyncContentsView: View {
-    @ObservedObject var model: PreviewModel
-    var showsRecoveryIDs = false
+/// What the contents change in each browser, by kind.
+private struct DestinationCounts: View {
+    let summary: SyncSummary
+    /// Shown for a first sync, whose contents also pair the items both browsers already have.
+    var alreadyInBoth: Int?
 
     var body: some View {
-        if let plan = model.applyPlan, let batch = plan.sync, let preview = batch.preview, let summary = model.syncSummary {
-            VStack(alignment: .leading, spacing: 8) {
-                destination(.safari, counts: summary.safari)
-                destination(.chrome, counts: summary.chrome)
-                if batch.initial { Text("Already in both browsers: \(summary.alreadyInBoth)") }
-                if plan.requiresLargeApproval, !model.paused {
-                    Label("Many items change. Choosing the button below approves them.", systemImage: "info.circle")
-                        .foregroundStyle(.secondary)
-                }
-                if !batch.safariEdits.isEmpty || !batch.chromeEdits.isEmpty {
-                    DisclosureGroup("Show Contents") {
-                        VStack(alignment: .leading, spacing: 4) {
-                            ForEach(BrowserSource.allCases, id: \.self) { destination in
-                                let edits = destination == .safari ? batch.safariEdits : batch.chromeEdits
-                                if !edits.isEmpty {
-                                    Text("To \(destination.label)").font(.headline).padding(.top, 4)
-                                    EditList(changes: edits, destination: destination)
-                                }
-                            }
-                        }.frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                DisclosureGroup("Details") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        impact(preview.safariImpact, destination: .safari)
-                        impact(preview.chromeImpact, destination: .chrome)
-                        if showsRecoveryIDs { recoveryIDs }
-                    }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
+            ForEach(BrowserSource.allCases, id: \.self) { destination in
+                let counts = destination == .safari ? summary.safari : summary.chrome
+                HStack(spacing: 5) {
+                    Text("To \(destination.label)").foregroundStyle(.secondary)
+                    if counts.isEmpty { Text("No changes").foregroundStyle(.secondary) } else { ChangeSummary(counts: counts) }
                 }
             }
-        }
-    }
-
-    private func destination(_ destination: BrowserSource, counts: [ChangeKind: Int]) -> some View {
-        HStack {
-            Text("To \(destination.label)").fontWeight(.semibold).frame(minWidth: 90, alignment: .leading)
-            if counts.isEmpty { Text("No changes").foregroundStyle(.secondary) }
-            else { ChangeSummary(counts: counts) }
-        }
-    }
-
-    private func impact(_ impact: SyncImpact, destination: BrowserSource) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text("To \(destination.label)").font(.headline)
-            if impact.reachesCountLimit { Text("Review required for changes affecting 25 or more items.") }
-            if impact.reachesPercentageLimit { Text("Review required for changes affecting at least 2 items and 10% of the original scope.") }
-            if impact.addsMultipleToEmptyFolder { Text("Review required when adding several items to a browser with no items in scope.") }
-            let percentage = impact.percentage?.formatted(.percent.precision(.fractionLength(0...2))) ?? String(localized: "No percentage")
-            Text("Affected items: \(impact.affected) / Items in scope before apply: \(impact.existing) (\(percentage))")
-        }.foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder private var recoveryIDs: some View {
-        if let changes = model.recoveryIDChanges {
-            if changes.isEmpty {
-                Text("Item IDs in scope match the sync baseline.")
-            } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("ID Differences from the Baseline (\(changes.count))").font(.headline)
-                    ForEach(changes) { change in
-                        let status = change.observed ? String(localized: "ID absent from baseline") : String(localized: "Baseline ID missing from latest read")
-                        VStack(alignment: .leading) {
-                            Text("\(change.browser.label) • \(status) • \(change.title) • \(change.externalID)")
-                            if let url = change.url { Text(url) }
-                        }.font(.caption).textSelection(.enabled)
-                    }
-                }
-            }
-        } else {
-            Text("Complete the first sync to compare item IDs with the sync baseline.")
+            if let alreadyInBoth { Text("Already in both browsers: \(alreadyInBoth)").foregroundStyle(.secondary) }
         }
     }
 }
 
+/// One line per item. What an item is about in detail opens in a sheet, so the list stays short however much there is.
 private struct AttentionList: View {
     @ObservedObject var model: PreviewModel
 
@@ -977,43 +914,89 @@ private struct AttentionList: View {
         let items = model.attention
         if !items.isEmpty {
             TitledSection(title: Text("Needs Your Attention")) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
-                    // Each conflict has a card of its own, so the conflicts item is only a line above those cards.
-                    if case .conflicts = item {
-                        heading(item)
-                        action(item)
-                    } else {
-                        GroupBox { row(item).frame(maxWidth: .infinity, alignment: .leading) }
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(items.enumerated()), id: \.offset) { index, item in
+                            if index > 0 { Divider() }
+                            row(item).padding(.vertical, 8)
+                        }
                     }
-                }
-                // The contents are approved as a whole, so one button follows every item that asks for approval.
-                if model.needsSyncReview, !model.paused { approval }
-            }
-        } else if model.bothBrowsersMatch {
-            GroupBox {
-                Label("Everything is in sync", systemImage: "checkmark.circle")
-                    .font(.headline).foregroundStyle(.green)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
-    }
-
-    private func heading(_ item: SyncAttention) -> some View {
-        Label(item.title, systemImage: item.needsAction ? "exclamationmark.triangle" : "info.circle")
-            .font(.headline)
-            .foregroundStyle(item.needsAction ? Color.orange : .secondary)
     }
 
     private func row(_ item: SyncAttention) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            heading(item)
-            if case .unmatched = item, let preview = model.applyPlan?.sync?.preview {
-                unmatchedItems(preview.unmatched, explanation: item.detail)
-            } else if let detail = item.detail {
-                Text(detail).foregroundStyle(.secondary).textSelection(.enabled)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: item.needsAction ? "exclamationmark.triangle.fill" : "info.circle")
+                .foregroundStyle(item.needsAction ? Color.orange : .secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(item.title).fontWeight(.semibold)
+                summary(item)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                // Choosing a profile is the item's action itself, so the profiles stay in the row.
+                switch item {
+                case .chooseChromeProfile, .chromeSilent: ChromeProfileList(model: model).padding(.top, 4)
+                default: EmptyView()
+                }
             }
+            Spacer(minLength: 12)
             action(item)
         }
+    }
+
+    @ViewBuilder private func summary(_ item: SyncAttention) -> some View {
+        switch item {
+        case .uncertainCreate:
+            if let batch = model.applyHistory.first(where: { $0.status == "prepared" })?.sync, let command = batch.chromePending {
+                Text("Affected item  \(batch.chromeEdits[batch.chromeIndex].path)")
+                Text("Temporary title  \(command.title)")
+            }
+        case .conflicts:
+            if let conflicts = model.applyPlan?.sync?.preview?.conflicts.filter({ $0.choice == nil }), !conflicts.isEmpty {
+                Text(verbatim: conflictCounts(conflicts))
+            }
+        case .heldChanges:
+            if let plan = model.applyPlan {
+                ForEach(Array(plan.held.enumerated()), id: \.offset) { _, reason in Text(reason.label) }
+            }
+        case .deletions:
+            if let summary = model.syncSummary, summary.deletions > 0 {
+                HStack(spacing: 16) {
+                    ForEach(BrowserSource.allCases, id: \.self) { destination in
+                        if let count = (destination == .safari ? summary.safari : summary.chrome)[.deleted] {
+                            HStack(spacing: 5) {
+                                Text("To \(destination.label)")
+                                ChangeBadge(.deleted, count: count)
+                            }
+                        }
+                    }
+                }
+            }
+            if model.deletesApproved {
+                Label("Approved", systemImage: "checkmark.circle")
+            } else if model.contentsChangedSinceReview {
+                Label("The contents changed. Review them again.", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+            }
+        case .firstSync, .reviewChanges:
+            if let summary = model.syncSummary {
+                DestinationCounts(summary: summary, alreadyInBoth: item == .firstSync ? summary.alreadyInBoth : nil)
+            }
+        case .unmatched:
+            Text("Not synced until they can be matched.")
+        default:
+            if let detail = item.detail { Text(detail) }
+        }
+    }
+
+    /// The unchosen conflicts by kind, kinds in the order they first appear, such as "Order conflict 2 · Title conflict 1".
+    private func conflictCounts(_ conflicts: [SyncConflict]) -> String {
+        var kinds: [SyncConflict.Kind] = []
+        for conflict in conflicts where !kinds.contains(conflict.id.kind) { kinds.append(conflict.id.kind) }
+        return kinds.map { kind in "\(kind.label) \(conflicts.count { $0.id.kind == kind })" }.joined(separator: " · ")
     }
 
     @ViewBuilder private func action(_ item: SyncAttention) -> some View {
@@ -1036,59 +1019,233 @@ private struct AttentionList: View {
         case .chromeRootsChanged:
             Button("Start a New First Sync") { Task { await model.startNewFirstSync() } }
                 .disabled(!model.canStartNewFirstSync)
-        case .chooseChromeProfile, .chromeSilent:
-            ChromeProfileList(model: model)
         case .acquisitionReview(let browser, _, _, _):
             if let pending = model.pendingDrop(for: browser) {
                 Button("Confirm Deletion and Save Backup Before Read") {
                     Task { await model.confirmDrop(for: browser, id: pending.drop.id) }
                 }.disabled(model.busyApplying)
             }
-        case .uncertainCreate:
-            if let run = model.applyHistory.first(where: { $0.status == "prepared" }), let batch = run.sync,
-               let command = batch.chromePending {
-                UncertainCreateReview(model: model, run: run, edit: batch.chromeEdits[batch.chromeIndex], command: command)
-                    .id(command.operationID)
-            }
-        case .firstSync:
-            if let preview = model.applyPlan?.sync?.preview {
-                SyncContentsView(model: model)
-                chosenConflicts(preview)
-                Text("After the first sync, small changes without deletions or conflicts sync automatically.")
-                    .foregroundStyle(.secondary)
-                Text("Right-click a folder or bookmark on the Bookmarks page to leave it out of sync.")
-                    .foregroundStyle(.secondary)
-                Button("Open Bookmarks") { model.page = .bookmarks }
-            }
-        case .reviewChanges:
-            if let preview = model.applyPlan?.sync?.preview {
-                SyncContentsView(model: model)
-                chosenConflicts(preview)
-            }
-        case .conflicts:
-            if let preview = model.applyPlan?.sync?.preview { conflicts(preview.conflicts) }
-        case .heldChanges:
-            if let plan = model.applyPlan {
-                ForEach(Array(plan.held.enumerated()), id: \.offset) { _, reason in
-                    Label(reason.label, systemImage: "exclamationmark.triangle").foregroundStyle(.secondary)
-                }
-            }
-        case .deletions:
-            if let batch = model.applyPlan?.sync { deletions(batch) }
         default:
-            EmptyView()
+            if let sheet = item.sheet {
+                Button(sheet.buttonTitle) { model.openSheet(sheet) }
+                    .disabled(!model.canOpenSheet(sheet))
+            }
+        }
+    }
+}
+
+private extension SyncSheet {
+    var buttonTitle: LocalizedStringKey {
+        switch self {
+        case .conflicts: "Choose…"
+        case .contents: "Show Contents…"
+        case .deletions: "Show Deletions…"
+        case .unmatched: "Show Items…"
+        case .uncertainCreate: "Check…"
         }
     }
 
-    /// Once every conflict is chosen, the conflicts item leaves the list, so the choices stay here where they can still change.
-    @ViewBuilder private func chosenConflicts(_ preview: SyncPreview) -> some View {
-        if !preview.conflicts.isEmpty, !preview.hasUnresolvedConflicts { conflicts(preview.conflicts) }
+    var title: LocalizedStringKey {
+        switch self {
+        case .conflicts: "Conflicts"
+        case .contents: "Sync Contents"
+        case .deletions: "Deletions"
+        case .unmatched: "Items That Can’t Be Matched"
+        case .uncertainCreate: "Unverified Item Creation in Chrome"
+        }
+    }
+}
+
+/// The Sync page's line about what sync covers. The Sync Scope page shows the rest.
+private struct ScopeSummary: View {
+    @ObservedObject var model: PreviewModel
+
+    var body: some View {
+        TitledSection(title: Text("Sync Scope")) {
+            GroupBox {
+                HStack(spacing: 16) {
+                    if let counts = model.syncScopeCounts {
+                        Text("\(counts.syncedTotal) items to sync · \(counts.excluded) left out of sync")
+                        ScopeBand(counts: counts).frame(maxWidth: 160).frame(height: 6)
+                    } else {
+                        Text("Counts appear once the sync contents are ready.").foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Button { model.page = .scope } label: {
+                        HStack(spacing: 2) {
+                            Text("Show Scope")
+                            Image(systemName: "chevron.right")
+                        }
+                    }
+                    .buttonStyle(.link)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
+/// The items that sync and the items left out, side by side in proportion.
+private struct ScopeBand: View {
+    let counts: SyncScopeCounts
+
+    var body: some View {
+        let total = max(counts.syncedTotal + counts.excluded, 1)
+        GeometryReader { proxy in
+            HStack(spacing: 0) {
+                Rectangle().fill(Color.accentColor).frame(width: proxy.size.width * CGFloat(counts.syncedTotal) / CGFloat(total))
+                Rectangle().fill(.orange).frame(width: proxy.size.width * CGFloat(counts.excluded) / CGFloat(total))
+            }
+        }
+        .background(.quaternary)
+        .clipShape(Capsule())
+        .accessibilityHidden(true)
+    }
+}
+
+/// A sheet of the Sync page. While new contents are being made after its subject went away, it says so rather than show
+/// what is gone, so nothing can be chosen or approved on outdated contents. The model closes it when no contents will come.
+private struct SyncSheetView: View {
+    @ObservedObject var model: PreviewModel
+    let sheet: SyncSheet
+
+    var body: some View {
+        let available = model.canOpenSheet(sheet)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(sheet.title).font(.title3.weight(.semibold))
+                Spacer()
+                if available, sheet == .conflicts, let position = conflictPosition {
+                    Text(verbatim: position).monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
+            .padding(20)
+            Divider()
+            ScrollView {
+                Group {
+                    if available { content } else {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Updating the contents…").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(20)
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button(sheet == .conflicts ? LocalizedStringKey("Later") : "Done") { model.sheet = nil }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(16)
+        }
+        .frame(minWidth: 620, idealWidth: 760, minHeight: 360, idealHeight: 560)
     }
 
-    private func deletions(_ batch: SyncBatch) -> some View {
-        let count = (batch.safariEdits + batch.chromeEdits).count { $0.kind == .deleted }
-        return VStack(alignment: .leading, spacing: 6) {
-            DisclosureGroup("Show Deletions") {
+    /// Where the conflict on show stands among all the conflicts of the contents, such as "1 / 3".
+    private var conflictPosition: String? {
+        guard let conflict = model.conflictToChoose, let conflicts = model.applyPlan?.sync?.preview?.conflicts,
+              let index = conflicts.firstIndex(where: { $0.id == conflict.id }) else { return nil }
+        return "\(index + 1) / \(conflicts.count)"
+    }
+
+    @ViewBuilder private var content: some View {
+        switch sheet {
+        case .conflicts:
+            if let conflict = model.conflictToChoose { ConflictView(model: model, conflict: conflict).id(conflict.id) }
+        case .contents: contents
+        case .deletions: deletions
+        case .unmatched: unmatched
+        case .uncertainCreate:
+            if let run = model.applyHistory.first(where: { $0.status == "prepared" }), let batch = run.sync, let command = batch.chromePending {
+                UncertainCreateReview(model: model, run: run, edit: batch.chromeEdits[batch.chromeIndex], command: command)
+                    .id(command.operationID)
+            }
+        }
+    }
+
+    @ViewBuilder private var contents: some View {
+        if let plan = model.applyPlan, let batch = plan.sync, let preview = batch.preview, let summary = model.syncSummary {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 6) {
+                    DestinationCounts(summary: summary, alreadyInBoth: batch.initial ? summary.alreadyInBoth : nil)
+                    if batch.initial {
+                        Text("After the first sync, small changes without deletions or conflicts sync automatically.")
+                            .foregroundStyle(.secondary)
+                    }
+                    if plan.requiresLargeApproval, !model.paused {
+                        Label("Many items change. Start Sync or Approve and Sync on the Sync page approves them too.", systemImage: "info.circle")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                ForEach(BrowserSource.allCases, id: \.self) { destination in
+                    let edits = destination == .safari ? batch.safariEdits : batch.chromeEdits
+                    if !edits.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("To \(destination.label)").font(.headline)
+                            EditList(changes: edits, destination: destination)
+                        }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Scale of Changes").font(.headline)
+                    impact(preview.safariImpact, destination: .safari)
+                    impact(preview.chromeImpact, destination: .chrome)
+                }
+                if model.paused {
+                    recoveryIDs
+                    Text("When you turn sync back on, these contents are synced. Deletions and conflicts still need your review then.")
+                        .foregroundStyle(.secondary)
+                } else if !preview.conflicts.isEmpty, !preview.hasUnresolvedConflicts {
+                    // Once every conflict is chosen, the conflicts item leaves the list, so the choices stay here where they can still change.
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Conflicts").font(.headline)
+                        ForEach(preview.conflicts) { conflict in GroupBox { ConflictView(model: model, conflict: conflict) } }
+                    }
+                }
+            }
+        }
+    }
+
+    private func impact(_ impact: SyncImpact, destination: BrowserSource) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("To \(destination.label)").fontWeight(.semibold)
+            if impact.reachesCountLimit { Text("Review required for changes affecting 25 or more items.") }
+            if impact.reachesPercentageLimit { Text("Review required for changes affecting at least 2 items and 10% of the original scope.") }
+            if impact.addsMultipleToEmptyFolder { Text("Review required when adding several items to a browser with no items in scope.") }
+            let percentage = impact.percentage?.formatted(.percent.precision(.fractionLength(0...2))) ?? String(localized: "No percentage")
+            Text("Affected items: \(impact.affected) / Items in scope before apply: \(impact.existing) (\(percentage))")
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var recoveryIDs: some View {
+        if let changes = model.recoveryIDChanges {
+            if changes.isEmpty {
+                Text("Item IDs in scope match the sync baseline.").foregroundStyle(.secondary)
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("ID Differences from the Baseline (\(changes.count))").font(.headline)
+                    ForEach(changes) { change in
+                        let status = change.observed ? String(localized: "ID absent from baseline") : String(localized: "Baseline ID missing from latest read")
+                        VStack(alignment: .leading) {
+                            Text("\(change.browser.label) • \(status) • \(change.title) • \(change.externalID)")
+                            if let url = change.url { Text(url) }
+                        }.font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                    }
+                }
+            }
+        } else {
+            Text("Complete the first sync to compare item IDs with the sync baseline.").foregroundStyle(.secondary)
+        }
+    }
+
+    @ViewBuilder private var deletions: some View {
+        if let batch = model.applyPlan?.sync {
+            let count = (batch.safariEdits + batch.chromeEdits).count { $0.kind == .deleted }
+            VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(BrowserSource.allCases, id: \.self) { destination in
                         ForEach((destination == .safari ? batch.safariEdits : batch.chromeEdits).filter { $0.kind == .deleted }) { edit in
@@ -1097,56 +1254,19 @@ private struct AttentionList: View {
                     }
                 }
                 .font(.callout).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
-            }
-            Toggle("Approve \(count) deletions", isOn: $model.deletesApproved).toggleStyle(.checkbox)
-            if model.contentsChangedSinceReview {
-                Label("The contents changed. Review them again.", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+                Toggle("Approve \(count) deletions", isOn: $model.deletesApproved).toggleStyle(.checkbox)
+                if model.contentsChangedSinceReview {
+                    Label("The contents changed. Review them again.", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+                }
             }
         }
     }
 
-    private func conflicts(_ conflicts: [SyncConflict]) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(conflicts) { conflict in GroupBox { ConflictView(model: model, conflict: conflict) } }
-        }
-    }
-
-    private var approval: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            if let reason = approvalBlocker {
-                Label(reason, systemImage: "info.circle").foregroundStyle(.secondary)
-            } else if model.applyPlan?.sync?.safariEdits.isEmpty == false {
-                Text("Changes to Safari are written while Safari is closed.").foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(model.applyPlan?.sync?.initial == true ? LocalizedStringKey("Start Sync") : "Approve and Sync") {
-                Task { await model.approveSync() }
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .disabled(!model.canApproveSync)
-        }
-    }
-
-    /// Why the approval button cannot be chosen yet, shown beside it.
-    private var approvalBlocker: String? {
-        guard let plan = model.applyPlan, let batch = plan.sync, let preview = batch.preview else { return nil }
-        if model.buildingSyncContents { return String(localized: "Updating the contents…") }
-        if model.busyApplying || model.safari.phase == .loading || model.chrome.phase == .loading {
-            return String(localized: "Reading the browsers…")
-        }
-        if preview.hasUnresolvedConflicts { return String(localized: "Choose which version to keep for each conflict.") }
-        if !plan.held.isEmpty { return String(localized: "Fix the items listed above to sync.") }
-        if batch.deletes, !model.deletesApproved { return String(localized: "Check the box to approve the deletions.") }
-        return nil
-    }
-
-    private func unmatchedItems(_ items: [SyncUnmatchedItem], explanation: String?) -> some View {
-        DisclosureGroup("Show Items") {
+    @ViewBuilder private var unmatched: some View {
+        if let items = model.applyPlan?.sync?.preview?.unmatched {
             VStack(alignment: .leading, spacing: 0) {
-                if let explanation {
-                    Text(explanation).foregroundStyle(.secondary).padding(.vertical, 4)
+                if let explanation = SyncAttention.unmatched(items.count).detail {
+                    Text(explanation).foregroundStyle(.secondary).padding(.bottom, 8)
                 }
                 ForEach(items) { item in
                     VStack(alignment: .leading, spacing: 3) {
@@ -1162,7 +1282,6 @@ private struct AttentionList: View {
                     .textSelection(.enabled)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
@@ -1237,54 +1356,50 @@ private struct SettingsPage: View {
 }
 
 /// What sync covers: how many items take part and how many the rules leave out, the fixed folder pairs, and the rules.
-private struct SyncScopeSection: View {
+private struct SyncScopePage: View {
     @ObservedObject var model: PreviewModel
 
     var body: some View {
         let counts = model.syncScopeCounts
-        TitledSection(title: Text("Sync Scope")) {
-            GroupBox {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let counts { band(counts) } else {
-                        Text("Counts appear once the sync contents are ready.").foregroundStyle(.secondary)
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                if let counts { band(counts) } else {
+                    Text("Counts appear once the sync contents are ready.").foregroundStyle(.secondary)
+                }
+                VStack(alignment: .leading, spacing: 8) {
                     pairs(counts)
-                    Divider()
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Left Out of Sync").font(.headline)
-                        Text("Folders and URLs added here are not synced in either browser, even inside the folders above.")
-                            .foregroundStyle(.secondary)
-                        Text("Right-click a folder or bookmark on the Bookmarks page to leave it out of sync.")
+                    if let deviceOnly = model.chromeDeviceOnlyItems {
+                        Text("Syncing the Chrome bookmarks saved to your Google Account. \(deviceOnly) items saved only on this device are not synced.")
                             .font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                TitledSection(title: Text("Left Out of Sync")) {
+                    Text("Folders and URLs added here are not synced in either browser, even inside the folders above.")
+                        .foregroundStyle(.secondary)
+                    Text("Right-click a folder or bookmark on the Bookmarks page to leave it out of sync.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    GroupBox {
                         if let scope = model.scope {
                             IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? [], counts: counts?.byRule).id(scope.id)
                         } else {
                             Text("You can choose what to leave out of sync once Chrome is connected.").foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
     private func band(_ counts: SyncScopeCounts) -> some View {
-        let total = max(counts.syncedTotal + counts.excluded, 1)
-        return VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 18) {
                 count(counts.syncedTotal, Text("items to sync"), tint: .primary)
                 count(counts.excluded, Text("items left out of sync"), tint: .orange)
             }
-            GeometryReader { proxy in
-                HStack(spacing: 0) {
-                    Rectangle().fill(Color.accentColor).frame(width: proxy.size.width * CGFloat(counts.syncedTotal) / CGFloat(total))
-                    Rectangle().fill(.orange).frame(width: proxy.size.width * CGFloat(counts.excluded) / CGFloat(total))
-                }
-            }
-            .frame(height: 10)
-            .background(.quaternary)
-            .clipShape(Capsule())
-            .accessibilityHidden(true)
+            ScopeBand(counts: counts).frame(height: 10)
             Text("These count the items in the synced folders as last read. A pair in both browsers counts once.")
                 .font(.callout).foregroundStyle(.secondary)
         }
@@ -1662,21 +1777,16 @@ private struct UncertainCreateReview: View {
     @State private var finding = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Unverified Item Creation in Chrome").font(.headline)
-            UncertainCreateEvidence(path: edit.path, command: command)
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                UncertainCreateEvidence(path: edit.path, command: command)
+                Text("Operation ID  \(command.operationID.uuidString)").font(.caption).textSelection(.enabled)
+            }
             Text("Find the temporary title and affected item in Chrome. Record whether you found the item and how you handled it. Closing this plan stops changes until new contents are approved.")
             TextField("Findings from Chrome", text: $finding, axis: .vertical)
             Button("Record Findings and Close Plan for Review") {
                 Task { await model.closeUncertainCreate(runID: run.id, operationID: command.operationID, finding: finding) }
             }.disabled(model.busyApplying || finding.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            DisclosureGroup("Details") {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Operation ID  \(command.operationID.uuidString)")
-                }
-                .font(.caption).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
         }
     }
 }

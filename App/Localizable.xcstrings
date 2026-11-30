@@ -41,6 +41,16 @@
         }
       }
     },
+    "%lld items to sync · %lld left out of sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 項目を同期 · %lld 項目は同期しない"
+          }
+        }
+      }
+    },
     "%lld items · %@": {
       "localizations": {
         "ja": {
@@ -477,6 +487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "「同期」のページで大量の変更を承認してください。"
+          }
+        }
+      }
+    },
+    "Approved": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "承認済み"
           }
         }
       }
@@ -951,16 +971,6 @@
         }
       }
     },
-    "Check the box to approve the deletions.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "削除を承認するチェックを入れてください。"
-          }
-        }
-      }
-    },
     "Check the item created in Chrome": {
       "localizations": {
         "ja": {
@@ -1051,6 +1061,16 @@
         }
       }
     },
+    "Check…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確かめる…"
+          }
+        }
+      }
+    },
     "Choose the Chrome profile to sync": {
       "localizations": {
         "ja": {
@@ -1081,6 +1101,16 @@
         }
       }
     },
+    "Choose…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選ぶ…"
+          }
+        }
+      }
+    },
     "Chrome Connection": {
       "localizations": {
         "ja": {
@@ -1101,12 +1131,12 @@
         }
       }
     },
-    "Chrome changed after the plan was created. Cancel the approved sync in Details on the Sync page to review new contents.": {
+    "Chrome changed after the plan was created. Cancel the approved sync on the Sync page to review new contents.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期の内容を作った後でChromeが変わりました。「同期」のページの「詳細」で承認済みの同期を中止し、新しい内容を確かめてください。"
+            "value": "同期の内容を作った後でChromeが変わりました。「同期」のページで承認済みの同期を中止し、新しい内容を確かめてください。"
           }
         }
       }
@@ -1157,6 +1187,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeのみ"
+          }
+        }
+      }
+    },
+    "Chrome opens a tab in the “%@” profile, and the tab closes on its own once connected.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeで「%@」のプロファイルにタブが開きます。つながると、タブは自動で閉じます。"
           }
         }
       }
@@ -1261,6 +1301,16 @@
         }
       }
     },
+    "Conflicts": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "競合"
+          }
+        }
+      }
+    },
     "Conflicts need your choice: %lld": {
       "localizations": {
         "ja": {
@@ -1321,22 +1371,22 @@
         }
       }
     },
-    "Connecting to Chrome… Chrome opens a tab in the “%@” profile, and the tab closes on its own once connected.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chromeとつないでいます… Chromeで「%@」のプロファイルにタブが開きます。つながると、タブは自動で閉じます。"
-          }
-        }
-      }
-    },
     "Connecting…": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "つないでいます…"
+          }
+        }
+      }
+    },
+    "Contents to Sync When Resumed": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再開したときに同期する内容"
           }
         }
       }
@@ -1731,6 +1781,16 @@
         }
       }
     },
+    "Deletions": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除"
+          }
+        }
+      }
+    },
     "Deletions need your review": {
       "localizations": {
         "ja": {
@@ -1821,6 +1881,16 @@
         }
       }
     },
+    "Done": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "完了"
+          }
+        }
+      }
+    },
     "Don’t Sync": {
       "localizations": {
         "ja": {
@@ -1857,16 +1927,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeで確認した結果を入力してください。"
-          }
-        }
-      }
-    },
-    "Everything is in sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "すべて同期されています"
           }
         }
       }
@@ -1981,12 +2041,12 @@
         }
       }
     },
-    "Fix the items listed above to sync.": {
+    "Fix the items in Needs Your Attention to sync.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "上に挙げた事柄を直すと、同期できます。"
+            "value": "「確認が必要なこと」の事柄を直すと、同期できます。"
           }
         }
       }
@@ -2131,6 +2191,16 @@
         }
       }
     },
+    "Items That Can’t Be Matched": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応付けを決められない項目"
+          }
+        }
+      }
+    },
     "Items inside: %lld": {
       "localizations": {
         "ja": {
@@ -2231,12 +2301,12 @@
         }
       }
     },
-    "Last sync  %@": {
+    "Later": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最終同期  %@"
+            "value": "あとで"
           }
         }
       }
@@ -2281,12 +2351,12 @@
         }
       }
     },
-    "Many items change. Choosing the button below approves them.": {
+    "Many items change. Start Sync or Approve and Sync on the Sync page approves them too.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "多くの項目が変わります。下のボタンを押すと、この変更を承認します。"
+            "value": "多くの項目が変わります。「同期」のページの「同期を開始」か「承認して同期」で、この変更も承認します。"
           }
         }
       }
@@ -2471,6 +2541,16 @@
         }
       }
     },
+    "Not synced until they can be matched.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応付けを決められるまで、同期しません。"
+          }
+        }
+      }
+    },
     "Nothing is left out of sync.": {
       "localizations": {
         "ja": {
@@ -2487,6 +2567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "「同期を開始」を押すまで、どちらのブラウザにも書き込みません。"
+          }
+        }
+      }
+    },
+    "Nothing is written to either browser.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "どちらのブラウザにも書き込みません。"
           }
         }
       }
@@ -2517,16 +2607,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "BookmarkBridgeを開く"
-          }
-        }
-      }
-    },
-    "Open Bookmarks": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「ブックマーク」を開く"
           }
         }
       }
@@ -2891,6 +2971,16 @@
         }
       }
     },
+    "Review the deletions and approve them.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除を見て、承認してください。"
+          }
+        }
+      }
+    },
     "Review the first sync": {
       "localizations": {
         "ja": {
@@ -3101,6 +3191,16 @@
         }
       }
     },
+    "Scale of Changes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更の規模"
+          }
+        }
+      }
+    },
     "Scheduled Chrome reads stopped. Check that Chrome is open and the extension is connected.": {
       "localizations": {
         "ja": {
@@ -3151,22 +3251,22 @@
         }
       }
     },
-    "Show Contents": {
+    "Show Contents…": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "内容を見る"
+            "value": "内容を見る…"
           }
         }
       }
     },
-    "Show Deletions": {
+    "Show Deletions…": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "削除する項目を見る"
+            "value": "削除を見る…"
           }
         }
       }
@@ -3191,12 +3291,22 @@
         }
       }
     },
-    "Show Items": {
+    "Show Items…": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "項目を見る"
+            "value": "項目を見る…"
+          }
+        }
+      }
+    },
+    "Show Scope": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "範囲を見る"
           }
         }
       }
@@ -3301,16 +3411,6 @@
         }
       }
     },
-    "Stopped. See Needs Your Attention below.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "止まっています。下の「確認が必要なこと」を確かめてください。"
-          }
-        }
-      }
-    },
     "Subtree conflicts overlap. Choose the same browser for overlapping conflicts.": {
       "localizations": {
         "ja": {
@@ -3337,6 +3437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期に戻す"
+          }
+        }
+      }
+    },
+    "Sync Contents": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期の内容"
           }
         }
       }
@@ -3451,16 +3561,6 @@
         }
       }
     },
-    "Sync is paused. Nothing is written to either browser.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期を止めています。どちらのブラウザにも書き込みません。"
-          }
-        }
-      }
-    },
     "Sync is paused. Resume it and refresh both browsers.": {
       "localizations": {
         "ja": {
@@ -3477,16 +3577,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "一時停止中です。メニューから同期を再開してください。"
-          }
-        }
-      }
-    },
-    "Sync is stopped. See Needs Your Attention below.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期は止まっています。下の「確認が必要なこと」を確かめてください。"
           }
         }
       }
