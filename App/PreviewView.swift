@@ -596,24 +596,43 @@ private struct SyncHistoryRowView: View {
     let showDetails: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
-            status.badge
-            if let batch = run.sync {
-                destinationSummary(batch.safariEdits, .safari)
-                destinationSummary(batch.chromeEdits, .chrome)
-                if batch.safariEdits.isEmpty && batch.chromeEdits.isEmpty { Text("No changes").foregroundStyle(.secondary) }
+        let detailsButton = Button("Show Details…", action: showDetails).fixedSize()
+        // With many change kinds the badges do not fit on one line, so they go on lines of their own.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+                status.badge
+                HStack(spacing: 12) { destinations }
+                Spacer()
+                detailsButton
             }
-            Spacer()
-            Button("Show Details…", action: showDetails)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 12) {
+                    Text(date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+                    status.badge
+                    Spacer()
+                    detailsButton
+                }
+                destinations
+            }
         }
         .padding(.vertical, 6)
+    }
+
+    @ViewBuilder private var destinations: some View {
+        if let batch = run.sync {
+            destinationSummary(batch.safariEdits, .safari)
+            destinationSummary(batch.chromeEdits, .chrome)
+            if batch.safariEdits.isEmpty && batch.chromeEdits.isEmpty { Text("No changes").foregroundStyle(.secondary) }
+        }
     }
 
     @ViewBuilder private func destinationSummary(_ edits: [SyncEdit], _ destination: BrowserSource) -> some View {
         if !edits.isEmpty {
             HStack(spacing: 5) {
-                Text("To \(destination.label)").foregroundStyle(.secondary)
+                // An HStack splits the width left over among its flexible children, the Spacer included. Without this
+                // the name shrinks first and wraps to one character per line.
+                Text("To \(destination.label)").foregroundStyle(.secondary).fixedSize()
                 ChangeSummary(kinds: edits.map(\.kind))
             }
         }
@@ -1098,13 +1117,15 @@ private struct ScopeSummary: View {
         TitledSection(title: Text("Sync Scope")) {
             GroupBox {
                 HStack(spacing: 16) {
-                    if let counts = model.syncScopeCounts {
-                        Text("\(counts.syncedTotal) items to sync · \(counts.excluded) left out of sync")
-                        ScopeBand(counts: counts).frame(maxWidth: 160).frame(height: 6)
-                    } else {
-                        Text("Counts appear once the sync contents are ready.").foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 8) {
+                        if let counts = model.syncScopeCounts {
+                            Text("\(counts.syncedTotal) items to sync · \(counts.excluded) left out of sync")
+                            ScopeBand(counts: counts).frame(height: 6)
+                        } else {
+                            Text("Counts appear once the sync contents are ready.").foregroundStyle(.secondary)
+                        }
                     }
-                    Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Button { model.page = .scope } label: {
                         HStack(spacing: 2) {
                             Text("Show Scope")
@@ -1113,7 +1134,6 @@ private struct ScopeSummary: View {
                     }
                     .buttonStyle(.link)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }
