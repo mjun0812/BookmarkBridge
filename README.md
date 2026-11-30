@@ -132,10 +132,10 @@ The window switches between four pages in the sidebar. It opens on the **Sync** 
 
 | Page      | What it shows                                                                                                                                                                                                       |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sync      | The read status of both browsers, the sync status with its switch, and **Needs Your Attention**, which holds the first sync with **Start Sync** and any contents to approve with **Approve and Sync**.                            |
+| Sync      | The read status of both browsers, the sync status with its switch, **Needs Your Attention**, which holds the first sync with **Start Sync** and any contents to approve with **Approve and Sync**, and **Sync Scope**, with the counts, the folder pairs, and **Left Out of Sync**. |
 | Bookmarks | The last successful read from each browser, including original order and duplicates. **Show Differences Only** narrows both trees to the items that differ between the browsers. Items in both browsers can be deleted, reordered, and moved, and new folders made. |
 | History   | Two tabs. **Sync Log** is one list of sync rows and event rows, newest first. **Browser Changes** shows additions, updates, moves, reorders, and deletions between the last two successful reads for the same browser and profile. |
-| Settings  | **Sync Scope**, with the folders sync pairs and exclusion rules, the Chrome connection, and **Open at Login**.                                                                                                                                          |
+| Settings  | The Chrome connection and **Open at Login**. |
 
 On the **Sync**, **History**, and **Settings** pages, plan IDs, operation IDs, the extension installation ID, and the share of items a change affects appear under the collapsed **Details** sections. Backup retention appears at the top of **Sync Log** on the **History** page. ID differences from the baseline appear under **Details** in the contents shown by **Check Current Contents** while sync is paused.
 
@@ -194,6 +194,7 @@ Items that a saved exclusion rule matches appear in dimmed text with a **Not Syn
 **Don’t Sync** and **Sync Again** cannot be chosen in these cases:
 
 - Chrome is not connected yet, so no sync scope has been saved.
+- The app was connected to another profile or extension, and the new sync scope has not been saved yet, for example while sync is paused.
 - An approved sync is still waiting.
 - The app is busy with another task.
 
@@ -212,7 +213,7 @@ If you sign in to Chrome with a Google Account without turning on Chrome sync, C
 
 1. Once Chrome is connected, the app reads Safari and Chrome. When the extension opens its connection to the app, the app asks it to check Chrome at once, so the Chrome read arrives within seconds. If it does not arrive, click **Read and Send to App** in the Chrome extension. The first read of a new Chrome profile succeeds even if it has no bookmark URLs.
 2. Once both browsers are read, the app makes the contents of the first sync and shows **Review the first sync** in **Needs Your Attention**. There is no switch to turn on. Nothing is written to either browser until you click **Start Sync**.
-3. To leave out folders, URLs, or domains, click **Choose Folders to Exclude** to open the **Settings** page and add exclusion rules under **Sync Scope**. The app makes the contents again after a rule changes.
+3. To leave out folders or bookmarks, click **Open Bookmarks** in the first sync, right-click the item on the **Bookmarks** page, and choose **Don’t Sync**. Add URLs and domains in the **URL or Domain** field under **Sync Scope** on the **Sync** page. The app makes the contents again after a rule changes.
 4. Check the summary: the items to add to Safari, the items to add to Chrome, and the items already in both browsers. Expand **Show Contents** to see the full paths of the changes for each browser.
 5. Click **Start Sync**. This button also approves large changes. When the extension is connected, the app asks it to check Chrome at once, and the approved sync starts within seconds. When it is not connected, the sync starts at the extension’s next check, within about 2 minutes. Click **Check and Apply Sync** in the extension to continue without waiting.
 6. On the **History** page, expand the sync row to verify the results for both browsers.
@@ -243,12 +244,20 @@ If that happens, use the affected item and temporary title shown in **Needs Your
 
 ### Exclusion rules
 
-Once the first sync appears, set exclusion rules under **Sync Scope** on the **Settings** page. **Sync Scope** shows the folders sync pairs, Safari Favorites with the Chrome bookmarks bar and the Safari Bookmarks Menu with Chrome Other bookmarks, with the exclusion rules below them. Choose a folder or enter a URL or domain pattern. Click **Add** to save it or **Delete** beside a rule to remove it. Folders and bookmarks can also be left out with **Don’t Sync** in the right-click menu on the **Bookmarks** page, as described in [Editing bookmarks](#editing-bookmarks). To remove a rule there, right-click a row tagged **Not Synced** and choose **Sync Again**.
-Complete or cancel the approved plan before editing rules. The app makes the sync contents again after each change. Expand **Excluded Items** under **Details** in the contents to see the path and URL for each browser. Approve the new contents with **Approve and Sync** and let the sync complete to resume automatic sync.
+Exclusion rules appear under **Sync Scope** on the **Sync** page, below **Needs Your Attention**. **Sync Scope** shows three things, from the top:
+
+- The counts: how many items sync and how many are left out of sync, as numbers and a two-colored bar.
+- The folder pairs: Favorites with the bookmarks bar, and the Bookmarks Menu with Other bookmarks, drawn in a Safari column and a Chrome column. Beside each pair is the number of items in it that sync.
+- **Left Out of Sync**: the list of exclusion rules and the **URL or Domain** field.
+
+The counts cover the items in the synced folders, taken from the current sync contents. A pair in both browsers counts once, and the roots themselves are not counted. Items that can’t be matched count in neither number. The Chrome items saved only on this device, shown below the switch, are outside the synced folders and are not counted. The folder pairs are fixed and cannot be changed. While there are no sync contents, the bar and the numbers for each pair and rule do not appear, and the section says that the counts appear once the contents are ready. Examples are the time before Chrome is connected and the time while an approved sync waits. Others are a pause in which **Check Current Contents** has not been clicked, and the time while the contents are being made again.
+
+Each row of **Left Out of Sync** shows the rule with a mark for its kind and a description of what it leaves out. The row also shows how many items the rule leaves out, with **Sync Again** beside it. An item that two rules match counts under each rule. With no rules, the list says **Nothing is left out of sync.** Folders and bookmarks are added with **Don’t Sync** in the right-click menu on the **Bookmarks** page, as described in [Editing bookmarks](#editing-bookmarks). To add a URL or domain rule, enter it in the **URL or Domain** field and click **Add**. To remove a rule, click **Sync Again** in its row, or right-click a row tagged **Not Synced** on the **Bookmarks** page and choose **Sync Again**. The **Not Synced** tags on the **Bookmarks** page show which items are left out.
+Rules can be chosen once Chrome is connected. While an approved sync is waiting, rules cannot change; let the sync finish or cancel it first. The app makes the sync contents again after each change. Approve the new contents with **Approve and Sync** and let the sync complete to resume automatic sync.
 
 A folder rule names a root pair followed by folder names below it. It excludes the matching folders and all their descendants. A rule for `Favorites / Bookmarks Bar / Work / Drafts` excludes the `Drafts` folder within `Work` directly under Favorites and the bookmarks bar in both browsers. Folders with the same names under the Bookmarks Menu and Other bookmarks are not excluded. All folders with the same path are excluded.
 
-The folder choices also include each root pair itself. Choosing a root pair excludes everything under it. Use this to sync only Favorites and the bookmarks bar, or only the Bookmarks Menu and Other bookmarks.
+Choosing **Don’t Sync** on a root adds a rule for the root pair itself, which excludes everything under it. Use this to sync only Favorites and the bookmarks bar, or only the Bookmarks Menu and Other bookmarks.
 
 A URL rule begins with a scheme, as in `https://example.com/private/*`. It matches the complete stored URL and is case-sensitive. The wildcard `*` matches zero or more characters. Domain rules match the URL’s lowercased host name. `example.com` matches only that domain, and `*.example.com` matches subdomains such as `news.example.com`.
 

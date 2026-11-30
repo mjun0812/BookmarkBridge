@@ -763,6 +763,7 @@ private struct SyncPage: View {
                 if model.paused { pausedContents }
                 if model.syncInProgress || canCancel { syncing(canCancel: canCancel) }
                 AttentionList(model: model)
+                SyncScopeSection(model: model)
             }.padding(20)
         }
     }
@@ -921,7 +922,6 @@ private struct SyncContentsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         impact(preview.safariImpact, destination: .safari)
                         impact(preview.chromeImpact, destination: .chrome)
-                        if plan.scope.ignore?.rules.isEmpty == false { excluded(preview.excluded) }
                         if showsRecoveryIDs { recoveryIDs }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 4)
                 }
@@ -946,25 +946,6 @@ private struct SyncContentsView: View {
             let percentage = impact.percentage?.formatted(.percent.precision(.fractionLength(0...2))) ?? String(localized: "No percentage")
             Text("Affected items: \(impact.affected) / Items in scope before apply: \(impact.existing) (\(percentage))")
         }.foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder private func excluded(_ items: [SyncExcludedItem]) -> some View {
-        if items.isEmpty {
-            Label("No items are excluded.", systemImage: "line.3.horizontal.decrease.circle").foregroundStyle(.secondary)
-        } else {
-            DisclosureGroup("Excluded Items (\(items.count))") {
-                ForEach(items) { item in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Label("\(item.browser.label)  \(item.path.displayPath(for: item.browser))",
-                              systemImage: item.node.url == nil ? "folder" : "bookmark")
-                        if let url = item.node.url { Text(url).font(.caption).foregroundStyle(.secondary) }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 4)
-                    .textSelection(.enabled)
-                }
-            }
-        }
     }
 
     @ViewBuilder private var recoveryIDs: some View {
@@ -1075,7 +1056,9 @@ private struct AttentionList: View {
                 chosenConflicts(preview)
                 Text("After the first sync, small changes without deletions or conflicts sync automatically.")
                     .foregroundStyle(.secondary)
-                Button("Choose Folders to Exclude") { model.page = .settings }
+                Text("Right-click a folder or bookmark on the Bookmarks page to leave it out of sync.")
+                    .foregroundStyle(.secondary)
+                Button("Open Bookmarks") { model.page = .bookmarks }
             }
         case .reviewChanges:
             if let preview = model.applyPlan?.sync?.preview {
@@ -1190,42 +1173,11 @@ private struct SettingsPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                syncScope
                 chromeConnection
                 startup
             }.padding(20).frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear { model.refreshLoginStatus() }
-    }
-
-    /// The folders sync pairs, with the rules that leave parts of them out, since exclusion narrows the same scope.
-    private var syncScope: some View {
-        TitledSection(title: Text("Sync Scope")) {
-            GroupBox {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Sync covers everything in these folders.").foregroundStyle(.secondary)
-                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
-                        GridRow {
-                            Text("Safari Favorites")
-                            Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
-                            Text("Chrome bookmarks bar")
-                        }
-                        GridRow {
-                            Text("Safari Bookmarks Menu")
-                            Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
-                            Text("Chrome Other bookmarks")
-                        }
-                    }
-                    Divider()
-                    if let scope = model.scope {
-                        IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? []).id(scope.id)
-                    } else {
-                        Text("You can set exclusion rules once Chrome is connected.").foregroundStyle(.secondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
     }
 
     private var chromeConnection: some View {
@@ -1284,58 +1236,164 @@ private struct SettingsPage: View {
     }
 }
 
+/// What sync covers: how many items take part and how many the rules leave out, the fixed folder pairs, and the rules.
+private struct SyncScopeSection: View {
+    @ObservedObject var model: PreviewModel
+
+    var body: some View {
+        let counts = model.syncScopeCounts
+        TitledSection(title: Text("Sync Scope")) {
+            GroupBox {
+                VStack(alignment: .leading, spacing: 14) {
+                    if let counts { band(counts) } else {
+                        Text("Counts appear once the sync contents are ready.").foregroundStyle(.secondary)
+                    }
+                    pairs(counts)
+                    Divider()
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Left Out of Sync").font(.headline)
+                        Text("Folders and URLs added here are not synced in either browser, even inside the folders above.")
+                            .foregroundStyle(.secondary)
+                        Text("Right-click a folder or bookmark on the Bookmarks page to leave it out of sync.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        if let scope = model.scope {
+                            IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? [], counts: counts?.byRule).id(scope.id)
+                        } else {
+                            Text("You can choose what to leave out of sync once Chrome is connected.").foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func band(_ counts: SyncScopeCounts) -> some View {
+        let total = max(counts.syncedTotal + counts.excluded, 1)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 18) {
+                count(counts.syncedTotal, Text("items to sync"), tint: .primary)
+                count(counts.excluded, Text("items left out of sync"), tint: .orange)
+            }
+            GeometryReader { proxy in
+                HStack(spacing: 0) {
+                    Rectangle().fill(Color.accentColor).frame(width: proxy.size.width * CGFloat(counts.syncedTotal) / CGFloat(total))
+                    Rectangle().fill(.orange).frame(width: proxy.size.width * CGFloat(counts.excluded) / CGFloat(total))
+                }
+            }
+            .frame(height: 10)
+            .background(.quaternary)
+            .clipShape(Capsule())
+            .accessibilityHidden(true)
+            Text("These count the items in the synced folders as last read. A pair in both browsers counts once.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private func count(_ value: Int, _ label: Text, tint: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(value, format: .number).font(.system(size: 28, weight: .bold)).foregroundStyle(tint)
+            label.foregroundStyle(.secondary)
+        }
+    }
+
+    /// Drawn as boxes with arrows rather than controls, since the pairs cannot be changed.
+    private func pairs(_ counts: SyncScopeCounts?) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Sync keeps the contents of these two pairs of folders the same in both browsers. The pairs are fixed and can’t be changed.")
+                .foregroundStyle(.secondary)
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                GridRow {
+                    Text(verbatim: BrowserSource.safari.label)
+                    Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
+                    Text(verbatim: BrowserSource.chrome.label)
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                pair(.bar, safari: "Favorites", chrome: "Bookmarks Bar", counts: counts)
+                pair(.menu, safari: "Bookmarks Menu", chrome: "Other Bookmarks", counts: counts)
+            }
+        }
+    }
+
+    private func pair(_ root: SyncRoot, safari: LocalizedStringKey, chrome: LocalizedStringKey, counts: SyncScopeCounts?) -> some View {
+        GridRow {
+            folderBox(safari)
+            Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
+            folderBox(chrome)
+            if let count = counts?.synced[root] {
+                Text("\(count) items").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+            }
+        }
+    }
+
+    private func folderBox(_ title: LocalizedStringKey) -> some View {
+        Label(title, systemImage: "folder")
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+    }
+}
+
 private struct IgnoreRulesView: View {
     @ObservedObject var model: PreviewModel
     let rules: [SyncIgnoreRule]
-    @State private var folder: SyncIgnoreRule?
+    /// Items each rule leaves out, nil while there are no current contents to count them in.
+    let counts: [SyncIgnoreRule: Int]?
     @State private var pattern = ""
 
     var body: some View {
-        let candidates = model.ignoreFolderCandidates
         VStack(alignment: .leading, spacing: 10) {
-            Text("Exclusion Rules").font(.headline)
+            if rules.isEmpty {
+                Text("Nothing is left out of sync.").foregroundStyle(.secondary)
+            }
+            ForEach(rules, id: \.self) { rule in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: rule.symbol).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(rule.label).textSelection(.enabled)
+                        Text(rule.explanation).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if let count = counts?[rule] { Text("\(count) items").foregroundStyle(.orange) }
+                    Button("Sync Again") { Task { await model.editIgnoreRule(rule, adding: false) } }
+                        .accessibilityLabel(String(localized: "Sync “\(rule.label)” Again"))
+                }
+            }
             if model.applyHistory.contains(where: { $0.status == "prepared" }) {
-                Text("Complete or cancel the approved plan to edit rules.")
+                Text("You can change what is left out of sync once the approved sync finishes or you cancel it.")
                     .foregroundStyle(.secondary)
             }
             HStack {
-                Picker("Folder", selection: $folder) {
-                    Text("Select a Folder").tag(SyncIgnoreRule?.none)
-                    ForEach(candidates, id: \.self) { rule in
-                        Text(rule.label).tag(Optional(rule))
-                    }
-                }
-                Button("Add") {
-                    guard let folder else { return }
-                    Task { if await model.editIgnoreRule(folder, adding: true) { self.folder = nil } }
-                }
-                .disabled(folder.map { !candidates.contains($0) } ?? true)
-                .accessibilityLabel(String(localized: "Add Folder Exclusion"))
-            }
-            HStack {
-                TextField("URL or Domain", text: $pattern, prompt: Text("*.example.com"))
+                Text("URL or Domain")
+                TextField("URL or Domain", text: $pattern, prompt: Text(verbatim: "*.example.com")).labelsHidden()
                 Button("Add") {
                     Task { if await model.addIgnorePattern(pattern) { pattern = "" } }
                 }
                 .disabled(pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .accessibilityLabel(String(localized: "Add URL or Domain Exclusion"))
             }
-            ForEach(rules, id: \.self) { rule in
-                Divider()
-                HStack {
-                    if case .folder = rule {
-                        Label(rule.label, systemImage: "folder").textSelection(.enabled)
-                    } else {
-                        Label(rule.label, systemImage: "link").textSelection(.enabled)
-                    }
-                    Spacer()
-                    Button("Delete") { Task { await model.editIgnoreRule(rule, adding: false) } }
-                        .accessibilityLabel(String(localized: "Delete exclusion rule \(rule.label)"))
-                }
-            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(!model.canEditIgnoreRules)
+    }
+}
+
+private extension SyncIgnoreRule {
+    var symbol: String {
+        switch self {
+        case .folder: "folder"
+        case .url: "link"
+        case .domain: "globe"
+        }
+    }
+
+    var explanation: String {
+        switch self {
+        case .folder: String(localized: "The folder and everything in it")
+        case .url: String(localized: "Bookmarks with a matching URL")
+        case .domain(let domain) where domain.hasPrefix("*."): String(localized: "Bookmarks on subdomains of this domain")
+        case .domain: String(localized: "Bookmarks on this domain")
+        }
     }
 }
 

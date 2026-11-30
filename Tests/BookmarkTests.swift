@@ -1891,10 +1891,14 @@ final class BookmarkTests: XCTestCase {
         XCTAssertFalse(model.canStartNewFirstSync)
         XCTAssertEqual(model.attention, [.firstSync])
         XCTAssertEqual(model.statusLine, SyncAttention.firstSync.title)
-        XCTAssertEqual(model.ignoreFolderCandidates, [
-            .folder(.bar, []), .folder(.bar, ["P0 Sample"]), .folder(.bar, ["P0 Sample", "Subfolder"]),
-            .folder(.menu, []), .folder(.menu, ["Chrome only"]), .folder(.menu, ["Safari only"]),
-        ])
+        // Each root pair and each folder below it in either browser can be left out, with the same rule from either pane.
+        for (safariID, chromeID, folder) in [("3", "1", SyncIgnoreRule.folder(.bar, [])), ("4", "5", .folder(.bar, ["P0 Sample"])),
+                                             ("6", "7", .folder(.bar, ["P0 Sample", "Subfolder"])), ("9", "2", .folder(.menu, []))] {
+            XCTAssertEqual(try exclusionRule(safariID, in: .safari, of: model), folder)
+            XCTAssertEqual(try exclusionRule(chromeID, in: .chrome, of: model), folder)
+        }
+        XCTAssertEqual(try exclusionRule("20", in: .chrome, of: model), .folder(.menu, ["Chrome only"]))
+        XCTAssertEqual(try exclusionRule("safari-only", in: .safari, of: model), .folder(.menu, ["Safari only"]))
         await model.syncContentsSettled()
         let plan = try XCTUnwrap(model.applyPlan)
         XCTAssertTrue(plan.sync?.initial == true)
@@ -1945,7 +1949,7 @@ final class BookmarkTests: XCTestCase {
         XCTAssertNotNil(model.applyPlan)
 
         let folder = SyncIgnoreRule.folder(.bar, ["P0 Sample", "Subfolder"])
-        XCTAssertTrue(model.ignoreFolderCandidates.contains(folder))
+        XCTAssertEqual(try exclusionRule("6", in: .safari, of: model), folder)
         XCTAssertTrue(model.canEditIgnoreRules)
         let folderAdded = await model.editIgnoreRule(folder, adding: true)
         XCTAssertTrue(folderAdded)
@@ -2725,8 +2729,15 @@ final class BookmarkTests: XCTestCase {
         let batch = try XCTUnwrap(model.applyPlan?.sync)
         XCTAssertTrue(batch.initial)
         XCTAssertEqual(batch.rootIDs(in: .chrome), ["30", "31"])
-        XCTAssertTrue(model.ignoreFolderCandidates.contains(.folder(.menu, ["Account folder"])))
-        XCTAssertFalse(model.ignoreFolderCandidates.contains(.folder(.menu, ["Device folder"])))
+        XCTAssertEqual(try exclusionRule("account-22", in: .chrome, of: model), .folder(.menu, ["Account folder"]))
+        XCTAssertNil(try exclusionRule("20", in: .chrome, of: model), "the folder saved only on this device is not synced")
+    }
+
+    /// The rule that Don’t Sync on the Bookmarks page adds for the item `id` of `browser`.
+    @MainActor
+    private func exclusionRule(_ id: String, in browser: BrowserSource, of model: PreviewModel) throws -> SyncIgnoreRule? {
+        let node = try XCTUnwrap((browser == .safari ? model.safari : model.chrome).observation?.current.nodes.first { $0.externalID == id }, id)
+        return model.exclusionRule(for: node, in: browser)
     }
 
     @MainActor
