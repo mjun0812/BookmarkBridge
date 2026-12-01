@@ -2,8 +2,8 @@
 
 [English](development.md)
 
-この文書はBookmarkBridgeを開発する人に向けて、テストの実行、検証用の環境の作り方、ドキュメントの更新の約束をまとめます。
-アプリのビルドと配置の手順は[README](../README_ja.md#インストール)に、画面と同期の規則は[利用者ガイド](guide_ja.md)にあります。
+この文書はBookmarkBridgeを開発する人に向けて、ソースからのビルド、テストの実行、検証用の環境の作り方、リリースの手順、ドキュメントの更新の約束をまとめます。
+リリースしたアプリのインストールの手順は[README](../README_ja.md#インストール)に、画面と同期の規則は[利用者ガイド](guide_ja.md)にあります。
 
 ## 構成
 
@@ -11,6 +11,34 @@
 Xcodeプロジェクト `BookmarkBridge.xcodeproj` の共有スキーム `BookmarkBridge` が、アプリとNative Hostをまとめてビルドし、Native Hostをアプリの中の `BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost` に入れます。
 Chrome拡張は `ChromeExtension/` にあり、ビルドせずにそのまま読み込みます。
 依存ライブラリはGRDBだけで、Swift Package Managerが `-onlyUsePackageVersionsFromResolvedFile` で固定したバージョンを取得します。
+
+## ソースからビルドする
+
+ビルドにはXcode(27.2で確認)が要ります。初回ビルドではSwift Package ManagerがGRDB 6.29.3を取得するため、インターネット接続が要ります。
+Chromeはリポジトリの `ChromeExtension/` から拡張を読み込むため、リポジトリは動かさない場所に置きます。
+
+```sh
+git clone https://github.com/mjun0812/BookmarkBridge.git
+cd BookmarkBridge
+xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
+  -configuration Debug -destination 'platform=macOS' \
+  -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile build
+```
+
+ビルドしたアプリは `~/Applications` か `/Applications` の下へコピーしてから開きます。
+アプリはこの場所から開いたときだけ、中に入っているNative HostをChromeに登録します。
+起動中のBookmarkBridgeがあれば終了し、リポジトリのルートで次のコマンドを実行すると、`~/Applications/BookmarkBridge/` に置けます。
+
+```sh
+products="$PWD/.build/DerivedData/Build/Products/Debug"
+install_dir="$HOME/Applications/BookmarkBridge"
+mkdir -p "$install_dir"
+ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
+```
+
+ローカル開発用のアドホック署名でビルドし、アプリにバージョンは入りません。
+Xcodeで `BookmarkBridge.xcodeproj` を開き、共有スキーム `BookmarkBridge` を実行してもビルドできます。ただし、上のコマンドは `xcodebuild` の出力先を前提にしています。
+最初の設定は[README](../README_ja.md#最初の設定)の手順で行い、Chrome拡張にはリポジトリの `ChromeExtension/` を読み込みます。
 
 ## 開発用のビルドとChromeの登録
 
@@ -76,6 +104,49 @@ GitHub Actions(`.github/workflows/ci.yml`)は、mainへのpushとpull requestの
 ```sh
 test "$(grep -rnE 'DisclosureGroup|OutlineGroup\(|isExpanded:' App | grep -vc 'DisclosureGroup(isExpanded: \$expanded)')" = 0
 ```
+
+## リリース
+
+リリースは、mainのCIが通ったコミットに `vX.Y.Z` の形のタグを付けてpushすると作られます。
+
+```sh
+git tag v0.8.0
+git push origin v0.8.0
+```
+
+タグのpushで、GitHub Actions(`.github/workflows/release.yml`)が `macos-26` のランナーで次の順に進みます。
+
+1. `scripts/package-release.sh` が、Releaseの構成でApple SiliconとIntelの両方のコードを持つアプリをビルドし、アプリとChrome拡張を `BookmarkBridge.zip` にまとめ、そのSHA-256を `BookmarkBridge.zip.sha256` に書きます。
+2. `Tests/InstallTests.sh` が、そのzipをinstall.shで一時のHOMEへ入れて確かめます。
+3. 2つのファイルを添付したリリースを、自動生成のリリースノートで作ります。
+
+タグの `v` の後が0から65535の整数3つを点でつないだ形でなければ、ビルドせずに失敗し、リリースは作られません。01のように0で始まる整数も受け付けません。これはChromeが拡張のバージョンとして受け付ける形です。
+配るアプリはランナーの既定のXcodeでビルドします。Xcodeのバージョンは固定せず、使ったバージョンはworkflowの記録の最初に出ます。
+
+アプリと拡張のバージョンはタグから決まります。`package-release.sh` はバージョンをビルドの引数とzipの中の拡張の `manifest.json` にだけ入れ、リポジトリの `ChromeExtension/manifest.json` とXcodeプロジェクトは書き換えません。
+そのため次のリリースからは、リポジトリのmanifestの `version` と配ったバージョンが合わなくなります。この違いは開発用に読み込んだ拡張のバージョンの表示にだけ出ます。
+
+リリースノートでは、前のリリースからのPRをラベルごとに次の見出しへ分けます(`.github/release.yml`)。
+PRを開いたとき、編集したとき、開き直したときに、`.github/workflows/label-pr.yml` がタイトルの先頭の種類からラベルを付けます。
+
+| PRのタイトルの種類 | ラベル          | リリースノートの見出し |
+| ------------------ | --------------- | ---------------------- |
+| `feat`             | `enhancement`   | New Features           |
+| `fix`              | `bug`           | Bug Fixes              |
+| `docs`             | `documentation` | Documentation          |
+| ほかの種類         | なし            | Other Changes          |
+
+タイトルを変えても、前に付いたラベルは外れません。種類を変えたときは、ラベルを手で直します。
+
+タグを付ける前に、手元で同じzipを作り、install.shの試験を通せます。
+試験は一時のHOMEで、`curl`、`pgrep`、`osascript`、`open`、`sleep` を差し替えて動くので、手元のアプリとデータに触れません。
+
+```sh
+scripts/package-release.sh 0.8.0
+sh Tests/InstallTests.sh .build/release
+```
+
+リリースを作る前にworkflowが失敗したときは、原因を直したコミットをmainに入れ、`git push --delete origin v0.8.0` と `git tag -d v0.8.0` でタグを消してから、付け直します。
 
 ## 実際のブラウザで確かめる
 

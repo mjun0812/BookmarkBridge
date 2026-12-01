@@ -2,8 +2,8 @@
 
 [日本語](development_ja.md)
 
-This document is for people developing BookmarkBridge, and covers running the tests, setting up test environments, and the rules for updating documentation.
-See the [README](../README.md#installation) for building and installing the app, and the [user guide](guide.md) for the app window and the sync rules.
+This document is for people developing BookmarkBridge, and covers building from source, running the tests, setting up test environments, making a release, and the rules for updating documentation.
+See the [README](../README.md#installation) for installing a released app, and the [user guide](guide.md) for the app window and the sync rules.
 
 ## Project layout
 
@@ -11,6 +11,34 @@ The repository has three parts: the Mac app, the Native Host, and the Chrome ext
 The shared `BookmarkBridge` scheme in the Xcode project `BookmarkBridge.xcodeproj` builds the app and the Native Host together, and places the Native Host inside the app at `BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost`.
 The Chrome extension lives in `ChromeExtension/` and is loaded as is, without a build step.
 The only dependency is GRDB, and Swift Package Manager fetches the version pinned with `-onlyUsePackageVersionsFromResolvedFile`.
+
+## Building from source
+
+Building requires Xcode (tested with 27.2). The first build needs an internet connection so Swift Package Manager can fetch GRDB 6.29.3.
+Chrome loads the extension from the repository's `ChromeExtension/` folder, so keep the repository somewhere it will stay.
+
+```sh
+git clone https://github.com/mjun0812/BookmarkBridge.git
+cd BookmarkBridge
+xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
+  -configuration Debug -destination 'platform=macOS' \
+  -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile build
+```
+
+Copy the built app under `~/Applications` or `/Applications` before you open it.
+The app registers its bundled Native Host with Chrome only when you open it from one of these locations.
+Quit BookmarkBridge if it is running, then run the following from the repository root to place it in `~/Applications/BookmarkBridge/`.
+
+```sh
+products="$PWD/.build/DerivedData/Build/Products/Debug"
+install_dir="$HOME/Applications/BookmarkBridge"
+mkdir -p "$install_dir"
+ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
+```
+
+The build uses ad hoc signing for local development, and the app has no version.
+You can also build it by opening `BookmarkBridge.xcodeproj` in Xcode and running the shared `BookmarkBridge` scheme. The commands above, however, assume the `xcodebuild` output directory.
+Follow [Getting started](../README.md#getting-started) in the README for setup, and load the repository's `ChromeExtension/` folder as the Chrome extension.
 
 ## Development builds and Chrome registration
 
@@ -76,6 +104,49 @@ Opening and closing folders in the trees on the **Bookmarks** page is exempt, so
 ```sh
 test "$(grep -rnE 'DisclosureGroup|OutlineGroup\(|isExpanded:' App | grep -vc 'DisclosureGroup(isExpanded: \$expanded)')" = 0
 ```
+
+## Releases
+
+A release is created when you push a tag of the form `vX.Y.Z` on a commit on main that passed CI.
+
+```sh
+git tag v0.8.0
+git push origin v0.8.0
+```
+
+On a tag push, GitHub Actions (`.github/workflows/release.yml`) runs the following steps in order on the `macos-26` runner.
+
+1. `scripts/package-release.sh` builds the app in the Release configuration with code for both Apple silicon and Intel, packs the app and the Chrome extension into `BookmarkBridge.zip`, and writes its SHA-256 to `BookmarkBridge.zip.sha256`.
+2. `Tests/InstallTests.sh` checks the zip by installing it with install.sh into a temporary home folder.
+3. It creates the release with automatically generated release notes and attaches the two files.
+
+If the part of the tag after `v` is not three integers from 0 to 65535 joined by dots, the workflow fails without building, and no release is created. It also rejects integers that start with 0, such as 01. This is the form Chrome accepts as an extension version.
+The app is built with the runner's default Xcode. The Xcode version is not pinned, and the version used appears at the start of the workflow log.
+
+The versions of the app and the extension come from the tag. `package-release.sh` puts the version only into the build arguments and into the extension's `manifest.json` in the zip, and does not rewrite the repository's `ChromeExtension/manifest.json` or the Xcode project.
+So from the next release on, the `version` in the repository's manifest no longer matches the released version. This difference only shows in the version of an extension loaded for development.
+
+The release notes group the pull requests since the previous release under the following headings by label (`.github/release.yml`).
+When a pull request is opened, edited, or reopened, `.github/workflows/label-pr.yml` adds a label based on the type at the start of its title.
+
+| Pull request title type | Label           | Release notes heading |
+| ----------------------- | --------------- | --------------------- |
+| `feat`                  | `enhancement`   | New Features          |
+| `fix`                   | `bug`           | Bug Fixes             |
+| `docs`                  | `documentation` | Documentation         |
+| Other types             | None            | Other Changes         |
+
+Changing the title does not remove a label added earlier. If you change the type, fix the label by hand.
+
+Before tagging, you can build the same zip locally and run the install.sh tests.
+The tests run in a temporary home folder with `curl`, `pgrep`, `osascript`, `open`, and `sleep` substituted, so they do not touch your app or data.
+
+```sh
+scripts/package-release.sh 0.8.0
+sh Tests/InstallTests.sh .build/release
+```
+
+If the workflow fails before creating the release, merge a commit that fixes the cause into main, delete the tag with `git push --delete origin v0.8.0` and `git tag -d v0.8.0`, and tag again.
 
 ## Testing with real browsers
 
