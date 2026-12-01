@@ -1,0 +1,28 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Build the app and the Chrome extension into a zip
+        # -x leaves the expanded version, architecture, and signature checks in the log, because they stop without a message.
+        run: sh -x scripts/package-release.sh "${GITHUB_REF_NAME#v}"
+      - name: Install the zip into a temporary home
+        run: sh Tests/InstallTests.sh .build/release
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            .build/release/BookmarkBridge.zip .build/release/BookmarkBridge.zip.sha256
