@@ -1,0 +1,144 @@
+# 開発と検証
+
+[English](development.md)
+
+この文書はBookmarkBridgeを開発する人に向けて、テストの実行、検証用の環境の作り方、ドキュメントの更新の約束をまとめます。
+アプリのビルドと配置の手順は[README](../README_ja.md#インストール)に、画面と同期の規則は[利用者ガイド](guide_ja.md)にあります。
+
+## 構成
+
+リポジトリはMacアプリ、Native Host、Chrome拡張の3つでできています。
+Xcodeプロジェクト `BookmarkBridge.xcodeproj` の共有スキーム `BookmarkBridge` が、アプリとNative Hostをまとめてビルドし、Native Hostをアプリの中の `BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost` に入れます。
+Chrome拡張は `ChromeExtension/` にあり、ビルドせずにそのまま読み込みます。
+依存ライブラリはGRDBだけで、Swift Package Managerが `-onlyUsePackageVersionsFromResolvedFile` で固定したバージョンを取得します。
+
+## 開発用のビルドとChromeの登録
+
+`~/Applications` と `/Applications` の外から起動した開発用のビルドは、Chromeに登録しません。Xcodeの実行や `xcodebuild` の出力先から起動したビルドが当たります。
+このとき拡張は、すでにある登録が指す別のビルドのNative Hostを通してつながります。そのため、Native Hostが解読するメッセージの形を変えたビルドでは、つながらないことがあります。
+登録を新しいビルドへ向けるには、そのビルドを `~/Applications/BookmarkBridge/` などの `Applications` の下へ置いて起動します。
+
+## 保存先を分ける
+
+試験用に保存先を分けるときは、アプリとNative Hostの両方で、環境変数 `BOOKMARKBRIDGE_HOME` に同じ絶対パスを指定します。
+UNIXソケットの制限があるので、保存先と `/bridge.sock` を合わせて103バイト以内のパスを使います。
+通常のChromeの登録では環境変数を渡せないので、試験ではNative Hostを起動するラッパーが要ります。
+
+`BOOKMARKBRIDGE_HOME` を指定したアプリは普段の環境と次の点で分かれます。
+
+- 置き場所にかかわらずChromeへ登録せず、「確認が必要なこと」にも登録の項目を出しません
+- 設定(同期の一時停止の状態とChromeとの接続)を、普段とは別の領域 `com.mjun0812.BookmarkBridge.isolated.<識別子>` に保存します。識別子は `BOOKMARKBRIDGE_HOME` の値のSHA-256を16進で表した先頭16文字なので、保存先ごとに領域が分かれます
+- Chromeのプロファイルを `$BOOKMARKBRIDGE_HOME/Chrome` から読みます
+- 結び付けではChromeを開かず、開くはずのプロファイルのディレクトリ名と結び付けのページのURLを `$BOOKMARKBRIDGE_HOME/chrome-launch.json` に書きます
+
+Safariのファイルも差し替えられます。
+`BOOKMARKBRIDGE_SAFARI_BOOKMARKS` に絶対パスを指定すると、アプリは `~/Library/Safari/Bookmarks.plist` の代わりにそのファイルをSafariのブックマークとして読み書きします。
+`BOOKMARKBRIDGE_HOME`、`BOOKMARKBRIDGE_SAFARI_BOOKMARKS`、`BOOKMARKBRIDGE_SAFARI_APP` の3つを指定したときだけ、`BOOKMARKBRIDGE_SAFARI_APP` に書いたバンドルIDのアプリをSafariの代わりとします。このときアプリは、`BOOKMARKBRIDGE_SAFARI_BOOKMARKS` のファイルへ、そのアプリの起動中は書き込まず、その終了を検知して書き込みます。
+`~/Library/Safari/Bookmarks.plist` への書き込みは環境変数にかかわらず、常にSafariの起動を確かめます。
+
+## テスト
+
+テストはリポジトリのルートで次のコマンドを実行します。
+手元で実行するにはXcode、`jq`、Node.jsが要ります。
+
+```sh
+xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
+  -configuration Debug -destination 'platform=macOS' \
+  -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
+codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost
+scripts/check-safari.sh
+node --check ChromeExtension/service-worker.js
+node --check ChromeExtension/popup.js
+node Tests/ChromeApplyTests.js
+```
+
+共有スキームのテストは、階層、重複、差分、失敗の後の観測の保持、プロファイルの分離、WAL、Safariの権限の拒否を確かめます。
+合成したツリーと一時的なplistを使い、同期が中断した後の再開、競合と削除の承認、両方向への反映も確かめます。
+Chromeへの反映のテストは実際の処理で計画を作ってSQLiteに保存し、再起動した後に比べます。
+統合テストはアプリの中のNative Hostを子プロセスとして起動し、長さ付きのメッセージがUNIXソケットを通ってアプリに届くまでを確かめます。
+拡張の書き込みのテスト `Tests/ChromeApplyTests.js` は、Chrome APIを差し替えて、書き込む範囲と保護の条件を確かめます。
+テストはChromeの場所とChromeを開く処理を差し替えて渡すので、普段のChromeを開かず、そのファイルも読みません。
+
+## CIで確かめること
+
+GitHub Actions(`.github/workflows/ci.yml`)は、mainへのpushとpull requestのたびに次のものを確かめます。
+
+- 共有スキームのテスト
+- アプリと、アプリの中のNative Hostの署名
+- `LICENSE` と `THIRD_PARTY_NOTICES` がアプリの `Contents/Resources/` に同梱されていること(`cmp` で比べる)
+- Safariのパーサーの検証(`scripts/check-safari.sh`)と、Chrome拡張のテスト
+- 画面が `DisclosureGroup` などの開閉で情報を隠していないこと
+
+最後の項目は画面の詳しい内容を常に表示するか、ボタンで開くシートか別のページに表示するという約束を守るためにあります。
+「ブックマーク」のページの階層のフォルダの開閉は対象外なので、`App` の中で `DisclosureGroup`、`OutlineGroup(`、`isExpanded:` を探し、`DisclosureGroup(isExpanded: $expanded)` を除いた数が0であることを確かめます。
+
+```sh
+test "$(grep -rnE 'DisclosureGroup|OutlineGroup\(|isExpanded:' App | grep -vc 'DisclosureGroup(isExpanded: \$expanded)')" = 0
+```
+
+## 実際のブラウザで確かめる
+
+実際のChromeとの接続と画面の操作は、テスト用のChromeプロファイルと、隔離した環境のSafariを使って手で確かめます。
+同期を始めると、そのブラウザのブックマーク全体が同期の対象になるので、普段使うプロファイルやSafariでは試さないでください。
+アプリはログインしているmacOSユーザーのSafariのブックマークを読み書きするので、Safariは専用のmacOSユーザーで試してください。
+
+Safariの読み取りとChrome Native Messagingの初期の検証は、[P0の検証記録](p0_ja.md)にあります。
+開発用のSafari Writerと、専用の環境での試験の手順は、[plist書き戻しの検証手順](p3-safari-plist-verification_ja.md)にあります。
+Safariへの書き込みの設計の判断は[ADR 006](adr/006-safari-plist-writer_ja.md)にあります。
+
+## 検証用のインスタンスで画面を確かめる
+
+`scripts/verify-app.sh` を使うと、実際のブックマークを使わずに、同期の内容と競合を画面で確かめられます。
+このスクリプトは検証用の木(`Tests/Fixtures/verify-*`)を読む検証用のインスタンスを起動します。
+実行にはPython 3が要り、各サブコマンドは結果を1行のJSONで出すので、`jq` で確かめられます。
+
+検証用のインスタンスは普段のデータとChromeに触れません。
+
+- 保存先を `/tmp/bookmarkbridge-verify` に、Safariのファイルをそこへコピーした基準の木に、必ず差し替えます
+- `BOOKMARKBRIDGE_HOME` を指定して起動するので、Chromeの登録に触れません
+- 起動するときに、見本のChromeのプロファイル(`Chrome/Local State` と `Chrome/Default/Secure Preferences`)を置きます。アプリが `chrome-launch.json` に書いた合図を、ビルドしたアプリの中のNative Hostを通して送り、結び付けを済ませるので、普段のChromeは開きません
+- Chromeの木は同じNative Hostを通して拡張と同じ形のメッセージで送り、起動中は最後に送った木を60秒ごとに送り直します
+- 計算機(`com.apple.calculator`)をSafariの代わりにします。計算機を起動するとSafariが起動中、終了するとSafariが終了したものとして、Safariの終了を待つ画面を確かめられます。普段のSafariを開いていても、検証用のインスタンスの書き込みは止まりません
+
+検証用のインスタンスは普段のBookmarkBridgeと同時には動かせません。
+`start` は、BookmarkBridgeのプロセスが動いているときと、前回の `stop` が済んでいないときは、何も変えずに止まります。
+検証の前に普段のBookmarkBridgeをメニューの「終了」で終了し、検証の後に起動し直してください。
+ログイン時の起動の登録は検証用のインスタンスと分かれていないので、検証中は「ログイン時に起動」を切り替えないでください。
+
+検証は次の順で行い、この順で進める間は、どちらのブラウザのブックマークにも書き込みません。
+
+1. 検証用のインスタンスを起動します。出力の `observations` に、Safariの67件とChromeの66件がそろいます。
+
+   ```sh
+   scripts/verify-app.sh start .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+   ```
+
+2. メニューバーの本のアイコンから「BookmarkBridgeを開く」を選びます。サイドバーに「同期」「同期の範囲」「ブックマーク」「履歴」「設定」の5つが並び、「同期」のページが開きます。状態の見出しの横に「同期を開始」があり、「確認が必要なこと」に、最初の同期の内容と対応付けを決められない項目が1行ずつ出ています。「内容を見る…」と「項目を見る…」でシートを開いて確かめ、「範囲を見る」で「同期の範囲」のページを確かめます。「同期」のページに戻って「同期を開始」を押すと、スイッチが出ます。
+3. `scripts/verify-app.sh chrome Tests/Fixtures/verify-chrome-baseline.json --poll` を実行します。応答の `syncPhase` が `synced` になり、最初の同期が完了します。
+4. `scripts/verify-app.sh safari Tests/Fixtures/verify-safari-changed.plist` と `scripts/verify-app.sh chrome Tests/Fixtures/verify-chrome-changed.json --poll` を実行します。「確認が必要なこと」に、6種類の競合をまとめた1行と、対応付けを決められない項目が出ます。
+5. 競合の「選ぶ…」でシートを開き、競合を順に選びます。最後の1件を選ぶとシートが閉じ、削除の項目が出ます。「削除を見る…」でチェックを入れて「完了」を押し、「承認して同期」を押すと、「同期しています…」になります。承認した同期は拡張の確認(`--poll`)で進むので、この後は `--poll` を付けて送りません。
+6. 「履歴」のページに、承認して待っている同期と、完了した最初の同期の2行が出ます。
+7. `scripts/verify-app.sh status` の `safariSHA256` が、手順4の `safari` の出力と同じことを確かめます。
+8. `scripts/verify-app.sh stop` で終了します。一時的な場所と、その保存先の設定の領域を消します。
+
+## 診断ログ
+
+開発中にApple Loggerの診断ログを見るには、次のコマンドを使います。
+
+```sh
+log stream --info --predicate 'subsystem == "com.mjun0812.BookmarkBridge"'
+```
+
+## 不具合の報告
+
+不具合は[GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues)に報告してください。
+macOS、Safari、Chromeのバージョンと、再現の手順、期待した動作、実際の動作を書いてください。
+ブックマークのタイトルやURLが入ったデータベース、バックアップ、スクリーンショットを添えるときは、共有できる合成データで再現してください。
+
+## ドキュメントの更新
+
+文書の内容は `README_ja.md` と `docs/` の `*_ja.md` を基準にします。
+文書を変えるときは日本語版を先に編集し、同じ変更で対応する英語版の `README.md` か `docs/` の文書を更新します。
+英語版は日本語版の翻訳として、見出し、段落、箇条書き、表を1対1で対応させます。
+アプリとChrome拡張の表示の文言を変えるときは、英語と日本語の両方を更新します。
