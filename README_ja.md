@@ -19,47 +19,56 @@ Chromeとは同梱の拡張とNative Messagingでつながり、比較、バッ�
 ## 動作環境
 
 - macOS 14以降。動作はApple SiliconのmacOS 27.2.1で確かめています
-- ビルドにXcode(27.2で確認)。初回ビルドではSwift Package ManagerがGRDB 6.29.3を取得するため、インターネット接続が要ります
 - Google Chrome 134以降の通常版。Beta、Canary、Chromiumなどほかのチャンネルやブラウザには対応しません
 
 ## インストール
 
-配布用のビルドは無いので、ソースからビルドします。
-Chromeはこのリポジトリの `ChromeExtension/` から拡張を読み込むため、リポジトリは動かさない場所に置きます。
+ターミナルで次のコマンドを実行すると、最新のバージョンを入れられます。
 
 ```sh
-git clone https://github.com/mjun0812/BookmarkBridge.git
-cd BookmarkBridge
-xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
-  -configuration Debug -destination 'platform=macOS' \
-  -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile build
+curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | sh
 ```
 
-ビルドしたアプリは `~/Applications` か `/Applications` の下へコピーしてから開きます。
-アプリはこの場所から開いたときだけ、中に入っているNative HostをChromeに登録します。
-起動中のBookmarkBridgeがあれば終了し、リポジトリのルートで次のコマンドを実行すると、`~/Applications/BookmarkBridge/` に置けます。
+このコマンドはGitHubのリリースからアプリとChrome拡張を入れたzipをダウンロードし、SHA-256を確かめます。
+BookmarkBridgeが起動していれば終了させてから、アプリを `~/Applications/BookmarkBridge/BookmarkBridge.app` に、拡張を `~/Applications/BookmarkBridge/ChromeExtension/` に置き、アプリを開きます。
+バージョンを指定するときは、リリースのタグを `BOOKMARKBRIDGE_VERSION` に付けます。
 
 ```sh
-products="$PWD/.build/DerivedData/Build/Products/Debug"
-install_dir="$HOME/Applications/BookmarkBridge"
-mkdir -p "$install_dir"
-ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
+curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | BOOKMARKBRIDGE_VERSION=v0.8.0 sh
 ```
 
-アプリはApp Sandboxを使わず、ローカル開発用のアドホック署名でビルドします。
-Xcodeで `BookmarkBridge.xcodeproj` を開き、共有スキーム `BookmarkBridge` を実行してもビルドできます。ただし、上のコマンドは `xcodebuild` の出力先を前提にしています。
+スクリプトの中身を読んでから実行するときは、ファイルにダウンロードして読み、`sh` で実行します。
+
+```sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh
+sh install.sh
+```
+
+配るアプリはアドホック署名で、Appleの公証を受けていません。
+ブラウザでリリースのzipをダウンロードして開くとGatekeeperに止められるので、install.shで入れてください。install.shは展開したアプリをこのMacでアドホック署名し直します。
+アプリはApp Sandboxを使いません。
+ソースからビルドする手順は[開発と検証](docs/development_ja.md#ソースからビルドする)にあります。
 
 ## 最初の設定
 
 最初の設定ではSafariを読む権限を与え、Chromeの拡張とつなぎ、最初の同期の内容を確かめます。
 
-1. **フルディスクアクセスを許可します。** 置いた `BookmarkBridge.app` を引数なしで開きます。Safariを読めないと、フルディスクアクセスの案内ウィンドウが開きます。「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオンにします。一覧に無ければ、追加ボタン(+)から、「Finderで表示」で示された `BookmarkBridge.app` を加えます。許可を確かめると、案内ウィンドウは自動で閉じます。表示が変わらなければ「BookmarkBridgeを再起動」を押します。
-2. **Chrome拡張を読み込みます。** 同期に使うChromeプロファイルで `chrome://extensions` を開き、デベロッパーモードを有効にします。「パッケージ化されていない拡張機能を読み込む」でリポジトリの `ChromeExtension/` を選びます。Chrome Web Storeへの登録は要りません。
+1. **フルディスクアクセスを許可します。** install.shがアプリを開きます。Safariを読めないと、フルディスクアクセスの案内ウィンドウが開きます。「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオンにします。一覧に無ければ、追加ボタン(+)から、「Finderで表示」で示された `BookmarkBridge.app` を加えます。許可を確かめると、案内ウィンドウは自動で閉じます。表示が変わらなければ「BookmarkBridgeを再起動」を押します。
+2. **Chrome拡張を読み込みます。** 同期に使うChromeプロファイルで `chrome://extensions` を開き、デベロッパーモードを有効にします。「パッケージ化されていない拡張機能を読み込む」で `~/Applications/BookmarkBridge/ChromeExtension/` を選びます。Chrome Web Storeへの登録は要りません。
 3. **プロファイルとつなぎます。** メニューバーの本のアイコンから「BookmarkBridgeを開く」を選びます。アプリは拡張が入っているプロファイルを数秒で見つけます。1つだけなら、そのプロファイルにタブを開いて自動でつなぎ、タブを閉じます。2つ以上なら、「同期」のページの「確認が必要なこと」に並ぶ一覧から、同期するプロファイルの「このプロファイルと同期」を押します。「同期」のページの上部で、両ブラウザに ✓ と項目の数が出れば、つながっています。
 4. **最初の同期を始めます。** 両ブラウザを読み取ると、「確認が必要なこと」に「最初の同期の内容を確認してください」が出ます。「内容を見る…」で、Safariへの変更とChromeへの変更を確かめてから「同期を開始」を押します。押すまではどちらのブラウザにも書き込みません。同期しないフォルダがあれば、先に「ブックマーク」のページで右クリックして「同期しないようにする」を選びます。
 
 Chromeの同期を使わずにGoogleアカウントへサインインしている場合は、最初の同期の前に[Googleアカウントへ保存したブックマーク](docs/guide_ja.md#googleアカウントへ保存したブックマーク)を読んでください。
 つながらないときは、[つながらないとき](docs/guide_ja.md#つながらないとき)の手順で確かめてください。
+
+## 更新
+
+更新するときは、インストールと同じコマンドを実行し直します。
+アプリのデータと設定はそのまま残ります。
+更新のたびに、次の2つを行います。
+
+1. **フルディスクアクセスを許可し直します。** アドホック署名のアプリはビルドごとに別のアプリとみなされるので、前のバージョンに与えた許可は新しいバージョンに引き継がれません。フルディスクアクセスの案内ウィンドウが開いたら「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオフにしてからオンにします。それでも案内ウィンドウが閉じなければ、一覧から削除ボタン(−)で外し、追加ボタン(+)で `~/Applications/BookmarkBridge/BookmarkBridge.app` を加え直します。
+2. **Chrome拡張を再読み込みします。** 同期するプロファイルの `chrome://extensions` で、BookmarkBridge拡張の再読み込みボタンを押します。拡張のIDは変わらないので、読み込み直す必要はありません。
 
 ## 基本の使い方
 
@@ -99,7 +108,7 @@ Chromeの同期を使わずにGoogleアカウントへサインインしてい�
 1. 「設定」のページで「ログイン時に起動」をオフにし、BookmarkBridgeを終了します。
 2. Chromeの `chrome://extensions` からBookmarkBridge拡張を削除します。
 3. Chromeの登録 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json` を削除します。
-4. `Applications` の下に置いたアプリを削除します。フルディスクアクセスを許可した場合は、システム設定からBookmarkBridgeの許可を取り消します。
+4. `~/Applications/BookmarkBridge/` を削除します。フルディスクアクセスを許可した場合は、システム設定からBookmarkBridgeの許可を取り消します。
 
 同期の記録とバックアップも消す場合は、要るバックアップを書き出してから `~/Library/Application Support/BookmarkBridge/` を削除します。
 アプリで反映したブックマークはそのままブラウザに残ります。
@@ -118,7 +127,7 @@ scripts/check-safari.sh
 node Tests/ChromeApplyTests.js
 ```
 
-検証用の環境変数、CIで実行する確認、実際のブックマークを使わずに画面を確かめる手順、不具合の報告の仕方は、[開発と検証](docs/development_ja.md)にまとめています。
+ソースからのビルド、検証用の環境変数、CIで実行する確認、リリースの手順、実際のブックマークを使わずに画面を確かめる手順、不具合の報告の仕方は、[開発と検証](docs/development_ja.md)にまとめています。
 
 ## ライセンス
 

@@ -19,47 +19,56 @@ It talks to Chrome through a bundled extension and Native Messaging, and does al
 ## Requirements
 
 - macOS 14 or later. Tested on macOS 27.2.1 on Apple Silicon
-- Xcode to build (tested with 27.2). The first build needs an internet connection so Swift Package Manager can fetch GRDB 6.29.3
 - Google Chrome 134 or later, standard channel. Other channels and browsers, such as Beta, Canary, or Chromium, are not supported
 
 ## Installation
 
-There is no prebuilt release, so build the app from source.
-Chrome loads the extension from this repository's `ChromeExtension/` folder, so keep the repository somewhere it will stay.
+Run the following command in Terminal to install the latest version.
 
 ```sh
-git clone https://github.com/mjun0812/BookmarkBridge.git
-cd BookmarkBridge
-xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
-  -configuration Debug -destination 'platform=macOS' \
-  -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile build
+curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | sh
 ```
 
-Copy the built app under `~/Applications` or `/Applications` before you open it.
-The app registers its bundled Native Host with Chrome only when you open it from one of these locations.
-Quit BookmarkBridge if it is running, then run the following from the repository root to place it in `~/Applications/BookmarkBridge/`.
+The command downloads a zip with the app and the Chrome extension from the GitHub releases and checks its SHA-256.
+It quits BookmarkBridge if it is running, places the app in `~/Applications/BookmarkBridge/BookmarkBridge.app` and the extension in `~/Applications/BookmarkBridge/ChromeExtension/`, and opens the app.
+To pick a version, set `BOOKMARKBRIDGE_VERSION` to the release tag.
 
 ```sh
-products="$PWD/.build/DerivedData/Build/Products/Debug"
-install_dir="$HOME/Applications/BookmarkBridge"
-mkdir -p "$install_dir"
-ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
+curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | BOOKMARKBRIDGE_VERSION=v0.8.0 sh
 ```
 
-The app runs without App Sandbox and is built with ad hoc signing for local development.
-You can also build it by opening `BookmarkBridge.xcodeproj` in Xcode and running the shared `BookmarkBridge` scheme. The commands above, however, assume the `xcodebuild` output directory.
+To read the script before running it, download it to a file, read it, and run it with `sh`.
+
+```sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh
+sh install.sh
+```
+
+The app is ad-hoc signed and is not notarized by Apple.
+Gatekeeper blocks the app if you download the release zip in a browser and open it, so install it with install.sh. install.sh signs the extracted app again with an ad-hoc signature on your Mac.
+The app does not use App Sandbox.
+See [Development and testing](docs/development.md#building-from-source) to build the app from source.
 
 ## Getting started
 
 Setup grants access to read Safari, connects the Chrome extension, and has you review the first sync.
 
-1. **Grant Full Disk Access.** Open the installed `BookmarkBridge.app` without arguments. If it cannot read Safari, the Full Disk Access guide window opens. Click **Open Full Disk Access Settings** and turn on `BookmarkBridge` in the list. If it is not in the list, click the add button (+) and add the `BookmarkBridge.app` that **Show in Finder** reveals. Once access is confirmed, the guide window closes on its own. If nothing changes, click **Restart BookmarkBridge**.
-2. **Load the Chrome extension.** In the Chrome profile you want to sync, open `chrome://extensions` and turn on **Developer mode**. Click **Load unpacked** and select the repository's `ChromeExtension/` folder. You do not need the Chrome Web Store.
+1. **Grant Full Disk Access.** install.sh opens the app. If it cannot read Safari, the Full Disk Access guide window opens. Click **Open Full Disk Access Settings** and turn on `BookmarkBridge` in the list. If it is not in the list, click the add button (+) and add the `BookmarkBridge.app` that **Show in Finder** reveals. Once access is confirmed, the guide window closes on its own. If nothing changes, click **Restart BookmarkBridge**.
+2. **Load the Chrome extension.** In the Chrome profile you want to sync, open `chrome://extensions` and turn on **Developer mode**. Click **Load unpacked** and select `~/Applications/BookmarkBridge/ChromeExtension/`. You do not need the Chrome Web Store.
 3. **Connect the profile.** Choose **Open BookmarkBridge** from the book icon in the menu bar. Within seconds, the app finds the profiles that have the extension. If only one does, the app opens a tab in that profile, connects on its own, and closes the tab. If two or more do, click **Sync with This Profile** for the profile you want in the list under **Needs Your Attention** on the **Sync** page. You are connected when the top of the **Sync** page shows a check mark and an item count for both browsers.
 4. **Start the first sync.** Once both browsers are read, **Needs Your Attention** shows **Review the first sync**. Use **Show Contents…** to review the changes to Safari and to Chrome, then click **Start Sync**. Nothing is written to either browser until you do. To leave a folder out of sync, first right-click it on the **Bookmarks** page and choose **Don’t Sync**.
 
 If you are signed in to a Google Account in Chrome without Chrome sync, read [Bookmarks saved to your Google Account](docs/guide.md#bookmarks-saved-to-your-google-account) before the first sync.
 If the app does not connect, follow the steps in [If Chrome does not connect](docs/guide.md#if-chrome-does-not-connect).
+
+## Updating
+
+To update, run the same command as for installation again.
+The app's data and settings stay as they are.
+After every update, do the following two things.
+
+1. **Grant Full Disk Access again.** macOS treats each build of an ad-hoc signed app as a different app, so the access you granted to the previous version does not carry over to the new one. When the Full Disk Access guide window opens, click **Open Full Disk Access Settings**, then turn `BookmarkBridge` in the list off and on again. If the guide window still does not close, remove it from the list with the remove button (−), and add `~/Applications/BookmarkBridge/BookmarkBridge.app` again with the add button (+).
+2. **Reload the Chrome extension.** On `chrome://extensions` in the synced profile, click the reload button of the BookmarkBridge extension. The extension ID stays the same, so you do not need to load it again.
 
 ## Basic use
 
@@ -99,7 +108,7 @@ To uninstall, follow these steps in order.
 1. Turn off **Open at Login** on the **Settings** page and quit BookmarkBridge.
 2. Remove the BookmarkBridge extension on `chrome://extensions` in Chrome.
 3. Delete the Chrome registration `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json`.
-4. Delete the app you placed under `Applications`. If you granted Full Disk Access, remove BookmarkBridge from it in System Settings.
+4. Delete `~/Applications/BookmarkBridge/`. If you granted Full Disk Access, remove BookmarkBridge from it in System Settings.
 
 To remove the sync records and backups too, export any backups you need, then delete `~/Library/Application Support/BookmarkBridge/`.
 Bookmarks the app has synced stay in your browsers.
@@ -118,7 +127,7 @@ scripts/check-safari.sh
 node Tests/ChromeApplyTests.js
 ```
 
-See [Development and testing](docs/development.md) for the environment variables for testing, what CI checks, how to check the app window without your real bookmarks, and how to report bugs.
+See [Development and testing](docs/development.md) for building from source, the environment variables for testing, what CI checks, how to make a release, how to check the app window without your real bookmarks, and how to report bugs.
 
 ## License
 
