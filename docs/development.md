@@ -36,7 +36,7 @@ mkdir -p "$install_dir"
 ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
 ```
 
-The build uses ad hoc signing for local development, and the app has no version.
+The build uses ad-hoc signing for local development, and the app has no version.
 You can also build it by opening `BookmarkBridge.xcodeproj` in Xcode and running the shared `BookmarkBridge` scheme. The commands above, however, assume the `xcodebuild` output directory.
 Follow [Getting started](../README.md#getting-started) in the README for setup, and load the repository's `ChromeExtension/` folder as the Chrome extension.
 
@@ -121,7 +121,7 @@ On a tag push, GitHub Actions (`.github/workflows/release.yml`) runs the followi
 3. It creates the release with automatically generated release notes and attaches the two files.
 
 If the part of the tag after `v` is not three integers from 0 to 65535 joined by dots, the workflow fails without building, and no release is created. It also rejects integers that start with 0, such as 01. This is the form Chrome accepts as an extension version.
-The app is built with the runner's default Xcode. The Xcode version is not pinned, and the version used appears at the start of the workflow log.
+The app is built with the runner's default Xcode. The Xcode version is not pinned, and the version used appears in the log of the build step.
 
 The versions of the app and the extension come from the tag. `package-release.sh` puts the version only into the build arguments and into the extension's `manifest.json` in the zip, and does not rewrite the repository's `ChromeExtension/manifest.json` or the Xcode project.
 So from the next release on, the `version` in the repository's manifest no longer matches the released version. This difference only shows in the version of an extension loaded for development.

@@ -29,7 +29,7 @@ Chromeとは同梱の拡張とNative Messagingでつながり、比較、バッ�
 curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | sh
 ```
 
-このコマンドはGitHubのリリースからアプリとChrome拡張を入れたzipを落とし、SHA-256を確かめます。
+このコマンドはGitHubのリリースからアプリとChrome拡張を入れたzipをダウンロードし、SHA-256を確かめます。
 BookmarkBridgeが起動していれば終了させてから、アプリを `~/Applications/BookmarkBridge/BookmarkBridge.app` に、拡張を `~/Applications/BookmarkBridge/ChromeExtension/` に置き、アプリを開きます。
 バージョンを指定するときは、リリースのタグを `BOOKMARKBRIDGE_VERSION` に付けます。
 
@@ -37,7 +37,7 @@ BookmarkBridgeが起動していれば終了させてから、アプリを `~/Ap
 curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | BOOKMARKBRIDGE_VERSION=v0.8.0 sh
 ```
 
-スクリプトの中身を読んでから実行するときは、ファイルに落として読み、`sh` で実行します。
+スクリプトの中身を読んでから実行するときは、ファイルにダウンロードして読み、`sh` で実行します。
 
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh
@@ -45,7 +45,7 @@ sh install.sh
 ```
 
 配るアプリはアドホック署名で、Appleの公証を受けていません。
-ブラウザでリリースのzipを落として開くとGatekeeperに止められるので、install.shで入れてください。install.shは展開したアプリをこのMacでアドホック署名し直します。
+ブラウザでリリースのzipをダウンロードして開くとGatekeeperに止められるので、install.shで入れてください。install.shは展開したアプリをこのMacでアドホック署名し直します。
 アプリはApp Sandboxを使いません。
 ソースからビルドする手順は[開発と検証](docs/development_ja.md#ソースからビルドする)にあります。
 
