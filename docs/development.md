@@ -1,0 +1,144 @@
+# Development and testing
+
+[日本語](development_ja.md)
+
+This document is for people developing BookmarkBridge, and covers running the tests, setting up test environments, and the rules for updating documentation.
+See the [README](../README.md#installation) for building and installing the app, and the [user guide](guide.md) for the app window and the sync rules.
+
+## Project layout
+
+The repository has three parts: the Mac app, the Native Host, and the Chrome extension.
+The shared `BookmarkBridge` scheme in the Xcode project `BookmarkBridge.xcodeproj` builds the app and the Native Host together, and places the Native Host inside the app at `BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost`.
+The Chrome extension lives in `ChromeExtension/` and is loaded as is, without a build step.
+The only dependency is GRDB, and Swift Package Manager fetches the version pinned with `-onlyUsePackageVersionsFromResolvedFile`.
+
+## Development builds and Chrome registration
+
+A development build started from outside `~/Applications` and `/Applications`, such as a run from Xcode or from the `xcodebuild` output directory, does not register with Chrome.
+The extension then connects through the Native Host of whichever build the existing registration points to. As a result, it may not connect to a build that changed the messages the Native Host decodes.
+To point the registration to a new build, place that build under `Applications`, for example in `~/Applications/BookmarkBridge/`, and open it.
+
+## Isolating test data
+
+To keep test data separate, set the environment variable `BOOKMARKBRIDGE_HOME` to the same absolute path for both the app and the Native Host.
+Because of the UNIX socket path limit, the path plus `/bridge.sock` must be 103 bytes or shorter.
+The standard Chrome registration cannot pass environment variables, so tests need a wrapper that launches the Native Host.
+
+An app started with `BOOKMARKBRIDGE_HOME` set differs from your usual environment in these ways.
+
+- It does not register with Chrome wherever it is, and does not show the registration item in **Needs Your Attention**
+- It keeps its settings (whether sync is paused and the Chrome connection) in a domain separate from your usual one, `com.mjun0812.BookmarkBridge.isolated.<identifier>`. The identifier is the first 16 hexadecimal characters of the SHA-256 of the `BOOKMARKBRIDGE_HOME` value, so each storage path gets its own domain
+- It reads Chrome profiles from `$BOOKMARKBRIDGE_HOME/Chrome`
+- When pairing, it does not open Chrome. Instead, it writes the profile folder name and the pairing page URL it would have opened to `$BOOKMARKBRIDGE_HOME/chrome-launch.json`
+
+You can also swap out the Safari file.
+Set `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` to an absolute path, and the app reads and writes that file as the Safari bookmarks instead of `~/Library/Safari/Bookmarks.plist`.
+Only when `BOOKMARKBRIDGE_HOME`, `BOOKMARKBRIDGE_SAFARI_BOOKMARKS`, and `BOOKMARKBRIDGE_SAFARI_APP` are all set does the app treat the app with the bundle ID in `BOOKMARKBRIDGE_SAFARI_APP` as Safari. The app then does not write to the `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` file while that app is running, and writes once it notices that the app quit.
+Writes to `~/Library/Safari/Bookmarks.plist` always check whether Safari is running, whatever the environment variables.
+
+## Tests
+
+Run the tests with the following commands from the repository root.
+Running them locally requires Xcode, `jq`, and Node.js.
+
+```sh
+xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
+  -configuration Debug -destination 'platform=macOS' \
+  -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
+codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost
+scripts/check-safari.sh
+node --check ChromeExtension/service-worker.js
+node --check ChromeExtension/popup.js
+node Tests/ChromeApplyTests.js
+```
+
+The shared scheme tests cover tree structure, duplicates, diffs, keeping observations after a failure, profile isolation, WAL, and denied Safari access.
+They also use synthetic trees and temporary plists to check resuming after an interrupted sync, approving conflicts and deletions, and applying changes in both directions.
+The Chrome apply tests build plans with the real code, save them to SQLite, and compare them after a restart.
+An integration test launches the Native Host inside the app as a child process and checks that a length-prefixed message reaches the app through the UNIX socket.
+The extension write tests, `Tests/ChromeApplyTests.js`, substitute the Chrome API to check the write scope and protection rules.
+The tests pass in their own Chrome folder and their own way to open Chrome, so they never open your Chrome or read its files.
+
+## What CI checks
+
+GitHub Actions (`.github/workflows/ci.yml`) checks the following on every push to main and every pull request.
+
+- The shared scheme tests
+- The signatures of the app and of the Native Host inside it
+- That `LICENSE` and `THIRD_PARTY_NOTICES` are bundled in the app's `Contents/Resources/` (compared with `cmp`)
+- The Safari parser check (`scripts/check-safari.sh`) and the Chrome extension tests
+- That no page hides content behind a `DisclosureGroup` or similar disclosure
+
+The last item enforces the rule that details are always shown, or shown in a sheet opened by a button or on another page.
+Opening and closing folders in the trees on the **Bookmarks** page is exempt, so the check searches `App` for `DisclosureGroup`, `OutlineGroup(`, and `isExpanded:`, and requires zero matches other than `DisclosureGroup(isExpanded: $expanded)`.
+
+```sh
+test "$(grep -rnE 'DisclosureGroup|OutlineGroup\(|isExpanded:' App | grep -vc 'DisclosureGroup(isExpanded: \$expanded)')" = 0
+```
+
+## Testing with real browsers
+
+Check the real Chrome connection and the app window by hand, using a test Chrome profile and Safari in an isolated environment.
+Once sync starts, it covers all bookmarks in each browser, so do not test with the profile or Safari you use every day.
+The app reads and writes the Safari bookmarks of the macOS user who is logged in, so test Safari with a dedicated macOS user.
+
+See the [P0 verification notes](p0.md) for the initial checks of reading Safari and of Chrome Native Messaging.
+See the [plist writeback instructions](p3-safari-plist-verification.md) for the development Safari Writer and testing in a dedicated environment.
+The design decision for writing to Safari is in [ADR 006](adr/006-safari-plist-writer.md).
+
+## Checking the app window with a verification instance
+
+`scripts/verify-app.sh` lets you check the sync contents and conflicts in the app window without your real bookmarks.
+The script starts a verification instance that reads the verification trees (`Tests/Fixtures/verify-*`).
+It requires Python 3, and each subcommand prints its result as one line of JSON, so you can check it with `jq`.
+
+The verification instance does not touch your usual data or Chrome.
+
+- It always replaces the storage with `/tmp/bookmarkbridge-verify`, and the Safari file with a copy of the baseline tree there
+- It starts with `BOOKMARKBRIDGE_HOME` set, so it leaves the Chrome registration alone
+- On start, it places a sample Chrome profile (`Chrome/Local State` and `Chrome/Default/Secure Preferences`). It sends the token the app wrote to `chrome-launch.json` through the Native Host inside the built app to finish pairing, so it never opens your Chrome
+- It sends Chrome trees through the same Native Host, in the same messages the extension uses, and while running it sends the last tree again every 60 seconds
+- It uses Calculator (`com.apple.calculator`) in place of Safari. Opening Calculator stands for Safari running and quitting it stands for Safari quitting, so you can check the screens that wait for Safari to quit. Your usual Safari being open does not stop the verification instance's writes
+
+The verification instance cannot run alongside your usual BookmarkBridge.
+`start` stops without changing anything while any BookmarkBridge process is running or while the previous `stop` has not finished.
+Before verifying, quit your usual BookmarkBridge with **Quit** in its menu, and open it again afterward.
+The Open at Login registration is shared with the verification instance, so do not switch **Open at Login** while verifying.
+
+Verify in the following order. Neither browser's bookmarks are written while you follow it.
+
+1. Start the verification instance. Its `observations` output shows 67 Safari items and 66 Chrome items.
+
+   ```sh
+   scripts/verify-app.sh start .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
+   ```
+
+2. Choose **Open BookmarkBridge** from the book icon in the menu bar. The sidebar lists five pages, **Sync**, **Sync Scope**, **Bookmarks**, **History**, and **Settings**, and the **Sync** page opens. **Start Sync** sits beside the status heading, and **Needs Your Attention** has one line each for the first sync and for the items that can’t be matched. Open their sheets with **Show Contents…** and **Show Items…**, and check the **Sync Scope** page with **Show Scope**. Back on the **Sync** page, click **Start Sync**, and the switch appears.
+3. Run `scripts/verify-app.sh chrome Tests/Fixtures/verify-chrome-baseline.json --poll`. The response's `syncPhase` becomes `synced`, and the first sync is complete.
+4. Run `scripts/verify-app.sh safari Tests/Fixtures/verify-safari-changed.plist` and `scripts/verify-app.sh chrome Tests/Fixtures/verify-chrome-changed.json --poll`. **Needs Your Attention** shows one line for the six kinds of conflicts and one for the items that can’t be matched.
+5. Click **Choose…** in the conflicts line and choose the conflicts one by one. Choosing the last one closes the sheet, and the deletion item appears. Check the box in **Show Deletions…**, click **Done**, then click **Approve and Sync**, and the status becomes **Syncing…**. The extension's check (`--poll`) moves an approved sync forward, so do not send with `--poll` after this.
+6. The **History** page shows two sync rows: the approved sync that is waiting and the completed first sync.
+7. Check that `safariSHA256` from `scripts/verify-app.sh status` matches the output of `safari` in step 4.
+8. Stop with `scripts/verify-app.sh stop`. It removes the temporary location and the settings domain for that storage.
+
+## Diagnostic logs
+
+To view Apple Logger diagnostics during development, run the following command.
+
+```sh
+log stream --info --predicate 'subsystem == "com.mjun0812.BookmarkBridge"'
+```
+
+## Reporting bugs
+
+Report bugs on [GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues).
+Include the macOS, Safari, and Chrome versions, the steps to reproduce, what you expected, and what actually happened.
+If you attach a database, backup, or screenshot that would contain bookmark titles or URLs, reproduce the problem with synthetic data you can share.
+
+## Updating documentation
+
+`README_ja.md` and the `*_ja.md` files under `docs/` are the source for the documentation.
+Edit the Japanese version first, and update the matching English `README.md` or document under `docs/` in the same change.
+The English version is a translation of the Japanese one, with headings, paragraphs, lists, and tables matching one to one.
+When changing text in the app or the Chrome extension, update both the English and Japanese strings.
