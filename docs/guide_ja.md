@@ -95,9 +95,10 @@ Chromeの管理ポリシーで開発用の拡張やNative Messagingが制限さ�
 
 ### 更新と移設
 
-アプリと拡張は、[READMEの更新の手順](../README_ja.md#更新)のとおり、install.shのコマンドを実行し直して更新します。
-install.shは起動中のアプリを終了し、`~/Applications/BookmarkBridge/` のアプリと拡張を新しいバージョンに置き換えて、アプリを開きます。
-同じ場所に置くので、Chromeの登録はそのまま使えます。
+アプリと拡張は、[READMEの更新の手順](../README_ja.md#更新)のとおりに更新します。
+Homebrewで入れたときは、`brew upgrade` が起動中のアプリを終了し、`/Applications/BookmarkBridge.app` のアプリと `$(brew --prefix)/share/bookmarkbridge/ChromeExtension` の拡張を新しいバージョンに置き換えて、アプリを開き直します。
+install.shで入れたときは、install.shのコマンドを実行し直します。install.shは起動中のアプリを終了し、`~/Applications/BookmarkBridge/` のアプリと拡張を新しいバージョンに置き換えて、アプリを開きます。
+どちらの方法でも同じ場所に置くので、Chromeの登録はそのまま使えます。
 アドホック署名のアプリはビルドごとに別のアプリとみなされ、前のバージョンへの許可は新しいバージョンに引き継がれないので、更新のたびにフルディスクアクセスを許可し直します。
 拡張は同期するプロファイルの `chrome://extensions` で再読み込みします。
 
