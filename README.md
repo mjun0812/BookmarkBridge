@@ -23,7 +23,26 @@ It talks to Chrome through a bundled extension and Native Messaging, and does al
 
 ## Installation
 
-Run the following command in Terminal to install the latest version.
+Run the following command in Terminal to install the latest version with Homebrew.
+
+```sh
+brew install --cask mjun0812/tap/bookmarkbridge
+```
+
+Homebrew taps `mjun0812/tap`, downloads a zip with the app and the Chrome extension from the GitHub releases, and checks its SHA-256.
+It places the app in `/Applications/BookmarkBridge.app` and the extension in `$(brew --prefix)/share/bookmarkbridge/ChromeExtension`.
+On Apple Silicon, the extension is in `/opt/homebrew/share/bookmarkbridge/ChromeExtension`.
+Homebrew does not open the app.
+
+The app is ad-hoc signed and is not notarized by Apple.
+Gatekeeper blocks the app if you download the release zip in a browser and open it, so install it with Homebrew or with install.sh below.
+Homebrew adds the quarantine attribute `com.apple.quarantine` to the files it downloads, so the cask removes it from the installed app and signs the app again with an ad-hoc signature on your Mac.
+The app does not use App Sandbox.
+See [Development and testing](docs/development.md#building-from-source) to build the app from source.
+
+### Without Homebrew
+
+If you do not use Homebrew, run the following command in Terminal to install the latest version.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | sh
@@ -31,6 +50,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 
 The command downloads a zip with the app and the Chrome extension from the GitHub releases and checks its SHA-256.
 It quits BookmarkBridge if it is running, places the app in `~/Applications/BookmarkBridge/BookmarkBridge.app` and the extension in `~/Applications/BookmarkBridge/ChromeExtension/`, and opens the app.
+install.sh also signs the extracted app again with an ad-hoc signature on your Mac.
 To pick a version, set `BOOKMARKBRIDGE_VERSION` to the release tag.
 
 ```sh
@@ -44,17 +64,12 @@ curl -fsSL -o install.sh https://raw.githubusercontent.com/mjun0812/BookmarkBrid
 sh install.sh
 ```
 
-The app is ad-hoc signed and is not notarized by Apple.
-Gatekeeper blocks the app if you download the release zip in a browser and open it, so install it with install.sh. install.sh signs the extracted app again with an ad-hoc signature on your Mac.
-The app does not use App Sandbox.
-See [Development and testing](docs/development.md#building-from-source) to build the app from source.
-
 ## Getting started
 
 Setup grants access to read Safari, connects the Chrome extension, and has you review the first sync.
 
-1. **Grant Full Disk Access.** install.sh opens the app. If it cannot read Safari, the Full Disk Access guide window opens. Click **Open Full Disk Access Settings** and turn on `BookmarkBridge` in the list. If it is not in the list, click the add button (+) and add the `BookmarkBridge.app` that **Show in Finder** reveals. Once access is confirmed, the guide window closes on its own. If nothing changes, click **Restart BookmarkBridge**.
-2. **Load the Chrome extension.** In the Chrome profile you want to sync, open `chrome://extensions` and turn on **Developer mode**. Click **Load unpacked** and select `~/Applications/BookmarkBridge/ChromeExtension/`. You do not need the Chrome Web Store.
+1. **Grant Full Disk Access.** If you installed with Homebrew, open `/Applications/BookmarkBridge.app`. install.sh opens the app. If it cannot read Safari, the Full Disk Access guide window opens. Click **Open Full Disk Access Settings** and turn on `BookmarkBridge` in the list. If it is not in the list, click the add button (+) and add the `BookmarkBridge.app` that **Show in Finder** reveals. Once access is confirmed, the guide window closes on its own. If nothing changes, click **Restart BookmarkBridge**.
+2. **Load the Chrome extension.** In the Chrome profile you want to sync, open `chrome://extensions` and turn on **Developer mode**. Click **Load unpacked** and select the extension folder. The extension installed with Homebrew is in a folder that Finder hides, so in the folder selection window press Command-Shift-G to open **Go to Folder**, enter `/opt/homebrew/share/bookmarkbridge/ChromeExtension`, and select it. On a Mac with an Intel processor, enter the path of `share/bookmarkbridge/ChromeExtension` under the location that `brew --prefix` shows. If you installed with install.sh, select `~/Applications/BookmarkBridge/ChromeExtension/`. You do not need the Chrome Web Store.
 3. **Connect the profile.** Choose **Open BookmarkBridge** from the book icon in the menu bar. Within seconds, the app finds the profiles that have the extension. If only one does, the app opens a tab in that profile, connects on its own, and closes the tab. If two or more do, click **Sync with This Profile** for the profile you want in the list under **Needs Your Attention** on the **Sync** page. You are connected when the top of the **Sync** page shows a check mark and an item count for both browsers.
 4. **Start the first sync.** Once both browsers are read, **Needs Your Attention** shows **Review the first sync**. Use **Show Contents…** to review the changes to Safari and to Chrome, then click **Start Sync**. Nothing is written to either browser until you do. To leave a folder out of sync, first right-click it on the **Bookmarks** page and choose **Don’t Sync**.
 
@@ -63,11 +78,13 @@ If the app does not connect, follow the steps in [If Chrome does not connect](do
 
 ## Updating
 
-To update, run the same command as for installation again.
-The app's data and settings stay as they are.
+If you installed with Homebrew, update with `brew upgrade`.
+Homebrew quits BookmarkBridge if it is running, replaces the app and the extension with the new version, and opens the app again.
+If you installed with install.sh, run the same command as for installation again.
+With either method, the app's data and settings stay as they are.
 After every update, do the following two things.
 
-1. **Grant Full Disk Access again.** macOS treats each build of an ad-hoc signed app as a different app, so the access you granted to the previous version does not carry over to the new one. When the Full Disk Access guide window opens, click **Open Full Disk Access Settings**, then turn `BookmarkBridge` in the list off and on again. If the guide window still does not close, remove it from the list with the remove button (−), and add `~/Applications/BookmarkBridge/BookmarkBridge.app` again with the add button (+).
+1. **Grant Full Disk Access again.** macOS treats each build of an ad-hoc signed app as a different app, so the access you granted to the previous version does not carry over to the new one. When the Full Disk Access guide window opens, click **Open Full Disk Access Settings**, then turn `BookmarkBridge` in the list off and on again. If the guide window still does not close, remove it from the list with the remove button (−), and add the app again with the add button (+). The app is in `/Applications/BookmarkBridge.app` if you installed with Homebrew, and in `~/Applications/BookmarkBridge/BookmarkBridge.app` if you installed with install.sh.
 2. **Reload the Chrome extension.** On `chrome://extensions` in the synced profile, click the reload button of the BookmarkBridge extension. The extension ID stays the same, so you do not need to load it again.
 
 ## Basic use
@@ -108,9 +125,11 @@ To uninstall, follow these steps in order.
 1. Turn off **Open at Login** on the **Settings** page and quit BookmarkBridge.
 2. Remove the BookmarkBridge extension on `chrome://extensions` in Chrome.
 3. Delete the Chrome registration `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json`.
-4. Delete `~/Applications/BookmarkBridge/`. If you granted Full Disk Access, remove BookmarkBridge from it in System Settings.
+4. Remove the app and the extension. If you installed with Homebrew, run `brew uninstall --cask mjun0812/tap/bookmarkbridge`. If you installed with install.sh, delete `~/Applications/BookmarkBridge/`. If you granted Full Disk Access, remove BookmarkBridge from it in System Settings.
 
 To remove the sync records and backups too, export any backups you need, then delete `~/Library/Application Support/BookmarkBridge/`.
+If you installed with Homebrew, you can instead run `brew uninstall --cask --zap mjun0812/tap/bookmarkbridge` in step 4.
+This command moves this folder, the Chrome registration, and the app's settings to the Trash together with the app and the extension.
 Bookmarks the app has synced stay in your browsers.
 
 ## Development

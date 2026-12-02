@@ -95,9 +95,10 @@ If the same extension replies, sync continues as it is. If a new extension repli
 
 ### Updating and moving the app
 
-Update the app and the extension by running the install.sh command again, as in [Updating in the README](../README.md#updating).
-install.sh quits the running app, replaces the app and the extension in `~/Applications/BookmarkBridge/` with the new version, and opens the app.
-They stay in the same place, so the Chrome registration keeps working.
+Update the app and the extension as in [Updating in the README](../README.md#updating).
+If you installed with Homebrew, `brew upgrade` quits the running app, replaces the app in `/Applications/BookmarkBridge.app` and the extension in `$(brew --prefix)/share/bookmarkbridge/ChromeExtension` with the new version, and opens the app again.
+If you installed with install.sh, run the install.sh command again. install.sh quits the running app, replaces the app and the extension in `~/Applications/BookmarkBridge/` with the new version, and opens the app.
+With either method they stay in the same place, so the Chrome registration keeps working.
 macOS treats each build of an ad-hoc signed app as a different app, and the access granted to the previous version does not carry over to the new one, so grant Full Disk Access again after every update.
 Reload the extension on `chrome://extensions` in the synced profile.
 

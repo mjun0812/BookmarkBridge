@@ -27,6 +27,13 @@ xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
 
 ビルドしたアプリは `~/Applications` か `/Applications` の下へコピーしてから開きます。
 アプリはこの場所から開いたときだけ、中に入っているNative HostをChromeに登録します。
+Homebrewで入れたBookmarkBridgeがあれば、同じバンドルIDのアプリを1つにするため、確認用のビルドを置く前にcaskを外します。
+Homebrewはcaskを外すときにバンドルIDでアプリに終了を求めるので、確認用のビルドが起動していれば、それも終了します。
+
+```sh
+brew uninstall --cask mjun0812/tap/bookmarkbridge
+```
+
 起動中のBookmarkBridgeがあれば終了し、リポジトリのルートで次のコマンドを実行すると、`~/Applications/BookmarkBridge/` に置けます。
 
 ```sh
@@ -34,6 +41,13 @@ products="$PWD/.build/DerivedData/Build/Products/Debug"
 install_dir="$HOME/Applications/BookmarkBridge"
 mkdir -p "$install_dir"
 ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
+```
+
+確認が終わったら、BookmarkBridgeを終了し、確認用のビルドを消してから、caskを入れ直します。
+
+```sh
+rm -rf "$HOME/Applications/BookmarkBridge/BookmarkBridge.app"
+brew install --cask mjun0812/tap/bookmarkbridge
 ```
 
 ローカル開発用のアドホック署名でビルドし、アプリにバージョンは入りません。
@@ -123,6 +137,17 @@ git push origin v0.8.0
 タグの `v` の後が0から65535の整数3つを点でつないだ形でなければ、ビルドせずに失敗し、リリースは作られません。01のように0で始まる整数も受け付けません。これはChromeが拡張のバージョンとして受け付ける形です。
 配るアプリはランナーの既定のXcodeでビルドします。Xcodeのバージョンは固定せず、使ったバージョンはビルドのステップの記録に出ます。
 
+リリースを作った後に、別のジョブ `homebrew` が `ubuntu-latest` のランナーで、tap `mjun0812/homebrew-tap` のcask `Casks/bookmarkbridge.rb` を更新します。
+ジョブは公開された `BookmarkBridge.zip.sha256` をダウンロードし、caskの `version` と `sha256` の行をタグのバージョンとそのSHA-256に書き換え、`chore: bump bookmarkbridge to <バージョン>` のコミットをtapのmainへpushします。
+caskがすでにそのバージョンなら、何もpushせずに終わります。
+tapへのpushでtapのCIが動き、新しいcaskを入れて確かめます。
+
+tapへの書き込みには、このリポジトリのenvironment `homebrew-tap` のsecret `HOMEBREW_TAP_TOKEN` に、`mjun0812/homebrew-tap` の内容を書き込めるトークンを登録しておきます。
+`homebrew` ジョブはこのトークンだけを持ち、このリポジトリを取り出しません。
+SHA-256が16進の64文字でないとき、caskの `version` か `sha256` の行がちょうど1つでないとき、ダウンロードできないときは、tapへpushせずに失敗します。
+ジョブが失敗しても、作ったリリースは残ります。
+原因を直してから `gh run rerun <実行のID> --failed` でジョブを再実行するか、tapのcaskを手で直します。
+
 アプリと拡張のバージョンはタグから決まります。`package-release.sh` はバージョンをビルドの引数とzipの中の拡張の `manifest.json` にだけ入れ、リポジトリの `ChromeExtension/manifest.json` とXcodeプロジェクトは書き換えません。
 そのため次のリリースからは、リポジトリのmanifestの `version` と配ったバージョンが合わなくなります。この違いは開発用に読み込んだ拡張のバージョンの表示にだけ出ます。
 
@@ -144,6 +169,13 @@ PRを開いたとき、編集したとき、開き直したときに、`.github/
 ```sh
 scripts/package-release.sh 0.8.0
 sh Tests/InstallTests.sh .build/release
+```
+
+caskの更新も手元で試せます。
+試験は `homebrew` ジョブのスクリプトをworkflowから取り出し、`curl` と `git clone` を差し替えて、一時の場所に作ったtapに対して実行するので、ネットワーク、HOME、Gitの設定に触れません。
+
+```sh
+sh Tests/HomebrewCaskTests.sh
 ```
 
 リリースを作る前にworkflowが失敗したときは、原因を直したコミットをmainに入れ、`git push --delete origin v0.8.0` と `git tag -d v0.8.0` でタグを消してから、付け直します。

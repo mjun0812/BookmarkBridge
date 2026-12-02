@@ -23,7 +23,26 @@ Chromeとは同梱の拡張とNative Messagingでつながり、比較、バッ�
 
 ## インストール
 
-ターミナルで次のコマンドを実行すると、最新のバージョンを入れられます。
+ターミナルで次のコマンドを実行すると、Homebrewで最新のバージョンを入れられます。
+
+```sh
+brew install --cask mjun0812/tap/bookmarkbridge
+```
+
+Homebrewはtap `mjun0812/tap` を取り込み、GitHubのリリースからアプリとChrome拡張を入れたzipをダウンロードし、SHA-256を確かめます。
+アプリを `/Applications/BookmarkBridge.app` に、拡張を `$(brew --prefix)/share/bookmarkbridge/ChromeExtension` に置きます。
+Apple Siliconでは、拡張の場所は `/opt/homebrew/share/bookmarkbridge/ChromeExtension` です。
+Homebrewはアプリを開きません。
+
+配るアプリはアドホック署名で、Appleの公証を受けていません。
+ブラウザでリリースのzipをダウンロードして開くとGatekeeperに止められるので、Homebrewか、次のinstall.shで入れてください。
+Homebrewはダウンロードしたファイルに隔離の印 `com.apple.quarantine` を付けるので、caskは置いたアプリからこの印を外し、このMacでアドホック署名し直します。
+アプリはApp Sandboxを使いません。
+ソースからビルドする手順は[開発と検証](docs/development_ja.md#ソースからビルドする)にあります。
+
+### Homebrewを使わない場合
+
+Homebrewを使わないときは、ターミナルで次のコマンドを実行すると、最新のバージョンを入れられます。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | sh
@@ -31,6 +50,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 
 このコマンドはGitHubのリリースからアプリとChrome拡張を入れたzipをダウンロードし、SHA-256を確かめます。
 BookmarkBridgeが起動していれば終了させてから、アプリを `~/Applications/BookmarkBridge/BookmarkBridge.app` に、拡張を `~/Applications/BookmarkBridge/ChromeExtension/` に置き、アプリを開きます。
+install.shも展開したアプリをこのMacでアドホック署名し直します。
 バージョンを指定するときは、リリースのタグを `BOOKMARKBRIDGE_VERSION` に付けます。
 
 ```sh
@@ -44,17 +64,12 @@ curl -fsSL -o install.sh https://raw.githubusercontent.com/mjun0812/BookmarkBrid
 sh install.sh
 ```
 
-配るアプリはアドホック署名で、Appleの公証を受けていません。
-ブラウザでリリースのzipをダウンロードして開くとGatekeeperに止められるので、install.shで入れてください。install.shは展開したアプリをこのMacでアドホック署名し直します。
-アプリはApp Sandboxを使いません。
-ソースからビルドする手順は[開発と検証](docs/development_ja.md#ソースからビルドする)にあります。
-
 ## 最初の設定
 
 最初の設定ではSafariを読む権限を与え、Chromeの拡張とつなぎ、最初の同期の内容を確かめます。
 
-1. **フルディスクアクセスを許可します。** install.shがアプリを開きます。Safariを読めないと、フルディスクアクセスの案内ウィンドウが開きます。「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオンにします。一覧に無ければ、追加ボタン(+)から、「Finderで表示」で示された `BookmarkBridge.app` を加えます。許可を確かめると、案内ウィンドウは自動で閉じます。表示が変わらなければ「BookmarkBridgeを再起動」を押します。
-2. **Chrome拡張を読み込みます。** 同期に使うChromeプロファイルで `chrome://extensions` を開き、デベロッパーモードを有効にします。「パッケージ化されていない拡張機能を読み込む」で `~/Applications/BookmarkBridge/ChromeExtension/` を選びます。Chrome Web Storeへの登録は要りません。
+1. **フルディスクアクセスを許可します。** Homebrewで入れたときは、`/Applications/BookmarkBridge.app` を開きます。install.shはアプリを開きます。Safariを読めないと、フルディスクアクセスの案内ウィンドウが開きます。「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオンにします。一覧に無ければ、追加ボタン(+)から、「Finderで表示」で示された `BookmarkBridge.app` を加えます。許可を確かめると、案内ウィンドウは自動で閉じます。表示が変わらなければ「BookmarkBridgeを再起動」を押します。
+2. **Chrome拡張を読み込みます。** 同期に使うChromeプロファイルで `chrome://extensions` を開き、デベロッパーモードを有効にします。「パッケージ化されていない拡張機能を読み込む」で拡張のフォルダを選びます。Homebrewで入れた拡張はFinderで隠れたフォルダにあるので、フォルダを選ぶ画面でCommand-Shift-Gを押して「フォルダへ移動」を開き、`/opt/homebrew/share/bookmarkbridge/ChromeExtension` を入れて選びます。Intelを搭載したMacでは `brew --prefix` が示す場所の下の `share/bookmarkbridge/ChromeExtension` を入れます。install.shで入れたときは、`~/Applications/BookmarkBridge/ChromeExtension/` を選びます。Chrome Web Storeへの登録は要りません。
 3. **プロファイルとつなぎます。** メニューバーの本のアイコンから「BookmarkBridgeを開く」を選びます。アプリは拡張が入っているプロファイルを数秒で見つけます。1つだけなら、そのプロファイルにタブを開いて自動でつなぎ、タブを閉じます。2つ以上なら、「同期」のページの「確認が必要なこと」に並ぶ一覧から、同期するプロファイルの「このプロファイルと同期」を押します。「同期」のページの上部で、両ブラウザに ✓ と項目の数が出れば、つながっています。
 4. **最初の同期を始めます。** 両ブラウザを読み取ると、「確認が必要なこと」に「最初の同期の内容を確認してください」が出ます。「内容を見る…」で、Safariへの変更とChromeへの変更を確かめてから「同期を開始」を押します。押すまではどちらのブラウザにも書き込みません。同期しないフォルダがあれば、先に「ブックマーク」のページで右クリックして「同期しないようにする」を選びます。
 
@@ -63,11 +78,13 @@ Chromeの同期を使わずにGoogleアカウントへサインインしてい�
 
 ## 更新
 
-更新するときは、インストールと同じコマンドを実行し直します。
-アプリのデータと設定はそのまま残ります。
+Homebrewで入れたときは、`brew upgrade` で更新します。
+Homebrewは起動中のBookmarkBridgeを終了し、アプリと拡張を新しいバージョンに置き換えて、アプリを開き直します。
+install.shで入れたときは、インストールと同じコマンドを実行し直します。
+どちらの方法でも、アプリのデータと設定はそのまま残ります。
 更新のたびに、次の2つを行います。
 
-1. **フルディスクアクセスを許可し直します。** アドホック署名のアプリはビルドごとに別のアプリとみなされるので、前のバージョンに与えた許可は新しいバージョンに引き継がれません。フルディスクアクセスの案内ウィンドウが開いたら「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオフにしてからオンにします。それでも案内ウィンドウが閉じなければ、一覧から削除ボタン(−)で外し、追加ボタン(+)で `~/Applications/BookmarkBridge/BookmarkBridge.app` を加え直します。
+1. **フルディスクアクセスを許可し直します。** アドホック署名のアプリはビルドごとに別のアプリとみなされるので、前のバージョンに与えた許可は新しいバージョンに引き継がれません。フルディスクアクセスの案内ウィンドウが開いたら「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオフにしてからオンにします。それでも案内ウィンドウが閉じなければ、一覧から削除ボタン(−)で外し、追加ボタン(+)でアプリを加え直します。アプリは、Homebrewで入れたときは `/Applications/BookmarkBridge.app`、install.shで入れたときは `~/Applications/BookmarkBridge/BookmarkBridge.app` にあります。
 2. **Chrome拡張を再読み込みします。** 同期するプロファイルの `chrome://extensions` で、BookmarkBridge拡張の再読み込みボタンを押します。拡張のIDは変わらないので、読み込み直す必要はありません。
 
 ## 基本の使い方
@@ -108,9 +125,10 @@ Chromeの同期を使わずにGoogleアカウントへサインインしてい�
 1. 「設定」のページで「ログイン時に起動」をオフにし、BookmarkBridgeを終了します。
 2. Chromeの `chrome://extensions` からBookmarkBridge拡張を削除します。
 3. Chromeの登録 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json` を削除します。
-4. `~/Applications/BookmarkBridge/` を削除します。フルディスクアクセスを許可した場合は、システム設定からBookmarkBridgeの許可を取り消します。
+4. アプリと拡張を削除します。Homebrewで入れたときは `brew uninstall --cask mjun0812/tap/bookmarkbridge` を実行し、install.shで入れたときは `~/Applications/BookmarkBridge/` を削除します。フルディスクアクセスを許可した場合は、システム設定からBookmarkBridgeの許可を取り消します。
 
 同期の記録とバックアップも消す場合は、要るバックアップを書き出してから `~/Library/Application Support/BookmarkBridge/` を削除します。
+Homebrewで入れたときは、手順4で代わりに `brew uninstall --cask --zap mjun0812/tap/bookmarkbridge` を実行すると、アプリと拡張に加えて、このフォルダ、Chromeの登録、アプリの設定をゴミ箱へ移します。
 アプリで反映したブックマークはそのままブラウザに残ります。
 
 ## 開発

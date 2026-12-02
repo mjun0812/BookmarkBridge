@@ -26,3 +26,32 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
             .build/release/BookmarkBridge.zip .build/release/BookmarkBridge.zip.sha256
+
+  homebrew:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: homebrew-tap
+    permissions: {}
+    steps:
+      - name: Update the cask in mjun0812/homebrew-tap
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          sha256=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/BookmarkBridge.zip.sha256" | cut -d ' ' -f 1)
+          printf '%s\n' "$sha256" | grep -qxE '[0-9a-f]{64}'
+          git clone -q --depth 1 "https://x-access-token:$HOMEBREW_TAP_TOKEN@github.com/mjun0812/homebrew-tap.git" tap
+          cask=tap/Casks/bookmarkbridge.rb
+          # The cask must have one line of each, so a changed layout stops here instead of pushing a cask that was not updated.
+          test "$(grep -c '^  version "' "$cask")" = 1
+          test "$(grep -c '^  sha256 "' "$cask")" = 1
+          sed -e "s/^  version \".*\"\$/  version \"$version\"/" -e "s/^  sha256 \".*\"\$/  sha256 \"$sha256\"/" "$cask" >"$cask.new"
+          mv "$cask.new" "$cask"
+          if git -C tap diff --quiet; then
+            echo "The cask is already at $version."
+            exit 0
+          fi
+          git -C tap -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -a -m "chore: bump bookmarkbridge to $version"
+          git -C tap push -q origin HEAD:main

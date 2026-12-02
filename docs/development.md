@@ -27,6 +27,13 @@ xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
 
 Copy the built app under `~/Applications` or `/Applications` before you open it.
 The app registers its bundled Native Host with Chrome only when you open it from one of these locations.
+If you installed BookmarkBridge with Homebrew, uninstall the cask before placing the build to check, so that only one app has the bundle ID.
+Homebrew asks the app with that bundle ID to quit when it uninstalls the cask, so a running build to check also quits.
+
+```sh
+brew uninstall --cask mjun0812/tap/bookmarkbridge
+```
+
 Quit BookmarkBridge if it is running, then run the following from the repository root to place it in `~/Applications/BookmarkBridge/`.
 
 ```sh
@@ -34,6 +41,13 @@ products="$PWD/.build/DerivedData/Build/Products/Debug"
 install_dir="$HOME/Applications/BookmarkBridge"
 mkdir -p "$install_dir"
 ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
+```
+
+When you are done checking, quit BookmarkBridge, delete the build to check, and install the cask again.
+
+```sh
+rm -rf "$HOME/Applications/BookmarkBridge/BookmarkBridge.app"
+brew install --cask mjun0812/tap/bookmarkbridge
 ```
 
 The build uses ad-hoc signing for local development, and the app has no version.
@@ -123,6 +137,17 @@ On a tag push, GitHub Actions (`.github/workflows/release.yml`) runs the followi
 If the part of the tag after `v` is not three integers from 0 to 65535 joined by dots, the workflow fails without building, and no release is created. It also rejects integers that start with 0, such as 01. This is the form Chrome accepts as an extension version.
 The app is built with the runner's default Xcode. The Xcode version is not pinned, and the version used appears in the log of the build step.
 
+After the release is created, a separate `homebrew` job updates the cask `Casks/bookmarkbridge.rb` in the tap `mjun0812/homebrew-tap` on the `ubuntu-latest` runner.
+The job downloads the published `BookmarkBridge.zip.sha256`, rewrites the `version` and `sha256` lines of the cask to the tag's version and that SHA-256, and pushes a commit titled `chore: bump bookmarkbridge to <version>` to the tap's main.
+If the cask is already at that version, it ends without pushing anything.
+The push to the tap runs the tap's CI, which installs the new cask to check it.
+
+To write to the tap, register a token that can write the contents of `mjun0812/homebrew-tap` as the secret `HOMEBREW_TAP_TOKEN` of the environment `homebrew-tap` in this repository.
+The `homebrew` job has only this token and does not check out this repository.
+It fails without pushing to the tap if the SHA-256 is not 64 hexadecimal characters, if the cask does not have exactly one `version` line and one `sha256` line, or if the download fails.
+The release stays even if the job fails.
+Fix the cause and run the job again with `gh run rerun <run ID> --failed`, or fix the cask in the tap by hand.
+
 The versions of the app and the extension come from the tag. `package-release.sh` puts the version only into the build arguments and into the extension's `manifest.json` in the zip, and does not rewrite the repository's `ChromeExtension/manifest.json` or the Xcode project.
 So from the next release on, the `version` in the repository's manifest no longer matches the released version. This difference only shows in the version of an extension loaded for development.
 
@@ -144,6 +169,14 @@ The tests run in a temporary home folder with `curl`, `pgrep`, `osascript`, `ope
 ```sh
 scripts/package-release.sh 0.8.0
 sh Tests/InstallTests.sh .build/release
+```
+
+You can also test the cask update locally.
+The test takes the script of the `homebrew` job from the workflow and runs it against a tap made in a temporary location with `curl` and `git clone` substituted.
+It does not touch the network, your home folder, or your Git settings.
+
+```sh
+sh Tests/HomebrewCaskTests.sh
 ```
 
 If the workflow fails before creating the release, merge a commit that fixes the cause into main, delete the tag with `git push --delete origin v0.8.0` and `git tag -d v0.8.0`, and tag again.
