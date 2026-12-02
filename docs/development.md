@@ -28,7 +28,6 @@ xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
 Copy the built app under `~/Applications` or `/Applications` before you open it.
 The app registers its bundled Native Host with Chrome only when you open it from one of these locations.
 If you installed BookmarkBridge with Homebrew, uninstall the cask before placing the build to check, so that only one app has the bundle ID.
-Homebrew asks the app with that bundle ID to quit when it uninstalls the cask, so a running build to check also quits.
 
 ```sh
 brew uninstall --cask mjun0812/tap/bookmarkbridge
