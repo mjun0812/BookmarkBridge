@@ -92,7 +92,7 @@ Homebrewで入れたときは `brew upgrade` で、install.shで入れたとき�
 
 画面と同期の規則の詳しい説明は、[利用者ガイド](docs/guide_ja.md)にまとめています。
 
-## 知っておくこと
+## 同期の決まり
 
 **Safariへの書き込みはSafariの終了を待ちます。** Safariが起動している間は、Safariのファイルを書き換えません。状態の1行が「Safariを終了したら書き込みます」のときは、Safariを終了するとすぐに書き込み、続けてChromeへの変更を進めます。
 
