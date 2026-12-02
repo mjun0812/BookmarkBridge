@@ -92,7 +92,7 @@ The window switches between these five pages in the sidebar.
 
 The [user guide](docs/guide.md) explains each page and the sync rules in detail.
 
-## Things to know
+## How sync behaves
 
 **Writing to Safari waits for Safari to quit.** The app never changes the Safari file while Safari is running. When the status line reads **Will write to Safari when you quit it**, quitting Safari writes the changes at once, and the changes to Chrome follow.
 
