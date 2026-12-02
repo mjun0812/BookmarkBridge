@@ -68,7 +68,7 @@ sh install.sh
 
 最初の設定ではSafariを読む権限を与え、Chromeの拡張とつなぎ、最初の同期の内容を確かめます。
 
-1. **フルディスクアクセスを許可します。** Homebrewで入れたときは、`/Applications/BookmarkBridge.app` を開きます。install.shはアプリを開きます。Safariを読めないと、フルディスクアクセスの案内ウィンドウが開きます。「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオンにします。一覧に無ければ、追加ボタン(+)から、「Finderで表示」で示された `BookmarkBridge.app` を加えます。許可を確かめると、案内ウィンドウは自動で閉じます。表示が変わらなければ「BookmarkBridgeを再起動」を押します。
+1. **フルディスクアクセスを許可します。** Homebrewで入れたときは、`/Applications/BookmarkBridge.app` を開きます。install.shで入れたときは、install.shがアプリを開きます。Safariを読めないと、フルディスクアクセスの案内ウィンドウが開きます。「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオンにします。一覧に無ければ、追加ボタン(+)から、「Finderで表示」で示された `BookmarkBridge.app` を加えます。許可を確かめると、案内ウィンドウは自動で閉じます。表示が変わらなければ「BookmarkBridgeを再起動」を押します。
 2. **Chrome拡張を読み込みます。** 同期に使うChromeプロファイルで `chrome://extensions` を開き、デベロッパーモードを有効にします。「パッケージ化されていない拡張機能を読み込む」で拡張のフォルダを選びます。Homebrewで入れた拡張はFinderで隠れたフォルダにあるので、フォルダを選ぶ画面でCommand-Shift-Gを押して「フォルダへ移動」を開き、`/opt/homebrew/share/bookmarkbridge/ChromeExtension` を入れて選びます。Intelを搭載したMacでは `brew --prefix` が示す場所の下の `share/bookmarkbridge/ChromeExtension` を入れます。install.shで入れたときは、`~/Applications/BookmarkBridge/ChromeExtension/` を選びます。Chrome Web Storeへの登録は要りません。
 3. **プロファイルとつなぎます。** メニューバーの本のアイコンから「BookmarkBridgeを開く」を選びます。アプリは拡張が入っているプロファイルを数秒で見つけます。1つだけなら、そのプロファイルにタブを開いて自動でつなぎ、タブを閉じます。2つ以上なら、「同期」のページの「確認が必要なこと」に並ぶ一覧から、同期するプロファイルの「このプロファイルと同期」を押します。「同期」のページの上部で、両ブラウザに ✓ と項目の数が出れば、つながっています。
 4. **最初の同期を始めます。** 両ブラウザを読み取ると、「確認が必要なこと」に「最初の同期の内容を確認してください」が出ます。「内容を見る…」で、Safariへの変更とChromeへの変更を確かめてから「同期を開始」を押します。押すまではどちらのブラウザにも書き込みません。同期しないフォルダがあれば、先に「ブックマーク」のページで右クリックして「同期しないようにする」を選びます。

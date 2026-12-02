@@ -50,6 +50,8 @@ rm -rf "$HOME/Applications/BookmarkBridge/BookmarkBridge.app"
 brew install --cask mjun0812/tap/bookmarkbridge
 ```
 
+Homebrew does not open the app, so open `/Applications/BookmarkBridge.app` once. Until you do, the Chrome registration still points to the build to check that you deleted.
+
 The build uses ad-hoc signing for local development, and the app has no version.
 You can also build it by opening `BookmarkBridge.xcodeproj` in Xcode and running the shared `BookmarkBridge` scheme. The commands above, however, assume the `xcodebuild` output directory.
 Follow [Getting started](../README.md#getting-started) in the README for setup, and load the repository's `ChromeExtension/` folder as the Chrome extension.
@@ -139,7 +141,7 @@ The app is built with the runner's default Xcode. The Xcode version is not pinne
 
 After the release is created, a separate `homebrew` job updates the cask `Casks/bookmarkbridge.rb` in the tap `mjun0812/homebrew-tap` on the `ubuntu-latest` runner.
 The job downloads the published `BookmarkBridge.zip.sha256`, rewrites the `version` and `sha256` lines of the cask to the tag's version and that SHA-256, and pushes a commit titled `chore: bump bookmarkbridge to <version>` to the tap's main.
-If the cask is already at that version, it ends without pushing anything.
+If the cask is already at that version and SHA-256, it ends without pushing anything.
 The push to the tap runs the tap's CI, which installs the new cask to check it.
 
 To write to the tap, register a token that can write the contents of `mjun0812/homebrew-tap` as the secret `HOMEBREW_TAP_TOKEN` of the environment `homebrew-tap` in this repository.

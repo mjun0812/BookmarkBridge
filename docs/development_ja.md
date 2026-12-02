@@ -50,6 +50,8 @@ rm -rf "$HOME/Applications/BookmarkBridge/BookmarkBridge.app"
 brew install --cask mjun0812/tap/bookmarkbridge
 ```
 
+Homebrewはアプリを開かないので、`/Applications/BookmarkBridge.app` を一度開きます。開くまで、Chromeの登録は消した確認用のビルドを指したままです。
+
 ローカル開発用のアドホック署名でビルドし、アプリにバージョンは入りません。
 Xcodeで `BookmarkBridge.xcodeproj` を開き、共有スキーム `BookmarkBridge` を実行してもビルドできます。ただし、上のコマンドは `xcodebuild` の出力先を前提にしています。
 最初の設定は[README](../README_ja.md#最初の設定)の手順で行い、Chrome拡張にはリポジトリの `ChromeExtension/` を読み込みます。
@@ -139,7 +141,7 @@ git push origin v0.8.0
 
 リリースを作った後に、別のジョブ `homebrew` が `ubuntu-latest` のランナーで、tap `mjun0812/homebrew-tap` のcask `Casks/bookmarkbridge.rb` を更新します。
 ジョブは公開された `BookmarkBridge.zip.sha256` をダウンロードし、caskの `version` と `sha256` の行をタグのバージョンとそのSHA-256に書き換え、`chore: bump bookmarkbridge to <バージョン>` のコミットをtapのmainへpushします。
-caskがすでにそのバージョンなら、何もpushせずに終わります。
+caskがすでにそのバージョンとSHA-256なら、何もpushせずに終わります。
 tapへのpushでtapのCIが動き、新しいcaskを入れて確かめます。
 
 tapへの書き込みには、このリポジトリのenvironment `homebrew-tap` のsecret `HOMEBREW_TAP_TOKEN` に、`mjun0812/homebrew-tap` の内容を書き込めるトークンを登録しておきます。
