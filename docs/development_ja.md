@@ -28,7 +28,6 @@ xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
 ビルドしたアプリは `~/Applications` か `/Applications` の下へコピーしてから開きます。
 アプリはこの場所から開いたときだけ、中に入っているNative HostをChromeに登録します。
 Homebrewで入れたBookmarkBridgeがあれば、同じバンドルIDのアプリを1つにするため、確認用のビルドを置く前にcaskを外します。
-Homebrewはcaskを外すときにバンドルIDでアプリに終了を求めるので、確認用のビルドが起動していれば、それも終了します。
 
 ```sh
 brew uninstall --cask mjun0812/tap/bookmarkbridge
