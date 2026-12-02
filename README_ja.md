@@ -4,7 +4,7 @@
 
 BookmarkBridgeはSafariとChromeのブックマーク全体を双方向に同期するmacOSのメニューバーアプリです。
 片方のブラウザでフォルダやブックマークを追加、更新、移動、並び替え、削除すると、その変更をもう一方のブラウザへ運びます。
-Chromeとは同梱の拡張とNative Messagingでつながり、比較、バックアップ、同期はすべてMacの中で行います。
+比較、バックアップ、同期はすべてMacの中で行います。
 
 ## 主な特徴
 
@@ -13,7 +13,6 @@ Chromeとは同梱の拡張とNative Messagingでつながり、比較、バッ�
 - 書き込む前に両ブラウザの全件を保存し、HTMLに書き出してブラウザの標準インポートで戻せます
 - フォルダ、URL、ドメインの除外ルールで、同期しない項目を決められます
 - 両ブラウザの階層を並べて表示し、食い違う項目だけに絞ったり、削除や移動をしたりできます
-- 同期が途中で止まっても、両ブラウザを読み直し、保存した同期の記録と比べてから続けます
 - 日本語と英語で表示します。アプリはmacOSのアプリ言語設定に、拡張はChromeの表示言語設定に従います
 
 ## 動作環境
@@ -29,15 +28,7 @@ Chromeとは同梱の拡張とNative Messagingでつながり、比較、バッ�
 brew install --cask mjun0812/tap/bookmarkbridge
 ```
 
-Homebrewはtap `mjun0812/tap` を取り込み、GitHubのリリースからアプリとChrome拡張を入れたzipをダウンロードし、SHA-256を確かめます。
-アプリを `/Applications/BookmarkBridge.app` に、拡張を `$(brew --prefix)/share/bookmarkbridge/ChromeExtension` に置きます。
-Apple Siliconでは、拡張の場所は `/opt/homebrew/share/bookmarkbridge/ChromeExtension` です。
-Homebrewはアプリを開きません。
-
-配るアプリはアドホック署名で、Appleの公証を受けていません。
-ブラウザでリリースのzipをダウンロードして開くとGatekeeperに止められるので、Homebrewか、次のinstall.shで入れてください。
-Homebrewはダウンロードしたファイルに隔離の印 `com.apple.quarantine` を付けるので、caskは置いたアプリからこの印を外し、このMacでアドホック署名し直します。
-アプリはApp Sandboxを使いません。
+アプリはAppleの公証を受けていないので、ブラウザでリリースのzipをダウンロードして開くのではなく、Homebrewか下のinstall.shで入れてください。
 ソースからビルドする手順は[開発と検証](docs/development_ja.md#ソースからビルドする)にあります。
 
 ### Homebrewを使わない場合
@@ -48,9 +39,6 @@ Homebrewを使わないときは、ターミナルで次のコマンドを実行
 curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | sh
 ```
 
-このコマンドはGitHubのリリースからアプリとChrome拡張を入れたzipをダウンロードし、SHA-256を確かめます。
-BookmarkBridgeが起動していれば終了させてから、アプリを `~/Applications/BookmarkBridge/BookmarkBridge.app` に、拡張を `~/Applications/BookmarkBridge/ChromeExtension/` に置き、アプリを開きます。
-install.shも展開したアプリをこのMacでアドホック署名し直します。
 バージョンを指定するときは、リリースのタグを `BOOKMARKBRIDGE_VERSION` に付けます。
 
 ```sh
@@ -78,14 +66,12 @@ Chromeの同期を使わずにGoogleアカウントへサインインしてい�
 
 ## 更新
 
-Homebrewで入れたときは、`brew upgrade` で更新します。
-Homebrewは起動中のBookmarkBridgeを終了し、アプリと拡張を新しいバージョンに置き換えて、アプリを開き直します。
-install.shで入れたときは、インストールと同じコマンドを実行し直します。
-どちらの方法でも、アプリのデータと設定はそのまま残ります。
+Homebrewで入れたときは `brew upgrade` で、install.shで入れたときはインストールと同じコマンドで更新します。
+アプリのデータと設定はそのまま残ります。
 更新のたびに、次の2つを行います。
 
-1. **フルディスクアクセスを許可し直します。** アドホック署名のアプリはビルドごとに別のアプリとみなされるので、前のバージョンに与えた許可は新しいバージョンに引き継がれません。フルディスクアクセスの案内ウィンドウが開いたら「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオフにしてからオンにします。それでも案内ウィンドウが閉じなければ、一覧から削除ボタン(−)で外し、追加ボタン(+)でアプリを加え直します。アプリは、Homebrewで入れたときは `/Applications/BookmarkBridge.app`、install.shで入れたときは `~/Applications/BookmarkBridge/BookmarkBridge.app` にあります。
-2. **Chrome拡張を再読み込みします。** 同期するプロファイルの `chrome://extensions` で、BookmarkBridge拡張の再読み込みボタンを押します。拡張のIDは変わらないので、読み込み直す必要はありません。
+1. **フルディスクアクセスを許可し直します。** 前のバージョンに与えた許可は引き継がれません。案内ウィンドウが開いたら「フルディスクアクセスの設定を開く」を押し、一覧の `BookmarkBridge` をオフにしてからオンにします。それでも案内ウィンドウが閉じなければ、一覧から削除ボタン(−)で外し、追加ボタン(+)で `BookmarkBridge.app` を加え直します。
+2. **Chrome拡張を再読み込みします。** 同期するプロファイルの `chrome://extensions` で、BookmarkBridge拡張の再読み込みボタンを押します。
 
 ## 基本の使い方
 
@@ -112,23 +98,15 @@ install.shで入れたときは、インストールと同じコマンドを実�
 
 **承認の要る変更があります。** 最初の同期の後は削除と競合を含まない少数の変更を自動で反映します。競合、削除、大量の変更は、「確認が必要なこと」で内容を確かめて「承認して同期」を押すまで書き込みません。
 
-**書き込む前にバックアップを取ります。** 両ブラウザの全件を、直近30世代、合計100 MiBまで残します。「履歴」のページの同期の行からHTMLに書き出し、ブラウザの標準インポートで戻せます。手順は[バックアップからの手動復旧](docs/guide_ja.md#バックアップからの手動復旧)にあります。
+**書き込む前にバックアップを取ります。** 「履歴」のページの同期の行からHTMLに書き出し、ブラウザの標準インポートで戻せます。手順は[バックアップからの手動復旧](docs/guide_ja.md#バックアップからの手動復旧)にあります。
 
-## データの保存先とアンインストール
-
-アプリのデータは `~/Library/Application Support/BookmarkBridge/` に置きます。
-同期の記録とバックアップを入れたSQLiteの `observations.sqlite`、読み取り前のバックアップの `Acquisition Backups/`、書き換える前のSafariのplistの `Safari Backups/` があり、どれにもブックマークのタイトルとURLが含まれます。
-アプリは `Applications` の下から起動するたびに、Chromeの登録 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json` を置きます。
-
-アンインストールは次の順で行います。
+## アンインストール
 
 1. 「設定」のページで「ログイン時に起動」をオフにし、BookmarkBridgeを終了します。
 2. Chromeの `chrome://extensions` からBookmarkBridge拡張を削除します。
-3. Chromeの登録 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json` を削除します。
-4. アプリと拡張を削除します。Homebrewで入れたときは `brew uninstall --cask mjun0812/tap/bookmarkbridge` を実行し、install.shで入れたときは `~/Applications/BookmarkBridge/` を削除します。フルディスクアクセスを許可した場合は、システム設定からBookmarkBridgeの許可を取り消します。
+3. Homebrewで入れたときは、`brew uninstall --cask --zap mjun0812/tap/bookmarkbridge` を実行します。アプリと拡張に加えて、同期の記録とバックアップも消えるので、要るバックアップは先に書き出します。install.shで入れたときは、`~/Applications/BookmarkBridge/` を削除し、[データの保存先](docs/guide_ja.md#データの保存先)にあるファイルを消します。
+4. システム設定で、BookmarkBridgeのフルディスクアクセスを取り消します。
 
-同期の記録とバックアップも消す場合は、要るバックアップを書き出してから `~/Library/Application Support/BookmarkBridge/` を削除します。
-Homebrewで入れたときは、手順4で代わりに `brew uninstall --cask --zap mjun0812/tap/bookmarkbridge` を実行すると、アプリと拡張に加えて、このフォルダ、Chromeの登録、アプリの設定をゴミ箱へ移します。
 アプリで反映したブックマークはそのままブラウザに残ります。
 
 ## 開発
@@ -151,4 +129,3 @@ node Tests/ChromeApplyTests.js
 
 BookmarkBridgeは [MIT License](LICENSE) で配布します。
 依存ライブラリのライセンスは [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) を参照してください。
-アプリの `Contents/Resources/` には両方を同梱します。

@@ -4,7 +4,7 @@
 
 BookmarkBridge is a macOS menu bar app that keeps all of your Safari and Chrome bookmarks in sync in both directions.
 When you add, update, move, reorder, or delete a folder or bookmark in one browser, it carries the change to the other.
-It talks to Chrome through a bundled extension and Native Messaging, and does all comparison, backups, and syncing on your Mac.
+It does all comparison, backups, and syncing on your Mac.
 
 ## Features
 
@@ -13,7 +13,6 @@ It talks to Chrome through a bundled extension and Native Messaging, and does al
 - Saves a full copy of both browsers before writing, which you can export as HTML and restore with the browser's standard import
 - Lets you leave items out of sync with folder, URL, and domain exclusion rules
 - Shows both browsers' trees side by side, can narrow them to the items that differ, and lets you delete and move items
-- If a sync stops partway, reads both browsers again and checks them against the saved sync record before continuing
 - Available in English and Japanese. The app follows the app language in macOS, and the extension follows the Chrome display language
 
 ## Requirements
@@ -29,15 +28,7 @@ Run the following command in Terminal to install the latest version with Homebre
 brew install --cask mjun0812/tap/bookmarkbridge
 ```
 
-Homebrew taps `mjun0812/tap`, downloads a zip with the app and the Chrome extension from the GitHub releases, and checks its SHA-256.
-It places the app in `/Applications/BookmarkBridge.app` and the extension in `$(brew --prefix)/share/bookmarkbridge/ChromeExtension`.
-On Apple Silicon, the extension is in `/opt/homebrew/share/bookmarkbridge/ChromeExtension`.
-Homebrew does not open the app.
-
-The app is ad-hoc signed and is not notarized by Apple.
-Gatekeeper blocks the app if you download the release zip in a browser and open it, so install it with Homebrew or with install.sh below.
-Homebrew adds the quarantine attribute `com.apple.quarantine` to the files it downloads, so the cask removes it from the installed app and signs the app again with an ad-hoc signature on your Mac.
-The app does not use App Sandbox.
+The app is not notarized by Apple, so install it with Homebrew or with install.sh below instead of downloading the release zip in a browser and opening it.
 See [Development and testing](docs/development.md#building-from-source) to build the app from source.
 
 ### Without Homebrew
@@ -48,9 +39,6 @@ If you do not use Homebrew, run the following command in Terminal to install the
 curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | sh
 ```
 
-The command downloads a zip with the app and the Chrome extension from the GitHub releases and checks its SHA-256.
-It quits BookmarkBridge if it is running, places the app in `~/Applications/BookmarkBridge/BookmarkBridge.app` and the extension in `~/Applications/BookmarkBridge/ChromeExtension/`, and opens the app.
-install.sh also signs the extracted app again with an ad-hoc signature on your Mac.
 To pick a version, set `BOOKMARKBRIDGE_VERSION` to the release tag.
 
 ```sh
@@ -78,14 +66,12 @@ If the app does not connect, follow the steps in [If Chrome does not connect](do
 
 ## Updating
 
-If you installed with Homebrew, update with `brew upgrade`.
-Homebrew quits BookmarkBridge if it is running, replaces the app and the extension with the new version, and opens the app again.
-If you installed with install.sh, run the same command as for installation again.
-With either method, the app's data and settings stay as they are.
+Update with `brew upgrade` if you installed with Homebrew, or with the same command as for installation if you installed with install.sh.
+The app's data and settings stay as they are.
 After every update, do the following two things.
 
-1. **Grant Full Disk Access again.** macOS treats each build of an ad-hoc signed app as a different app, so the access you granted to the previous version does not carry over to the new one. When the Full Disk Access guide window opens, click **Open Full Disk Access Settings**, then turn `BookmarkBridge` in the list off and on again. If the guide window still does not close, remove it from the list with the remove button (−), and add the app again with the add button (+). The app is in `/Applications/BookmarkBridge.app` if you installed with Homebrew, and in `~/Applications/BookmarkBridge/BookmarkBridge.app` if you installed with install.sh.
-2. **Reload the Chrome extension.** On `chrome://extensions` in the synced profile, click the reload button of the BookmarkBridge extension. The extension ID stays the same, so you do not need to load it again.
+1. **Grant Full Disk Access again.** The access you granted to the previous version does not carry over. When the guide window opens, click **Open Full Disk Access Settings**, then turn `BookmarkBridge` in the list off and on again. If the guide window still does not close, remove it from the list with the remove button (−), and add `BookmarkBridge.app` again with the add button (+).
+2. **Reload the Chrome extension.** On `chrome://extensions` in the synced profile, click the reload button of the BookmarkBridge extension.
 
 ## Basic use
 
@@ -112,24 +98,15 @@ The [user guide](docs/guide.md) explains each page and the sync rules in detail.
 
 **Some changes need your approval.** After the first sync, small changes with no deletions or conflicts apply automatically. Conflicts, deletions, and large changes are not written until you review them in **Needs Your Attention** and click **Approve and Sync**.
 
-**The app backs up before writing.** It keeps full copies of both browsers, up to the last 30 versions and 100 MiB in total. You can export one as HTML from a sync row on the **History** page and restore it with the browser's standard import. See [Recovering from a backup](docs/guide.md#recovering-from-a-backup) for the steps.
+**The app backs up before writing.** You can export a backup as HTML from a sync row on the **History** page and restore it with the browser's standard import. See [Recovering from a backup](docs/guide.md#recovering-from-a-backup) for the steps.
 
-## Data and uninstalling
-
-The app keeps its data in `~/Library/Application Support/BookmarkBridge/`.
-This includes `observations.sqlite`, the SQLite database with sync records and backups; `Acquisition Backups/`, with backups taken before a read; and `Safari Backups/`, with the Safari plist as it was before each write. All of them contain bookmark titles and URLs.
-Each time the app starts from under `Applications`, it places the Chrome registration `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json`.
-
-To uninstall, follow these steps in order.
+## Uninstalling
 
 1. Turn off **Open at Login** on the **Settings** page and quit BookmarkBridge.
 2. Remove the BookmarkBridge extension on `chrome://extensions` in Chrome.
-3. Delete the Chrome registration `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json`.
-4. Remove the app and the extension. If you installed with Homebrew, run `brew uninstall --cask mjun0812/tap/bookmarkbridge`. If you installed with install.sh, delete `~/Applications/BookmarkBridge/`. If you granted Full Disk Access, remove BookmarkBridge from it in System Settings.
+3. If you installed with Homebrew, run `brew uninstall --cask --zap mjun0812/tap/bookmarkbridge`. Besides the app and the extension, this removes the sync records and backups, so export any backups you need first. If you installed with install.sh, delete `~/Applications/BookmarkBridge/` and remove the files listed in [Data storage](docs/guide.md#data-storage).
+4. Remove BookmarkBridge from Full Disk Access in System Settings.
 
-To remove the sync records and backups too, export any backups you need, then delete `~/Library/Application Support/BookmarkBridge/`.
-If you installed with Homebrew, you can instead run `brew uninstall --cask --zap mjun0812/tap/bookmarkbridge` in step 4.
-This command moves this folder, the Chrome registration, and the app's settings to the Trash together with the app and the extension.
 Bookmarks the app has synced stay in your browsers.
 
 ## Development
@@ -152,4 +129,3 @@ See [Development and testing](docs/development.md) for building from source, the
 
 BookmarkBridge is distributed under the [MIT License](LICENSE).
 See [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES) for the licenses of dependencies.
-Both files are bundled in the app's `Contents/Resources/`.
