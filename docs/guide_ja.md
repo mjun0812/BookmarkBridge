@@ -660,3 +660,4 @@ Safariの `Bookmarks.plist` を、バックアップで直接置き換えない�
 SQLiteのデータと書き出したバックアップには、ブックマークのタイトルやURLが含まれます。
 Chromeとの接続(プロファイルのディレクトリ名と拡張のインストールID)と同期の一時停止の状態は、アプリの設定に保存します。Chromeの読み取りは接続した拡張のインストールごとに分けて保存します。
 Chrome拡張はインストールID、反映の試行の記録と結果をChromeの中に保存します。
+アプリは `Applications` の下から起動するたびに、Chromeの登録 `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json` を置きます。
