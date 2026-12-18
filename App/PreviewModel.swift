@@ -1520,9 +1520,8 @@ final class PreviewModel: ObservableObject {
     /// Items below the Chrome roots that sync leaves alone because Chrome also keeps an account copy of them,
     /// or nil unless Chrome has two roots of a kind and sync can choose the account one.
     var chromeDeviceOnlyItems: Int? {
-        guard let snapshot = chrome.observation?.current, let roots = try? SyncRoot.nodes(in: snapshot) else { return nil }
-        let kinds = snapshot.syncRoots ?? [:], chosen = Set(roots.values.map(\.id))
-        let deviceRoots = snapshot.nodes.filter { kinds[$0.externalID] != nil && !chosen.contains($0.id) }
+        guard let snapshot = chrome.observation?.current, (try? SyncRoot.nodes(in: snapshot)) != nil else { return nil }
+        let deviceRoots = snapshot.deviceOnlyRoots
         guard !deviceRoots.isEmpty else { return nil }
         return deviceRoots.reduce(0) { $0 + ChromePlanner.descendants($1, in: snapshot).count }
     }
@@ -1552,7 +1551,10 @@ final class PreviewModel: ObservableObject {
         let byID = Dictionary(uniqueKeysWithValues: snapshot.nodes.map { ($0.id, $0) })
         var path: [String] = [], current = node
         while true {
-            if let root = rootPairs[current.id] { return node.url.map(SyncIgnoreRule.url) ?? .folder(root, path) }
+            if let root = rootPairs[current.id] {
+                guard let url = node.url else { return .folder(root, path) }
+                return url.contains("*") ? .literalURL(url) : .url(url)
+            }
             guard let parent = current.parentID.flatMap({ byID[$0] }) else { return nil }
             path.insert(current.title, at: 0)
             current = parent

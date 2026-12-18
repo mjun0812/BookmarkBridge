@@ -245,6 +245,28 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertNil(noChanges.0)
     }
 
+    func testReturningBookmarkPairsWithCopyAddedDuringExclusion() async throws {
+        let actor = try coordinator()
+        _ = try seedSafari(b: [leaf("original", "Shared", "shared")])
+        let (s, c) = try await acquire(actor, chrome: chromeTree())
+        let scope = try await actor.enableSync(safari: s, chrome: c, installationID: installation)
+        _ = try await actor.updateIgnoreRules([.url("https://sync.example/shared")], for: scope)
+        let ignored = try await preview(actor, chrome: chromeTree())
+        try await actor.approveSync(ignored, largeApproved: false, deletesApproved: false)
+        let finished = try await poll(actor, chrome: chromeTree())
+        XCTAssertEqual(finished.1.phase, .synced)
+
+        let state = try await actor.applyState()
+        _ = try await actor.updateIgnoreRules([], for: XCTUnwrap(state.scope))
+        let plan = try await preview(actor, chrome: chromeTree(b: [leaf("copy", "Shared", "shared")]))
+        let batch = try XCTUnwrap(plan.sync)
+        XCTAssertTrue(plan.held.isEmpty)
+        XCTAssertEqual(batch.preview?.conflicts.count, 0)
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+        XCTAssertTrue(batch.chromeEdits.isEmpty)
+        XCTAssertEqual(batch.desired.first { $0.safariID == "original" }?.chromeID, "copy")
+    }
+
     func testRemovingARuleReintroducesAOneSidedBookmarkWithoutDeletion() async throws {
         let actor = try coordinator(writeback: true)
         _ = try seedSafari()
@@ -667,6 +689,10 @@ final class BidirectionalSyncTests: XCTestCase {
         let remove = try await preview(actor, chrome: withoutFolder, choices: [subtree.id: .chrome])
         XCTAssertEqual(remove.sync?.safariEdits.filter { $0.kind == .deleted }.count, 4)
         await assertApprovalRejected(actor, remove, large: true, deletes: false)
+
+        _ = try seedSafari(a: [leaf("one", "Another edit", "one")] + defaultChildren().dropFirst(), extra: 40)
+        let changed = try await preview(actor, chrome: withoutFolder, choices: [subtree.id: .chrome])
+        XCTAssertEqual(changed.sync?.preview?.hasUnresolvedConflicts, true)
     }
 
     func testOrderConflictShowsBothPathsAndOrders() async throws {
@@ -1356,7 +1382,8 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertTrue(preview.unmatched.isEmpty)
         XCTAssertEqual(preview.conflicts.count, 1)
         let conflict = try XCTUnwrap(preview.conflicts.first)
-        XCTAssertEqual(conflict.id, SyncConflict.ID(kind: .url, safari: "news-safari", chrome: "news-chrome"))
+        XCTAssertEqual(conflict.id, SyncConflict.ID(kind: .url, safari: "news-safari", chrome: "news-chrome",
+                                                    compared: .values("https://sync.example/news-a", "https://sync.example/news-b")))
         XCTAssertEqual(conflict.contents, .url(safari: "https://sync.example/news-a", chrome: "https://sync.example/news-b"))
         XCTAssertNil(conflict.choice)
         XCTAssertTrue(batch.safariEdits.isEmpty)
@@ -1402,7 +1429,8 @@ final class BidirectionalSyncTests: XCTestCase {
         let batch = try XCTUnwrap(plan.sync)
         let preview = try XCTUnwrap(batch.preview)
         XCTAssertTrue(preview.unmatched.isEmpty)
-        XCTAssertEqual(preview.conflicts.map(\.id), [SyncConflict.ID(kind: .title, safari: "news-safari", chrome: "news-chrome")])
+        XCTAssertEqual(preview.conflicts.map(\.id), [SyncConflict.ID(kind: .title, safari: "news-safari", chrome: "news-chrome",
+                                                                compared: .values("News", "Headlines"))])
         XCTAssertEqual(preview.conflicts.first?.contents, .title(safari: "News", chrome: "Headlines"))
         XCTAssertTrue(batch.safariEdits.isEmpty)
         XCTAssertTrue(batch.chromeEdits.isEmpty)
@@ -1419,7 +1447,8 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(waiting.1.phase, .waitingForApproval)
         let plan = try await preview(actor, chrome: tree)
         let conflicts = try XCTUnwrap(plan.sync?.preview?.conflicts)
-        XCTAssertEqual(conflicts.map(\.id), [SyncConflict.ID(kind: .url, safari: "news-safari", chrome: "news-chrome")])
+        XCTAssertEqual(conflicts.map(\.id), [SyncConflict.ID(kind: .url, safari: "news-safari", chrome: "news-chrome",
+                                                        compared: .values("https://sync.example/news-a", "https://sync.example/news-b"))])
         XCTAssertTrue(plan.sync?.chromeEdits.isEmpty == true)
 
         let chosen = try await preview(actor, chrome: tree, choices: [conflicts[0].id: .safari])
@@ -1481,7 +1510,8 @@ final class BidirectionalSyncTests: XCTestCase {
         let batch = try XCTUnwrap(plan.sync)
         let preview = try XCTUnwrap(batch.preview)
         XCTAssertTrue(preview.unmatched.isEmpty)
-        XCTAssertEqual(preview.conflicts.map(\.id), [SyncConflict.ID(kind: .url, safari: "news-2", chrome: "news-c2")])
+        XCTAssertEqual(preview.conflicts.map(\.id), [SyncConflict.ID(kind: .url, safari: "news-2", chrome: "news-c2",
+                                                                compared: .values("https://sync.example/news-b", "https://sync.example/news-c"))])
         XCTAssertEqual(preview.conflicts.first?.contents, .url(safari: "https://sync.example/news-b", chrome: "https://sync.example/news-c"))
         XCTAssertTrue(batch.safariEdits.isEmpty)
         XCTAssertTrue(batch.chromeEdits.isEmpty)
@@ -1757,6 +1787,23 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(chromeB.map(\.title), ["Bar only"])
         let state = try await actor.applyState()
         XCTAssertEqual(state.history.first?.status, "complete")
+    }
+
+    func testChromeAcceptsFolderChangesWhileEmptyButRejectsLosingTheLastURL() async throws {
+        let actor = try coordinator()
+        func tree(_ bar: [ExternalNode]) -> ParsedTree {
+            chromeTree(nodes: chromeTree(bar: bar).nodes.filter { $0.externalID != "outside" })
+        }
+        _ = try await actor.ingestForSync(tree([]), for: chrome)
+        let folder = folderNode("f", "Folder")
+        let folders = tree([folder])
+        let changed = try await actor.ingestForSync(folders, for: chrome)
+        XCTAssertTrue(changed.current.nodes.contains { $0.externalID == "f" })
+        _ = try await actor.ingestForSync(tree([folder, leaf("x", "X", "x")]), for: chrome)
+        do {
+            _ = try await actor.ingestForSync(folders, for: chrome)
+            XCTFail("An unexpected loss of all URLs should stop sync")
+        } catch AcquisitionError.empty {}
     }
 
     func testEmptyChromeProfileWithOnlyRootsIsAcceptedOnFirstRead() async throws {
@@ -2549,6 +2596,23 @@ final class BidirectionalSyncTests: XCTestCase {
         await model.setPaused(true)
         XCTAssertNil(model.applyPlan)
         XCTAssertNil(model.counterpart(of: try node("two", in: .safari), in: .safari), "no sync contents, no pairs")
+    }
+
+    @MainActor
+    func testDontSyncTreatsStarsInStoredURLsLiterally() async throws {
+        let input = try storagePlist()
+        let url = "https://sync.example/?q=*"
+        _ = try seedSafari(b: [withURL(url, id: "star", title: "Star"),
+                              withURL("https://sync.example/?q=hello", id: "other", title: "Other")], at: input)
+        let model = try await readModel(input, chrome: chromeTree())
+        let rule = try XCTUnwrap(model.exclusionRule(for: readNode("star", in: .safari, of: model), in: .safari))
+        let added = await model.editIgnoreRule(rule, adding: true)
+        XCTAssertTrue(added)
+        XCTAssertEqual(Set(model.excludingRules(in: .safari).keys), ["star"])
+        let pattern = try SyncIgnoreRule(pattern: url)
+        let addedPattern = await model.editIgnoreRule(pattern, adding: true)
+        XCTAssertTrue(addedPattern)
+        XCTAssertEqual(Set(model.excludingRules(in: .safari).keys), ["star", "other"])
     }
 
     @MainActor

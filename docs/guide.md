@@ -246,6 +246,7 @@ The first read is saved as the starting point for later comparisons and shows no
 **Show Differences Only** on the **Bookmarks** page is available once both browsers have been read successfully since the app started.
 When it is on, both trees show only the items that differ between the browsers and the folders that contain them.
 Safari Favorites and the Chrome bookmarks bar, and the Safari Bookmarks Menu and Chrome Other bookmarks, count as the same place, so different root names are not differences.
+When Chrome has two roots of the same kind and the app can identify the Google Account root, it compares only that root. Turn off **Show Differences Only** to see bookmarks saved only on this device.
 
 The comparison counts the items that share a folder path, title, and URL, and an item differs when the counts differ.
 A differing item is marked **Safari only** or **Chrome only** when the other browser has none, or shows the count in each browser otherwise.
@@ -303,7 +304,7 @@ The first sync appears once all of the following hold.
 - Sync is not paused
 - No approved sync remains
 
-The first read of a new Chrome profile succeeds even if it has no bookmark URLs.
+The app can read a new Chrome profile with no bookmark URLs and continue reading folder changes while the profile has no URLs.
 While no Chrome read has arrived yet or the last one is stale, the short note on the **Sync** page says that the app is waiting for word from the Chrome extension.
 **Show Contents…** in the first sync item shows the full paths of the changes for each browser and the scale of changes. **Start Sync** also approves large changes.
 To check the results, click **Show Details…** on the sync row on the **History** page.
@@ -347,7 +348,7 @@ When there are conflicts, **Needs Your Attention** shows one line, however many 
 Click **Choose…** in that line to open a sheet that shows the first conflict not yet chosen: its kind, its position among the conflicts, and the Safari and Chrome versions in two columns.
 Choosing **Use Safari** or **Use Chrome** above a column moves to the next conflict, and choosing the last one closes the sheet. **Later** closes the sheet without choosing, and clicking **Choose…** again picks up at the first conflict not yet chosen.
 In an order conflict, items in both browsers line up on the same row, and items in a different position or in only one browser are marked. Runs of three or more items in the same order fold into one row, and **Show Full Order** shows every item.
-A choice is kept when the contents are made again, as long as the same conflict remains. After choosing every conflict, click **Approve and Sync**. The chosen conflicts appear in the contents sheet (**Show Contents…**), where you can change them.
+When the app rebuilds the sync contents, it keeps your choice if the conflicting values stay the same. If they change, choose again. After choosing every conflict, click **Approve and Sync**. The chosen conflicts appear in the contents sheet (**Show Contents…**), where you can change them.
 
 Sync stops if a synced item moves outside sync scope, such as into Chrome mobile bookmarks.
 In that case, or if several moves would make a folder contain itself, check the folders in the browsers and read again.
@@ -431,9 +432,9 @@ Choosing a folder on the **Bookmarks** page makes a rule with the root pair and 
 Choosing **Don’t Sync** on a root makes a rule for the root pair, which leaves everything under it out of sync.
 Use this to sync only Favorites and the bookmarks bar, or only the Bookmarks Menu and Other bookmarks.
 
-A URL rule starts with a scheme, as in `https://example.com/private/*`.
+A URL rule you type starts with a scheme, as in `https://example.com/private/*`.
 It is case-sensitive and matches the complete stored URL, and `*` matches zero or more characters.
-Choosing a bookmark makes a URL rule that matches its complete stored URL, so other bookmarks with the same URL stop syncing in both browsers too.
+Right-clicking a bookmark and choosing **Don’t Sync** excludes all bookmarks with that exact URL in both browsers. Any `*` in the stored URL matches only a literal asterisk.
 A domain rule matches the URL's host name in lowercase. `example.com` matches only that domain, and `*.example.com` matches subdomains such as `news.example.com`.
 
 ### How excluded items are handled
@@ -448,6 +449,7 @@ The tags come from matching the rules against each browser's latest read, so the
 Exclusion rules are not applied inside items that can’t be matched, but items there that match a URL or domain rule are still tagged.
 
 When you remove a rule, or an item no longer matches in either browser, the item returns to sync scope and is compared using the current state of both browsers.
+If you added a copy in the other browser during the exclusion, the app looks for a match using the usual pairing rules.
 The app never deletes the item in the other browser based on its state before it was excluded. An item left in only one browser becomes a candidate for addition to the other. If the values differ between the browsers, check the conflict in **Needs Your Attention**.
 Items can disappear from a browser while they are excluded, and the app cannot tell what happened, so right after a rule is removed, every item present in only one browser becomes a candidate for addition.
 

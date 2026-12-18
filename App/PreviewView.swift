@@ -1559,7 +1559,7 @@ private extension SyncIgnoreRule {
     var symbol: String {
         switch self {
         case .folder: "folder"
-        case .url: "link"
+        case .url, .literalURL: "link"
         case .domain: "globe"
         }
     }
@@ -1568,6 +1568,7 @@ private extension SyncIgnoreRule {
         switch self {
         case .folder: String(localized: "The folder and everything in it")
         case .url: String(localized: "Bookmarks with a matching URL")
+        case .literalURL: String(localized: "Bookmarks with this exact URL, including asterisks")
         case .domain(let domain) where domain.hasPrefix("*."): String(localized: "Bookmarks on subdomains of this domain")
         case .domain: String(localized: "Bookmarks on this domain")
         }
