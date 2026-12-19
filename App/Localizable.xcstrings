@@ -751,6 +751,16 @@
         }
       }
     },
+    "Bookmarks with this exact URL, including asterisks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アスタリスクを含めてこのURLと完全一致するブックマーク"
+          }
+        }
+      }
+    },
     "Browser Changes": {
       "localizations": {
         "ja": {

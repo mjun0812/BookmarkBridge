@@ -4,6 +4,7 @@ enum SyncIgnoreRule: Codable, Hashable, Sendable {
     /// Folder titles below a root pair. An empty path stands for the root pair itself.
     case folder(SyncRoot, [String])
     case url(String)
+    case literalURL(String)
     case domain(String)
 
     init(pattern: String) throws {
@@ -27,7 +28,7 @@ enum SyncIgnoreRule: Codable, Hashable, Sendable {
         switch self {
         case .folder(let root, let path):
             return ([root.label] + path.map { $0.isEmpty || $0.contains(" / ") ? String(reflecting: $0) : $0 }).joined(separator: " / ")
-        case .url(let pattern), .domain(let pattern): return pattern
+        case .url(let pattern), .literalURL(let pattern), .domain(let pattern): return pattern
         }
     }
 }
@@ -49,6 +50,7 @@ struct SyncExcludedItem: Identifiable, Sendable {
 
 struct SyncIgnoreMatcher {
     private var folders: [(root: SyncRoot, path: [String])] = []
+    private var literalURLs: Set<String> = []
     private var urls: [NSRegularExpression] = []
     private var domains: [String] = []
 
@@ -57,6 +59,7 @@ struct SyncIgnoreMatcher {
             switch rule {
             case .folder(let root, let path):
                 folders.append((root, path))
+            case .literalURL(let url): literalURLs.insert(url)
             case .url(let pattern):
                 let parts = pattern.components(separatedBy: "*").map(NSRegularExpression.escapedPattern(for:))
                 urls.append(try! NSRegularExpression(pattern: "\\A" + parts.joined(separator: ".*") + "\\z"))
@@ -68,7 +71,7 @@ struct SyncIgnoreMatcher {
     /// IDs in `tree` matching a rule. Folder rules follow titles down from the root pair's item, so a tree without that item matches nothing.
     func matches(in tree: [UUID: SyncValue]) -> Set<UUID> {
         var result: Set<UUID> = []
-        if !urls.isEmpty || !domains.isEmpty {
+        if !literalURLs.isEmpty || !urls.isEmpty || !domains.isEmpty {
             for (id, value) in tree where value.url.map(matches) == true { result.insert(id) }
         }
         if !folders.isEmpty {
@@ -85,6 +88,7 @@ struct SyncIgnoreMatcher {
     }
 
     private func matches(_ url: String) -> Bool {
+        if literalURLs.contains(url) { return true }
         let range = NSRange(url.startIndex..<url.endIndex, in: url)
         if urls.contains(where: { $0.firstMatch(in: url, range: range) != nil }) { return true }
         guard !domains.isEmpty, var host = URLComponents(string: url)?.host?.lowercased() else { return false }

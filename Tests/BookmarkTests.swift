@@ -1551,6 +1551,19 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(diff.chrome, [:])
     }
 
+    func testComparisonIgnoresDeviceBookmarksWhenChromeHasAccountRoots() throws {
+        let safari = try safariSnapshot([link("s", "Local", "https://local.test", in: "safari-bar")])
+        var chrome = try chromeSnapshot([
+            link("c", "Local", "https://local.test", in: "1"),
+            folder("private", "Private", in: "1", at: 1),
+            link("nested", "Nested", "https://nested.test", in: "private"),
+        ], roots: ["1": .bar, "account-bar": .bar, "2": .menu])
+        chrome.accountRoots = ["account-bar"]
+        let diff = CrossBrowserComparison.diff(safari: safari, chrome: chrome)
+        XCTAssertEqual(diff.safari, [try nodeID("s", in: safari): .init(safari: 1, chrome: 0)])
+        XCTAssertTrue(diff.chrome.isEmpty)
+    }
+
     func testComparisonTreatsTwoChromeFoldersOfOneKindAsTheSameRoot() throws {
         let safari = try safariSnapshot([
             link("s-local", "Local", "https://local.test", in: "safari-bar"),
@@ -1648,13 +1661,10 @@ final class BookmarkTests: XCTestCase {
             ExternalNode(externalID: node.externalID, title: node.title + " renamed", url: node.url, parentID: node.parentID,
                          position: node.position, protectedRoot: node.protectedRoot, unmodifiable: node.unmodifiable)
         }, warnings: [], syncRoots: roots.syncRoots)
-        do {
-            _ = try await coordinator.ingestForSync(renamed, for: key)
-            XCTFail("A tree without bookmarks that differs from the saved observation must be rejected as empty")
-        } catch AcquisitionError.empty {}
-
         let accepted = try await coordinator.ingestForSync(roots, for: key)
         XCTAssertEqual(accepted.current.syncRoots, ["1": .bar, "2": .menu])
+        let changed = try await coordinator.ingestForSync(renamed, for: key)
+        XCTAssertEqual(changed.current.externalNodes, renamed.nodes)
     }
 
     func testSyncRootsDoNotAffectNodeEquality() throws {
@@ -3112,6 +3122,12 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(rebuilt.sync?.preview?.conflicts.map(\.choice), [.chrome])
         XCTAssertEqual(rebuilt.sync?.safariEdits.compactMap(\.after?.title).sorted(), ["Chrome title", "New"])
         XCTAssertTrue(model.canApproveSync)
+
+        try await sendChrome(chromeSample(other: [chromeLeaf("20", "Changed again", url)]),
+                             to: model, .snapshot, installationID: identity)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.conflictToChoose?.contents, .title(safari: "Safari title", chrome: "Changed again"))
+        XCTAssertFalse(model.canApproveSync)
     }
 
     @MainActor

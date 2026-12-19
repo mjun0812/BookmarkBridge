@@ -186,13 +186,14 @@ extension SyncCoordinator {
             }
         }
         // A new Chrome profile may hold no bookmarks yet; its recorded roots show the read itself succeeded.
-        let firstChromeWithRoots = key.source == .chrome && previous == nil && !tree.syncRoots.isEmpty
+        let emptyChromeWithRoots = key.source == .chrome && !tree.syncRoots.isEmpty
+            && previous?.nodes.contains(where: { $0.url != nil }) != true
         // Signing out of Chrome removes the account roots sync used and may leave only empty folders saved on this device.
         // Such a read still goes on to the person's confirmation of the missing folders instead of being refused as empty.
         let incomingIDs = Set(tree.nodes.map(\.externalID))
         let lostSyncedChromeRoot = key.source == .chrome && !tree.syncRoots.isEmpty
             && previous.flatMap({ try? SyncRoot.nodes(in: $0) })?.values.contains { !incomingIDs.contains($0.externalID) } == true
-        guard confirmed || firstChromeWithRoots || lostSyncedChromeRoot || tree.nodes.contains(where: { $0.url != nil }) else {
+        guard confirmed || emptyChromeWithRoots || lostSyncedChromeRoot || tree.nodes.contains(where: { $0.url != nil }) else {
             throw AcquisitionError.empty
         }
         return try store.accept(tree, for: key, confirmedChange: confirmed)

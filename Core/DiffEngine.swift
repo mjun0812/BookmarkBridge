@@ -81,13 +81,15 @@ enum CrossBrowserComparison {
     private static func itemKeys(_ snapshot: BrowserSnapshot) -> [UUID: ItemKey] {
         let byID = Dictionary(uniqueKeysWithValues: snapshot.nodes.map { ($0.id, $0) })
         let syncRoots = snapshot.syncRoots ?? [:]
+        let deviceRoots = Set(snapshot.deviceOnlyRoots.map(\.id))
         var keys: [UUID: ItemKey] = [:]
-        for node in snapshot.nodes where node.parentID != nil && syncRoots[node.externalID] == nil {
+        items: for node in snapshot.nodes where node.parentID != nil && syncRoots[node.externalID] == nil {
             var path = [node.title]
             var root: SyncRoot?
             var parent = node.parentID
             while let id = parent, let ancestor = byID[id], ancestor.parentID != nil {
                 if let syncRoot = syncRoots[ancestor.externalID] {
+                    if deviceRoots.contains(id) { continue items }
                     root = syncRoot
                     break
                 }

@@ -153,7 +153,8 @@ The versions of the app and the extension come from the tag. `package-release.sh
 So from the next release on, the `version` in the repository's manifest no longer matches the released version. This difference only shows in the version of an extension loaded for development.
 
 The release notes group the pull requests since the previous release under the following headings by label (`.github/release.yml`).
-When a pull request is opened, edited, or reopened, `.github/workflows/label-pr.yml` adds a label based on the type at the start of its title.
+For pull requests from branches in this repository, `.github/workflows/label-pr.yml` adds a label based on the type at the start of the title. It runs when you open, edit, or reopen a pull request or push to its branch.
+Apply labels manually for pull requests from forks and runs triggered by Dependabot, which have read-only permissions.
 
 | Pull request title type | Label           | Release notes heading |
 | ----------------------- | --------------- | --------------------- |

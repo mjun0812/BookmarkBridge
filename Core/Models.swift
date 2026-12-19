@@ -52,7 +52,7 @@ struct ParsedTree: Sendable {
     var accountRoots: Set<String> = []
 }
 
-struct BookmarkNode: Codable, Identifiable, Equatable, Sendable {
+struct BookmarkNode: Codable, Identifiable, Hashable, Sendable {
     let id: UUID
     let externalID: String
     let title: String
@@ -71,6 +71,16 @@ struct BrowserSnapshot: Codable, Equatable, Sendable {
     var syncRoots: [String: SyncRoot]? = nil
     /// The recorded roots Chrome saves to the Google Account. `nil` in snapshots saved before they were recorded.
     var accountRoots: Set<String>? = nil
+
+    /// Only an unambiguous account copy takes precedence over a device folder of the same kind.
+    var deviceOnlyRoots: [BookmarkNode] {
+        guard let accountRoots, !accountRoots.isEmpty, let syncRoots else { return [] }
+        let accounts = Dictionary(grouping: accountRoots.compactMap { syncRoots[$0] }, by: { $0 })
+        return nodes.filter { node in
+            guard let kind = syncRoots[node.externalID] else { return false }
+            return accounts[kind]?.count == 1 && !accountRoots.contains(node.externalID)
+        }
+    }
 
     func path(for node: BookmarkNode) -> String {
         let byID = Dictionary(uniqueKeysWithValues: nodes.map { ($0.id, $0) })

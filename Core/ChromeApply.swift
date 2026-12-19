@@ -149,9 +149,8 @@ extension SyncRoot {
     /// The one root folder of each kind in `snapshot`, or of two or more, the one Chrome saves to the Google Account.
     /// Sync cannot pick between other duplicates or write into a root the browser locks.
     static func nodes(in snapshot: BrowserSnapshot) throws -> [SyncRoot: BookmarkNode] {
-        let kinds = snapshot.syncRoots ?? [:], accountRoots = snapshot.accountRoots ?? []
-        let roots = Dictionary(grouping: snapshot.nodes.filter { kinds[$0.externalID] != nil }, by: { kinds[$0.externalID]! })
-            .mapValues { $0.count > 1 ? $0.filter { accountRoots.contains($0.externalID) } : $0 }
+        let kinds = snapshot.syncRoots ?? [:], deviceRoots = Set(snapshot.deviceOnlyRoots.map(\.id))
+        let roots = Dictionary(grouping: snapshot.nodes.filter { kinds[$0.externalID] != nil && !deviceRoots.contains($0.id) }, by: { kinds[$0.externalID]! })
         guard allCases.allSatisfy({ roots[$0]?.count == 1 }), roots.values.joined().allSatisfy({ $0.unmodifiable != true }) else {
             let message = snapshot.key.source == .safari
                 ? String(localized: "Sync needs exactly one Favorites folder and one Bookmarks Menu folder in Safari.")

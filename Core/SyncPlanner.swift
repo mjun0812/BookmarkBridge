@@ -56,6 +56,13 @@ struct SyncConflict: Identifiable, Sendable {
         let kind: Kind
         let safari: String?
         let chrome: String?
+        let compared: Compared
+
+        enum Compared: Hashable, Sendable {
+            case values(String, String)
+            case parents(String, String, String?, String?)
+            case nodes(Set<BookmarkNode>, Set<BookmarkNode>)
+        }
     }
 
     /// A bookmark or folder as one browser has it. `id` is the item's ID in sync, shared by both browsers' copies.
@@ -196,7 +203,15 @@ enum SyncPlanner {
             }
         }
         var outside: [(UUID, BrowserSource)] = []
+        var unpaired: [UUID: UUID] = [:]
         for item in items {
+            // A one-sided exclusion records no pairing. Its counterpart may have appeared since the last read.
+            if item.excluded == true && (item.safariID == nil || item.chromeID == nil) {
+                if let node = item.safariID.flatMap({ allSafari[$0] }) ?? item.chromeID.flatMap({ allChrome[$0] }) {
+                    unpaired[node.id] = item.id
+                }
+                continue
+            }
             if let externalID = item.safariID, let node = allSafari[externalID] {
                 if leftIDs.contains(externalID) { safariIDs[node.id] = item.id }
                 else { outside.append((item.id, .safari)) }
@@ -259,8 +274,12 @@ enum SyncPlanner {
                 match(l, r)
             }
         }
-        for node in left where safariIDs[node.id] == nil { safariIDs[node.id] = UUID() }
-        for node in right where chromeIDs[node.id] == nil { chromeIDs[node.id] = UUID() }
+        for node in left where safariIDs[node.id] == nil {
+            safariIDs[node.id] = unpaired[node.id] ?? UUID()
+        }
+        for node in right where chromeIDs[node.id] == nil {
+            chromeIDs[node.id] = unpaired[node.id] ?? UUID()
+        }
         let fixed = Dictionary(uniqueKeysWithValues: SyncRoot.allCases.enumerated().map { index, root in
             (root.id, SyncValue(title: root.rawValue, url: nil, parent: scope.id, position: index))
         })
@@ -348,8 +367,22 @@ enum SyncPlanner {
             return baseChildren[id] != orders[id] || (baseChildren[id] ?? []).contains { edited($0, on: side, orders: orders) }
         }
 
-        func conflict(_ contents: SyncConflict.Contents, at id: UUID) -> BrowserSource {
-            let key = SyncConflict.ID(kind: contents.kind, safari: lExternal[id], chrome: rExternal[id])
+        func conflict(_ contents: SyncConflict.Contents, at id: UUID, members: Set<UUID> = []) -> BrowserSource {
+            // A new plan assigns fresh sync IDs to new items. Keep choices tied to the browser nodes instead.
+            let compared: SyncConflict.ID.Compared
+            switch contents {
+            case let .title(first, second), let .url(first, second):
+                compared = .values(first, second)
+            case let .parent(first, second):
+                compared = .parents(first, second, lExternal[l[id]!.parent], rExternal[r[id]!.parent])
+            case .order, .deletion, .subtree:
+                let ids: Set<UUID> = contents.kind == .order
+                    ? Set(lChildren[id] ?? []).union(rChildren[id] ?? [])
+                    : members.union([id])
+                compared = .nodes(Set(ids.compactMap { lExternal[$0].flatMap { allSafari[$0] } }),
+                                  Set(ids.compactMap { rExternal[$0].flatMap { allChrome[$0] } }))
+            }
+            let key = SyncConflict.ID(kind: contents.kind, safari: lExternal[id], chrome: rExternal[id], compared: compared)
             conflicts.append(SyncConflict(id: key, safariPath: path(id, tree: l[id] == nil ? base : l, roots: safariRootNames),
                                           chromePath: path(id, tree: r[id] == nil ? base : r, roots: chromeRootNames),
                                           contents: contents, choice: choices[key]))
@@ -380,15 +413,19 @@ enum SyncPlanner {
         }
         var overlappingChoices = false
         for id in subtreeRoots {
-            let choice = conflict(.subtree(deletedIn: deletedFolders[id]!), at: id)
+            var members: Set<UUID> = []
             // Nodes moved into or out of the folder belong to the choice as well.
             for groups in [baseChildren, lChildren, rChildren] {
                 var pending = [id]
                 while let member = pending.popLast() {
-                    if let earlier = subtreeChoices[member], earlier != choice { overlappingChoices = true }
-                    subtreeChoices[member] = choice
+                    members.insert(member)
                     pending.append(contentsOf: groups[member] ?? [])
                 }
+            }
+            let choice = conflict(.subtree(deletedIn: deletedFolders[id]!), at: id, members: members)
+            for member in members {
+                if let earlier = subtreeChoices[member], earlier != choice { overlappingChoices = true }
+                subtreeChoices[member] = choice
             }
         }
         if overlappingChoices {
