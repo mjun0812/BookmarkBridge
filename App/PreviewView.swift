@@ -840,8 +840,7 @@ private struct SyncPage: View {
             VStack(alignment: .leading, spacing: 24) {
                 header(counts)
                 AttentionList(model: model)
-                if model.paused || (model.needsSyncReview && model.applyPlan?.sync?.preview?.hasUnresolvedConflicts == false),
-                   let summary = model.syncSummary {
+                if let summary = model.syncReviewSummary {
                     SyncReview(model: model, summary: summary)
                 }
                 ScopeSummary(model: model, counts: counts)
@@ -983,7 +982,9 @@ private struct SyncReview: View {
                         Button("Review Choices (\(summary.conflicts))…") { model.openSheet(.choices) }.buttonStyle(.link)
                     }
                 }
-                DestinationCounts(summary: summary, alreadyInBoth: model.applyPlan?.sync?.initial == true ? summary.alreadyInBoth : nil)
+                if summary.hasChangeCounts {
+                    DestinationCounts(summary: summary, alreadyInBoth: model.applyPlan?.sync?.initial == true ? summary.alreadyInBoth : nil)
+                }
                 if model.paused {
                     HStack(spacing: 16) {
                         if summary.conflicts > 0 { Label("Conflicts: \(summary.conflicts)", systemImage: "exclamationmark.triangle") }
@@ -1000,7 +1001,7 @@ private struct SyncReview: View {
                 HStack(spacing: 16) {
                     Button("Show Contents…") { model.openSheet(.contents) }.buttonStyle(.link)
                     Spacer()
-                    if !model.paused && summary.held == 0 { reviewActions }
+                    if !model.paused && summary.hasChangeCounts { reviewActions }
                 }
             }
             .padding(10)
@@ -1342,35 +1343,42 @@ private struct SyncSheetView: View {
     @ViewBuilder private var contents: some View {
         if let plan = model.applyPlan, let batch = plan.sync, let preview = batch.preview, let summary = model.syncSummary {
             VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 6) {
-                    DestinationCounts(summary: summary, alreadyInBoth: batch.initial ? summary.alreadyInBoth : nil)
-                    if batch.initial {
-                        Text("After the first sync, small changes without deletions or conflicts sync automatically.")
-                            .foregroundStyle(.secondary)
-                    }
-                    if plan.requiresLargeApproval, !model.paused {
-                        Label("Many items change. Start Sync or Approve and Sync on the Sync page approves them too.", systemImage: "info.circle")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                ForEach(BrowserSource.allCases, id: \.self) { destination in
-                    let edits = destination == .safari ? batch.safariEdits : batch.chromeEdits
-                    if !edits.isEmpty {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("To \(destination.label)").font(.headline)
-                            EditList(changes: edits, destination: destination)
+                if summary.hasChangeCounts {
+                    VStack(alignment: .leading, spacing: 6) {
+                        DestinationCounts(summary: summary, alreadyInBoth: batch.initial ? summary.alreadyInBoth : nil)
+                        if batch.initial {
+                            Text("After the first sync, small changes without deletions or conflicts sync automatically.")
+                                .foregroundStyle(.secondary)
+                        }
+                        if plan.requiresLargeApproval, !model.paused {
+                            Label("Many items change. Start Sync or Approve and Sync on the Sync page approves them too.", systemImage: "info.circle")
+                                .foregroundStyle(.secondary)
                         }
                     }
-                }
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Scale of Changes").font(.headline)
-                    impact(preview.safariImpact, destination: .safari)
-                    impact(preview.chromeImpact, destination: .chrome)
+                    ForEach(BrowserSource.allCases, id: \.self) { destination in
+                        let edits = destination == .safari ? batch.safariEdits : batch.chromeEdits
+                        if !edits.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("To \(destination.label)").font(.headline)
+                                EditList(changes: edits, destination: destination)
+                            }
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Scale of Changes").font(.headline)
+                        impact(preview.safariImpact, destination: .safari)
+                        impact(preview.chromeImpact, destination: .chrome)
+                    }
+                } else {
+                    Text("Change counts appear once all conflicts and issues are resolved.")
+                        .foregroundStyle(.secondary)
                 }
                 if model.paused {
                     recoveryIDs
-                    Text("When you turn sync back on, these contents are synced. Deletions and conflicts still need your review then.")
-                        .foregroundStyle(.secondary)
+                    if summary.hasChangeCounts {
+                        Text("When you turn sync back on, these contents are synced. Deletions and conflicts still need your review then.")
+                            .foregroundStyle(.secondary)
+                    }
                 } else if !preview.conflicts.isEmpty, !preview.hasUnresolvedConflicts {
                     // Once every conflict is chosen, the conflicts item leaves the list, so the choices stay here where they can still change.
                     VStack(alignment: .leading, spacing: 12) {

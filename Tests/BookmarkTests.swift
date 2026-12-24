@@ -3668,6 +3668,8 @@ final class BookmarkTests: XCTestCase {
         let conflicts = try XCTUnwrap(model.applyPlan?.sync?.preview?.conflicts)
         XCTAssertEqual(conflicts.map(\.id.kind.rawValue).sorted(), ["deletion", "order", "parent", "subtree", "title", "url"])
         XCTAssertEqual(model.applyPlan?.held.count, 0)
+        XCTAssertEqual(model.syncSummary?.hasChangeCounts, false)
+        XCTAssertNil(model.syncReviewSummary)
         XCTAssertEqual(model.attention, [.conflicts(6)])
         XCTAssertEqual(model.syncScopeCounts?.unmatched, 3)
         XCTAssertFalse(model.canOpenSheet(.choices))
@@ -3683,6 +3685,7 @@ final class BookmarkTests: XCTestCase {
     @MainActor
     func testVerificationTreesAskForDeletionOnceConflictsAreChosen() async throws {
         let model = try await verificationConflictsChosen().model
+        XCTAssertEqual(model.syncReviewSummary?.hasChangeCounts, true)
         model.openSheet(.choices)
         XCTAssertEqual(model.sheet, .choices)
         XCTAssertTrue(model.attention.contains(.deletions(1)))

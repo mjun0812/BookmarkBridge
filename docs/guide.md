@@ -144,7 +144,7 @@ The third item reads **Pause Sync** once sync has started and **Resume Sync** wh
 The heading and icon show the current status. The **Automatic Sync** switch appears once sync has started and while it is paused. You can cancel a pending approved sync with **Cancel Approved Sync** and check what would sync while paused with **Check Current Contents**.
 
 - **Needs Your Attention** lists connection issues, conflicts, and other matters that need a decision. It disappears when empty.
-- **Changes to Review** shows one row per browser after you resolve any conflicts. Deletions appear in red and need separate approval before you can approve the full set of changes with **Start Sync** or **Approve and Sync**.
+- **Changes to Review** shows one row per browser once you resolve all conflicts and fix any issues holding up sync. If you have made a choice for every conflict, you can revisit those choices even while sync is on hold. Deletions appear in red and need separate approval before you can approve the full set of changes with **Start Sync** or **Approve and Sync**.
 - While paused, **Check Current Contents** shows **Contents to Sync When Resumed**. You cannot approve changes while paused.
 - **Sync Scope** lists items in scope, excluded by rules, and unmatched. Click **Show Scope** to see folder pairs and exclusion rules.
 - Each browser’s read status appears below the counts.
@@ -550,8 +550,8 @@ Once sync has started, turning the switch off or choosing **Pause Sync** from th
 While paused, the app sends no sync writes and does not read Safari on schedule, so it makes no sync contents. Editing on the **Bookmarks** page still works while paused.
 Commands already sent can still run after the pause, so check the **History** page and the state of Chrome.
 
-While paused, **Check Current Contents** on the **Sync** page reads Safari again and shows the counts for each browser in the **Contents to Sync When Resumed** section, along with the numbers of conflicts, changes to fix, and deletions if there are any.
-**Show Contents…** in that section opens a sheet with the changes and the ID differences from the baseline. These contents cannot be approved, and the sheet has no buttons for choosing conflicts.
+While paused, **Check Current Contents** on the **Sync** page reads Safari again. **Contents to Sync When Resumed** shows change counts for each browser. If conflicts or changes to fix prevent those counts from being calculated, it shows the number of each issue instead.
+**Show Contents…** lists the changes and their scale. You can check ID differences from the baseline even when change counts are unavailable. These contents cannot be approved, and the sheet has no buttons for choosing conflicts.
 Pausing marks the Chrome read as stale, so until the next read arrives, the page says it is waiting below the heading. When the extension is connected, clicking **Check Current Contents** makes the app ask it to check Chrome at once, so the read arrives within seconds; otherwise it arrives at the extension's next check, within about 2 minutes.
 
 To resume, turn the switch on or choose **Resume Sync** from the menu, and wait for both browsers to be read. When the extension is connected, the app asks it to check Chrome at once.

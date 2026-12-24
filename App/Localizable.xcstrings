@@ -901,6 +901,16 @@
         }
       }
     },
+    "Change counts appear once all conflicts and issues are resolved.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "競合や保留の原因をすべて解消すると、変更件数が表示されます。"
+          }
+        }
+      }
+    },
     "Changed the bookmarks in %@": {
       "localizations": {
         "ja": {

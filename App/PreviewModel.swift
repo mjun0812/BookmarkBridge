@@ -165,6 +165,8 @@ struct SyncSummary: Equatable {
     let conflicts: Int
     /// Changes that must be fixed in the browsers before they can sync.
     let held: Int
+    /// The planner leaves both edit lists empty during a hold or an unresolved conflict.
+    let hasChangeCounts: Bool
 
     var deletions: Int { (safari[.deleted] ?? 0) + (chrome[.deleted] ?? 0) }
 }
@@ -914,12 +916,19 @@ final class PreviewModel: ObservableObject {
     /// The current contents need the person's approval before they are synced.
     var needsSyncReview: Bool { applyPlan.map { !approvalAttention(for: $0).isEmpty } ?? false }
 
+    var syncReviewSummary: SyncSummary? {
+        guard paused || needsSyncReview, let summary = syncSummary else { return nil }
+        guard paused || summary.hasChangeCounts || canOpenSheet(.choices) else { return nil }
+        return summary
+    }
+
     var syncSummary: SyncSummary? {
-        guard let batch = applyPlan?.sync else { return nil }
+        guard let plan = applyPlan, let batch = plan.sync, let preview = batch.preview else { return nil }
         func counts(_ edits: [SyncEdit]) -> [ChangeKind: Int] { Dictionary(grouping: edits, by: \.kind).mapValues(\.count) }
         let shared = batch.items.count { $0.excluded != true && $0.safariID != nil && $0.chromeID != nil && !SyncRoot.itemIDs.contains($0.id) }
         return SyncSummary(safari: counts(batch.safariEdits), chrome: counts(batch.chromeEdits), alreadyInBoth: shared,
-                           conflicts: batch.preview?.conflicts.count ?? 0, held: applyPlan?.held.count ?? 0)
+                           conflicts: preview.conflicts.count, held: plan.held.count,
+                           hasChangeCounts: plan.held.isEmpty && !preview.hasUnresolvedConflicts)
     }
 
     var needsAttention: Bool { attention.contains(where: \.needsAction) }

@@ -2700,6 +2700,67 @@ final class BidirectionalSyncTests: XCTestCase {
     }
 
     @MainActor
+    func testHeldChangesHideCountsButKeepPausedContentsAvailable() async throws {
+        let input = try storagePlist()
+        let privateLeaf = leaf("private", "Private", "private")
+        _ = try seedSafari(b: [privateLeaf], at: input)
+        let original = chromeTree(b: [privateLeaf])
+        let model = try await readModel(input, chrome: original)
+        let first = try XCTUnwrap(model.syncReviewSummary)
+        XCTAssertTrue(first.hasChangeCounts)
+        XCTAssertTrue(first.safari.isEmpty && first.chrome.isEmpty)
+        await model.approveSync()
+        _ = try await receiveChrome(original, in: model, type: .applyPoll)
+        await model.syncContentsSettled()
+
+        _ = await model.editIgnoreRule(try .init(pattern: "https://sync.example/private"), adding: true)
+        let removed = chromeTree(nodes: chromeTree().nodes.filter { $0.externalID != "b" })
+        _ = try await receiveChrome(removed, in: model, type: .snapshot)
+        await model.syncContentsSettled()
+        XCTAssertTrue(model.attention.contains(.heldChanges))
+        XCTAssertEqual(model.syncSummary?.hasChangeCounts, false)
+        XCTAssertNil(model.syncReviewSummary)
+        XCTAssertFalse(model.canApproveSync)
+
+        await model.setPaused(true)
+        await model.checkContentsWhilePaused()
+        _ = try await receiveChrome(removed, in: model, type: .snapshot)
+        await model.syncContentsSettled()
+        let paused = try XCTUnwrap(model.syncReviewSummary)
+        XCTAssertGreaterThan(paused.held, 0)
+        XCTAssertFalse(paused.hasChangeCounts)
+        XCTAssertTrue(model.canOpenSheet(.contents))
+        XCTAssertNotNil(model.recoveryIDChanges)
+    }
+
+    @MainActor
+    func testHeldChangesKeepResolvedConflictChoicesAvailable() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input)
+        await model.approveSync()
+        _ = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
+        await model.syncContentsSettled()
+
+        var children = defaultChildren()
+        children[0] = withTitle(children[0], "Safari title")
+        _ = try seedSafari(a: children, at: input)
+        await model.refreshSafari()
+        children[0] = withTitle(children[0], "Chrome title")
+        children[1] = withTitle(children[1], "BookmarkBridge pending creation")
+        _ = try await receiveChrome(chromeTree(a: children), in: model, type: .snapshot)
+        await model.syncContentsSettled()
+        let conflict = try XCTUnwrap(model.applyPlan?.sync?.preview?.conflicts.first)
+        XCTAssertNil(model.syncReviewSummary)
+        model.chooseConflict(conflict.id, browser: .chrome)
+        await model.syncContentsSettled()
+        let summary = try XCTUnwrap(model.syncReviewSummary)
+        XCTAssertFalse(summary.hasChangeCounts)
+        XCTAssertTrue(model.canOpenSheet(.choices))
+        XCTAssertFalse(model.canApproveSync)
+    }
+
+    @MainActor
     func testExclusionMarksFollowTheSavedRulesWithoutSyncContents() async throws {
         let input = try storagePlist()
         _ = try seedSafari(at: input)
