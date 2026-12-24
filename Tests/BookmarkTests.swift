@@ -818,7 +818,8 @@ final class BookmarkTests: XCTestCase {
         let connected = UUID()
         await model.refreshChromeProfiles()
         await model.connectChrome(to: "Default")
-        try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: connected)
+        let pairing = try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: connected)
+        XCTAssertTrue(pairing.accepted)
         try await finishFirstSync(model, chrome: chromeSample(), installationID: connected)
         let scope = try XCTUnwrap(model.scope)
         func pairWithoutReply(_ profile: String) async {
@@ -934,7 +935,8 @@ final class BookmarkTests: XCTestCase {
         let connected = UUID()
         await model.refreshChromeProfiles()
         await model.connectChrome(to: "Default")
-        try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: connected)
+        let pairing = try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: connected)
+        XCTAssertTrue(pairing.accepted)
         try await approveFirstSync(model, chrome: chromeSample(other: [chromeLeaf("20", "Chrome only", "https://chrome-only.test/")]),
                                    installationID: connected)
         let launches = fakeChrome.launches.count
@@ -985,6 +987,7 @@ final class BookmarkTests: XCTestCase {
     }
 
     /// Saves, as a version with profile keys did, a sync approved under the key `chrome-default` whose Chrome write awaits its result.
+    @MainActor
     private func approvedSyncOfAProfileKey(installationID: UUID) async throws -> UUID {
         let actor = try SyncCoordinator(url: directory.appendingPathComponent("observations.sqlite"))
         let safari = try await actor.ingestForSync(SafariReader.parse(safariSample(menu: [safariLeaf("safari-only", "Safari only", "https://safari-only.test/")])),
@@ -1103,6 +1106,7 @@ final class BookmarkTests: XCTestCase {
     }
 
     /// Runs the built Native Host as Chrome would, with the app's storage in the test directory.
+    @MainActor
     private func runNativeHost(_ body: Data, origin: String = BridgePaths.origin) async throws -> (status: Int32, output: Data) {
         let host = Bundle.main.bundleURL.appendingPathComponent("Contents/MacOS/BookmarkBridgeNativeHost")
         XCTAssertTrue(FileManager.default.isExecutableFile(atPath: host.path))
@@ -1159,6 +1163,7 @@ final class BookmarkTests: XCTestCase {
 
     /// Reads the next response the host sends to Chrome, failing after five seconds without one. It reads off the main actor,
     /// where the model answers the host.
+    @MainActor
     private func nextResponse(from output: Pipe) async throws -> MessageResponse {
         let fd = output.fileHandleForReading.fileDescriptor
         let body = try await Task.detached {
@@ -1170,6 +1175,7 @@ final class BookmarkTests: XCTestCase {
     }
 
     /// Whether the process ends within five seconds.
+    @MainActor
     private func exits(_ process: Process) async -> Bool {
         for _ in 0..<100 where process.isRunning {
             try? await Task.sleep(for: .milliseconds(50))
@@ -1200,7 +1206,7 @@ final class BookmarkTests: XCTestCase {
     private func isolatedDefaults() throws -> UserDefaults {
         let suite = "BookmarkBridgeTests-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
         return defaults
     }
 
@@ -2776,7 +2782,8 @@ final class BookmarkTests: XCTestCase {
         await model.refreshChromeProfiles()
         XCTAssertEqual(model.syncSetupState, .connecting(profile: "Person 1"))
         XCTAssertEqual(model.syncState, .connecting)
-        try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: identity)
+        let pairing = try await model.sendPairingToken(XCTUnwrap(fakeChrome.lastToken), from: identity)
+        XCTAssertTrue(pairing.accepted)
         await model.syncContentsSettled()
         XCTAssertNil(model.scope, "the first sync waits for a Chrome read")
         XCTAssertEqual(model.syncSetupState, .waitingForChrome(profile: "Person 1"))

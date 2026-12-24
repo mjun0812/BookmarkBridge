@@ -585,7 +585,7 @@ private struct HistoryPage: View {
 }
 
 private extension SyncHistoryStatus {
-    var badge: StatusBadge {
+    @MainActor var badge: StatusBadge {
         switch self {
         case .synced: StatusBadge(String(localized: "Sync finished"), icon: "checkmark.circle", color: .green)
         case .waiting: StatusBadge(String(localized: "Waiting to sync"), icon: "clock", color: .blue)
