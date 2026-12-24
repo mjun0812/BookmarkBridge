@@ -57,9 +57,9 @@ sh install.sh
 Setup grants access to read Safari, connects the Chrome extension, and has you review the first sync.
 
 1. **Grant Full Disk Access.** If you installed with Homebrew, open `/Applications/BookmarkBridge.app`. If you installed with install.sh, install.sh opens the app. If it cannot read Safari, the Full Disk Access guide window opens. Click **Open Full Disk Access Settings** and turn on `BookmarkBridge` in the list. If it is not in the list, click the add button (+) and add the `BookmarkBridge.app` that **Show in Finder** reveals. Once access is confirmed, the guide window closes on its own. If nothing changes, click **Restart BookmarkBridge**.
-2. **Load the Chrome extension.** In the Chrome profile you want to sync, open `chrome://extensions` and turn on **Developer mode**. Click **Load unpacked** and select the extension folder. The extension installed with Homebrew is in a folder that Finder hides, so in the folder selection window press Command-Shift-G to open **Go to Folder**, enter `/opt/homebrew/share/bookmarkbridge/ChromeExtension`, and select it. On a Mac with an Intel processor, enter the path of `share/bookmarkbridge/ChromeExtension` under the location that `brew --prefix` shows. If you installed with install.sh, select `~/Applications/BookmarkBridge/ChromeExtension/`. You do not need the Chrome Web Store.
-3. **Connect the profile.** Choose **Open BookmarkBridge** from the book icon in the menu bar. Within seconds, the app finds the profiles that have the extension. If only one does, the app opens a tab in that profile, connects on its own, and closes the tab. If two or more do, click **Sync with This Profile** for the profile you want in the list under **Needs Your Attention** on the **Sync** page. You are connected when the top of the **Sync** page shows a check mark and an item count for both browsers.
-4. **Start the first sync.** Once both browsers are read, **Needs Your Attention** shows **Review the first sync**. Use **Show Contents…** to review the changes to Safari and to Chrome, then click **Start Sync**. Nothing is written to either browser until you do. To leave a folder out of sync, first right-click it on the **Bookmarks** page and choose **Don’t Sync**.
+2. **Load the Chrome extension.** In the Chrome profile you want to sync, open `chrome://extensions` and turn on **Developer mode**. Click **Load unpacked** and select the extension folder. If BookmarkBridge shows the path under **Sync** or **Settings**, click **Copy Path**, press Command-Shift-G in the folder picker, and paste it. If no path appears, select `share/bookmarkbridge/ChromeExtension` under the directory printed by `brew --prefix` for Homebrew, or `~/Applications/BookmarkBridge/ChromeExtension/` for install.sh. You do not need the Chrome Web Store.
+3. **Connect the profile.** Choose **Open BookmarkBridge** from the book or warning icon in the menu bar. Within seconds, the app finds the profiles that have the extension. If only one does, the app opens a tab in that profile, connects on its own, and closes the tab. If two or more do, click **Sync with This Profile** for the profile you want in the list under **Needs Your Attention** on the **Sync** page. You are connected when the bottom of the **Sync** page shows a check mark and an item count for both browsers.
+4. **Start the first sync.** Once both browsers are read, the **Sync** page shows **Changes to Review**. Use **Show Contents…** to review the changes to Safari and to Chrome, then click **Start Sync**. Nothing is written to either browser until you do. To leave a folder out of sync, first right-click it on the **Bookmarks** page and choose **Don’t Sync**.
 
 If you are signed in to a Google Account in Chrome without Chrome sync, read [Bookmarks saved to your Google Account](docs/guide.md#bookmarks-saved-to-your-google-account) before the first sync.
 If the app does not connect, follow the steps in [If Chrome does not connect](docs/guide.md#if-chrome-does-not-connect).
@@ -84,7 +84,7 @@ The window switches between these five pages in the sidebar.
 
 | Page       | Purpose                                                                                                    |
 | ---------- | ---------------------------------------------------------------------------------------------------------- |
-| Sync       | The current status, the read status of both browsers, **Needs Your Attention**, starting and approving syncs, and pausing |
+| Sync       | The current status, the read status of both browsers, changes to review and sync scope, starting and approving syncs, and pausing |
 | Sync Scope | The folder pairs that sync and their counts, and the list of exclusion rules where you add more            |
 | Bookmarks  | Both browsers' trees. **Show Differences Only** narrows them to the items that differ. Right-click to delete or leave out items, and drag to move them |
 | History    | **Sync Log** for the record of syncs and events, and **Browser Changes** for what changed between reads    |
@@ -96,7 +96,7 @@ The [user guide](docs/guide.md) explains each page and the sync rules in detail.
 
 **Writing to Safari waits for Safari to quit.** The app never changes the Safari file while Safari is running. When the status line reads **Will write to Safari when you quit it**, quitting Safari writes the changes at once, and the changes to Chrome follow.
 
-**Some changes need your approval.** After the first sync, small changes with no deletions or conflicts apply automatically. Conflicts, deletions, and large changes are not written until you review them in **Needs Your Attention** and click **Approve and Sync**.
+**Some changes need your approval.** After the first sync, small changes with no deletions or conflicts apply automatically. Conflicts, deletions, and large changes are not written until you review them on the **Sync** page and click **Approve and Sync**.
 
 **The app backs up before writing.** You can export a backup as HTML from a sync row on the **History** page and restore it with the browser's standard import. See [Recovering from a backup](docs/guide.md#recovering-from-a-backup) for the steps.
 

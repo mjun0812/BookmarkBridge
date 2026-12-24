@@ -40,9 +40,9 @@ enum WindowPage: CaseIterable, Hashable {
     case sync, scope, bookmarks, history, settings
 }
 
-/// A sheet of the Sync page, which shows what an item of Needs Your Attention is about.
+/// Details shared by the Sync and Sync Scope pages.
 enum SyncSheet: Hashable, Identifiable {
-    case conflicts, contents, deletions, unmatched, uncertainCreate
+    case conflicts, choices, contents, deletions, unmatched, uncertainCreate
 
     var id: Self { self }
 }
@@ -78,14 +78,11 @@ enum SyncAttention: Equatable {
     case deletions(Int?)
     case firstSync
     case reviewChanges
-    case unmatched(Int)
 
-    /// Unmatched items are set aside while the rest keeps syncing, changed Chrome folders only mean sync is off, a silent
-    /// profile may only be closed in Chrome, and a missing registration only keeps the app waiting for Chrome, so none of them
-    /// marks the menu bar.
+    /// Only conditions that need a decision or a fix mark the menu bar.
     var needsAction: Bool {
         switch self {
-        case .unmatched, .chromeRootsChanged, .chromeSilent, .chromeNotRegistered: false
+        case .chromeSilent, .chromeNotRegistered: false
         default: true
         }
     }
@@ -107,14 +104,13 @@ enum SyncAttention: Equatable {
         case .uncertainCreate: String(localized: "Check the item created in Chrome")
         case .syncStopped: String(localized: "Sync stopped. Review the details.")
         case .foldersUnavailable: String(localized: "Check your bookmark folders")
-        case .chromeRootsChanged: String(localized: "The Chrome folders to sync changed")
+        case .chromeRootsChanged: String(localized: "Sync stopped because the Chrome folders changed")
         case .conflicts(let count): String(localized: "Conflicts need your choice: \(count)")
         case .heldChanges: String(localized: "Some changes need fixing before sync")
         case .deletions(let count?): String(localized: "Deletions need your review: \(count)")
         case .deletions(nil): String(localized: "Deletions need your review")
         case .firstSync: String(localized: "Review the first sync")
         case .reviewChanges: String(localized: "Review changes before syncing")
-        case .unmatched(let count): String(localized: "Items that can’t be matched: \(count)")
         }
     }
 
@@ -124,7 +120,6 @@ enum SyncAttention: Equatable {
         case .conflicts: .conflicts
         case .firstSync, .reviewChanges: .contents
         case .deletions: .deletions
-        case .unmatched: .unmatched
         case .uncertainCreate: .uncertainCreate
         default: nil
         }
@@ -137,8 +132,7 @@ enum SyncAttention: Equatable {
             reason
         case .safariAccess: String(localized: "BookmarkBridge needs Full Disk Access to read Safari bookmarks.")
         case .connectionChanged: String(localized: "Cancel it to connect to Chrome. Sync then starts again from a first sync.")
-        case .installExtension:
-            String(localized: "In the Chrome profile to sync, open chrome://extensions, turn on Developer mode, choose Load unpacked, and select the ChromeExtension folder in the repository. Once the extension is added, the app connects within seconds.")
+        case .installExtension: nil
         case .chooseChromeProfile:
             String(localized: "These profiles have the BookmarkBridge extension. When you choose one, Chrome opens a tab in that profile, and the tab closes on its own once connected.")
         case .chromeSilent(let profile):
@@ -152,8 +146,6 @@ enum SyncAttention: Equatable {
         case .chromeRootsChanged: String(localized: "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Choose Start a New First Sync to start again from a first sync.")
         case .firstSync: String(localized: "Nothing is written to either browser until you choose Start Sync.")
         case .conflicts, .heldChanges, .deletions, .reviewChanges: nil
-        case .unmatched:
-            String(localized: "These items are not synced because they can’t be paired one-to-one in the same folder. The app first pairs identical items, which are the same type and have the same title and URL, when each is the only one on its side. It then pairs the remaining items with similar items, which are the same type and have the same title or the same URL, when each is the only one on its side. If a browser has more than one identical item, delete the duplicates. Otherwise, change items so that each one has only one similar item in each browser. Then refresh bookmarks to pair them on the next sync.")
         }
     }
 }
@@ -184,10 +176,27 @@ struct SyncScopeCounts: Equatable {
     let synced: [SyncRoot: Int]
     /// Items any rule leaves out.
     let excluded: Int
+    /// One per entry in the review sheet. A folder includes its descendants.
+    let unmatched: Int
     /// Items each rule leaves out. An item that several rules match counts under each of them.
     let byRule: [SyncIgnoreRule: Int]
 
     var syncedTotal: Int { synced.values.reduce(0, +) }
+}
+
+extension SyncPreview {
+    /// Keep the same order as the choices in the sheet.
+    var pendingConflictCounts: [(kind: SyncConflict.Kind, count: Int)] {
+        var counts: [(kind: SyncConflict.Kind, count: Int)] = []
+        for conflict in conflicts where conflict.choice == nil {
+            if let index = counts.firstIndex(where: { $0.kind == conflict.id.kind }) {
+                counts[index].count += 1
+            } else {
+                counts.append((conflict.id.kind, 1))
+            }
+        }
+        return counts
+    }
 }
 
 /// A rule that leaves an item out of sync. `direct` is true when the item is the topmost item the rule leaves out in that
@@ -385,6 +394,38 @@ enum ChromePairingOutcome: Equatable {
         case .keptForApprovedSync:
             String(localized: "An approved sync remains, so the connection was not changed. Finish or cancel the sync, then connect again.")
         }
+    }
+}
+
+/// Retain the reads shown in the confirmation sheet, including the contents of any folders being deleted.
+enum BookmarkDeletion: Identifiable {
+    struct Target {
+        let node: BookmarkNode
+        let snapshot: BrowserSnapshot
+
+        var browser: BrowserSource { snapshot.key.source }
+        var path: String { snapshot.path(for: node) }
+    }
+
+    case one(Target)
+    case both(safari: Target, chrome: Target)
+
+    var id: UUID {
+        switch self {
+        case .one(let target), .both(let target, _): target.node.id
+        }
+    }
+
+    var targets: [Target] {
+        switch self {
+        case .one(let target): [target]
+        case let .both(safari, chrome): [safari, chrome]
+        }
+    }
+
+    var versionsDiffer: Bool {
+        guard case let .both(safari, chrome) = self else { return false }
+        return safari.node.title != chrome.node.title || safari.node.url != chrome.node.url
     }
 }
 
@@ -786,7 +827,6 @@ final class PreviewModel: ObservableObject {
         if let syncRootIssue { items.append(.foldersUnavailable(reason: syncRootIssue)) }
         if connectionMatches, chromeRootsChanged { items.append(.chromeRootsChanged) }
         if syncScopeMatches, !paused, approvedRun == nil { items += approvalAttention }
-        if let unmatched = applyPlan?.sync?.preview?.unmatched, !unmatched.isEmpty { items.append(.unmatched(unmatched.count)) }
         return items
     }
 
@@ -861,10 +901,10 @@ final class PreviewModel: ObservableObject {
         if unresolved > 0 { items.append(.conflicts(unresolved)) }
         if !plan.held.isEmpty { items.append(.heldChanges) }
         let deletions = (batch.safariEdits + batch.chromeEdits).count { $0.kind == .deleted }
-        if deletions > 0 { items.append(.deletions(deletions)) }
+        if deletions > 0 && !deletesApproved { items.append(.deletions(deletions)) }
         if batch.initial { items.append(.firstSync) }
         // A conflict already chosen still holds the sync check, which plans without the choice.
-        else if reviewRequired || plan.scope.ignore?.needsApproval == true || plan.requiresLargeApproval
+        else if deletesApproved || reviewRequired || plan.scope.ignore?.needsApproval == true || plan.requiresLargeApproval
                     || (unresolved == 0 && !preview.conflicts.isEmpty) {
             items.append(.reviewChanges)
         }
@@ -941,7 +981,13 @@ final class PreviewModel: ObservableObject {
         // The attention list names the reason first, so these only stand in if it ever does not.
         case .stopped, .needsAttention: return SyncAttention.syncStopped(reason: "").title
         case .synced(let lastSync):
-            return lastSync.map { String(localized: "Synced · Last sync \($0.shortDisplay)") } ?? String(localized: "Synced")
+            let result: String
+            if let preview = applyPlan?.sync?.preview, !preview.unmatched.isEmpty {
+                result = String(localized: "Synced: \(preview.syncedItems.values.reduce(0, +)) · Unmatched: \(preview.unmatched.count)")
+            } else {
+                result = String(localized: "Synced")
+            }
+            return lastSync.map { String(localized: "\(result) · Last sync \($0.shortDisplay)") } ?? result
         case .syncing: return String(localized: "Syncing…")
         case .waitingForChrome: return String(localized: "Waiting for Chrome")
         case .waitingForSafari: return String(localized: "Will write to Safari when you quit it")
@@ -1540,6 +1586,7 @@ final class PreviewModel: ObservableObject {
               let batch = plan.sync, let preview = batch.preview else { return nil }
         return SyncScopeCounts(synced: preview.syncedItems,
                                excluded: batch.items.count { $0.excluded == true && !SyncRoot.itemIDs.contains($0.id) },
+                               unmatched: preview.unmatched.count,
                                byRule: preview.excludedByRule.mapValues { $0.subtracting(SyncRoot.itemIDs).count })
     }
 
@@ -1697,6 +1744,8 @@ final class PreviewModel: ObservableObject {
     func canOpenSheet(_ sheet: SyncSheet) -> Bool {
         switch sheet {
         case .conflicts: conflictToChoose != nil
+        case .choices:
+            !paused && applyPlan?.sync?.preview?.conflicts.isEmpty == false && applyPlan?.sync?.preview?.hasUnresolvedConflicts == false
         case .contents: applyPlan?.sync?.preview != nil
         case .deletions: applyPlan?.sync?.deletes == true
         case .unmatched: applyPlan?.sync?.preview?.unmatched.isEmpty == false
@@ -2051,8 +2100,22 @@ final class PreviewModel: ObservableObject {
         await edit(.move(id: item.externalID, parentID: parent.externalID, position: target.position), in: browser)
     }
 
+    func delete(_ deletion: BookmarkDeletion) async {
+        for target in deletion.targets {
+            let current = (target.browser == .safari ? safari : chrome).observation?.current
+            guard current?.key == target.snapshot.key, current?.nodes == target.snapshot.nodes else {
+                actionError = String(localized: "Bookmarks changed during confirmation. Review the items again before deleting.")
+                return
+            }
+        }
+        switch deletion {
+        case .one(let target): await edit(.delete(id: target.node.externalID), in: target.browser)
+        case let .both(safari, chrome): await deleteFromBothBrowsers(safari: safari.node, chrome: chrome.node)
+        }
+    }
+
     /// Deletes the pair from Safari first, then queues the deletion in Chrome. Nothing changes when Safari fails.
-    func deleteFromBothBrowsers(safari item: BookmarkNode, chrome copy: BookmarkNode) async {
+    private func deleteFromBothBrowsers(safari item: BookmarkNode, chrome copy: BookmarkNode) async {
         if let blocker = editBlocker(.safari) ?? editBlocker(.chrome) {
             actionError = blocker
             return

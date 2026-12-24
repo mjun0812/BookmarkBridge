@@ -100,6 +100,14 @@ enum BridgePaths {
         }
         return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Google/Chrome", isDirectory: true)
     }
+    /// install.sh keeps the extension beside the app. Homebrew puts it under its prefix.
+    static func chromeExtensionFolder(app: URL = Bundle.main.bundleURL,
+                                      homebrewPrefixes: [URL] = [URL(fileURLWithPath: "/opt/homebrew"), URL(fileURLWithPath: "/usr/local")]) -> URL? {
+        let folders = [app.deletingLastPathComponent().appendingPathComponent("ChromeExtension", isDirectory: true)]
+            + homebrewPrefixes.map { $0.appendingPathComponent("share/bookmarkbridge/ChromeExtension", isDirectory: true) }
+        return folders.first { FileManager.default.isReadableFile(atPath: $0.appendingPathComponent("manifest.json").path) }
+    }
+
     static func pairingURL(token: UUID) -> URL { URL(string: origin + "pair.html?token=" + token.uuidString)! }
 }
 

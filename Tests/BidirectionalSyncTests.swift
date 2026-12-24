@@ -2744,7 +2744,7 @@ final class BidirectionalSyncTests: XCTestCase {
                            menu: [leaf("m", "Menu", "m"), leaf("m-safari", "Safari menu", "m-safari")], at: input)
         let model = try await readModel(input, chrome: chromeTree(b: [oneInB], menu: [leaf("m", "Menu", "m"), leaf("m-chrome", "Chrome menu", "m-chrome")]))
         // Favorites: A with One, Two, Three, and B with One in B and Safari in B. The menu: Menu in both, one item in each browser only.
-        XCTAssertEqual(model.syncScopeCounts, SyncScopeCounts(synced: [.bar: 7, .menu: 3], excluded: 0, byRule: [:]))
+        XCTAssertEqual(model.syncScopeCounts, SyncScopeCounts(synced: [.bar: 7, .menu: 3], excluded: 0, unmatched: 0, byRule: [:]))
 
         let folder = SyncIgnoreRule.folder(.bar, ["B"]), url = SyncIgnoreRule.url("https://sync.example/one")
         for rule in [folder, url] {
@@ -2764,7 +2764,8 @@ final class BidirectionalSyncTests: XCTestCase {
         let input = try storagePlist()
         _ = try seedSafari(menu: [leaf("m", "Menu", "m"), leaf("dup-1", "Dup", "dup"), leaf("dup-2", "Dup", "dup")], at: input)
         let model = try await readModel(input, chrome: chromeTree(menu: [leaf("m", "Menu", "m"), leaf("dup", "Dup", "dup")]))
-        XCTAssertEqual(model.applyPlan?.sync?.preview?.unmatched.isEmpty, false)
+        XCTAssertEqual(model.syncScopeCounts?.unmatched, 3)
+        XCTAssertEqual(model.syncScopeCounts?.excluded, 0)
         XCTAssertEqual(model.syncScopeCounts?.synced[.menu], 1, "only Menu syncs; the three copies of Dup can’t be matched")
 
         let rootPair = SyncIgnoreRule.folder(.bar, [])
@@ -2772,7 +2773,7 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertTrue(added)
         await model.syncContentsSettled()
         // Favorites holds A with One, Two, and Three, and an empty B.
-        XCTAssertEqual(model.syncScopeCounts, SyncScopeCounts(synced: [.bar: 0, .menu: 1], excluded: 5, byRule: [rootPair: 5]))
+        XCTAssertEqual(model.syncScopeCounts, SyncScopeCounts(synced: [.bar: 0, .menu: 1], excluded: 5, unmatched: 3, byRule: [rootPair: 5]))
     }
 
     @MainActor
@@ -2789,7 +2790,7 @@ final class BidirectionalSyncTests: XCTestCase {
 
         _ = try await receiveChrome(chromeTree(), in: model, type: .snapshot)
         await model.syncContentsSettled()
-        let ready = SyncScopeCounts(synced: [.bar: 5, .menu: 0], excluded: 0, byRule: [:])
+        let ready = SyncScopeCounts(synced: [.bar: 5, .menu: 0], excluded: 0, unmatched: 0, byRule: [:])
         XCTAssertEqual(model.syncScopeCounts, ready)
 
         await model.setPaused(true)
@@ -2841,11 +2842,42 @@ final class BidirectionalSyncTests: XCTestCase {
     }
 
     @MainActor
+    func testDeletionReviewDistinguishesTheTwoVersions() async throws {
+        let input = try storagePlist()
+        _ = try seedSafari(at: input)
+        let model = try await readModel(input, chrome: chromeTree(a: [leaf("one", "One", "different"),
+                                                                      leaf("two", "Renamed", "two"), leaf("three", "Three", "three")]))
+        let deletion = try deletionFromBoth("one", in: model)
+        XCTAssertTrue(deletion.versionsDiffer)
+        XCTAssertEqual(deletion.targets.map(\.path), ["BookmarksBar / A / One", "Bookmarks Bar / A / One"])
+        XCTAssertEqual(deletion.targets.map(\.node.url), ["https://sync.example/one", "https://sync.example/different"])
+        XCTAssertTrue(try deletionFromBoth("two", in: model).versionsDiffer)
+        XCTAssertFalse(try deletionFromBoth("three", in: model).versionsDiffer)
+    }
+
+    @MainActor
+    func testDeletionReviewRejectsChangedFolderContents() async throws {
+        let input = try storagePlist()
+        let original = try seedSafari(at: input)
+        let model = try await readModel(input)
+        let deletion = try deletionFromBoth("a", in: model)
+        _ = try await receiveChrome(chromeTree(a: defaultChildren() + [leaf("added", "Added", "added")]), in: model, type: .snapshot)
+        await model.syncContentsSettled()
+        await model.delete(deletion)
+        XCTAssertNotNil(model.actionError)
+        XCTAssertNil(model.chromeEdit)
+        XCTAssertEqual(try Data(contentsOf: input), original)
+    }
+
+    @MainActor
     func testDeletingFromBothBeforeTheFirstSyncLeavesTheItemOut() async throws {
         let input = try storagePlist()
         _ = try seedSafari(at: input)
         let model = try await readModel(input)
-        try await deleteFromBoth("two", in: model)
+        let deletion = try deletionFromBoth("two", in: model)
+        await model.refreshSafari()
+        await model.syncContentsSettled()
+        await model.delete(deletion)
         XCTAssertFalse(try SafariReader.read(input).nodes.contains { $0.externalID == "two" })
         XCTAssertNotNil(model.chromeEdit)
 
@@ -2919,9 +2951,17 @@ final class BidirectionalSyncTests: XCTestCase {
     /// Deletes the Safari item `id` and the Chrome copy the sync contents pair with it.
     @MainActor
     private func deleteFromBoth(_ id: String, in model: PreviewModel) async throws {
-        let item = try XCTUnwrap(model.safari.observation?.current.nodes.first { $0.externalID == id })
+        let deletion = try deletionFromBoth(id, in: model)
+        await model.delete(deletion)
+    }
+
+    @MainActor
+    private func deletionFromBoth(_ id: String, in model: PreviewModel) throws -> BookmarkDeletion {
+        let safari = try XCTUnwrap(model.safari.observation?.current)
+        let chrome = try XCTUnwrap(model.chrome.observation?.current)
+        let item = try XCTUnwrap(safari.nodes.first { $0.externalID == id })
         let copy = try XCTUnwrap(model.counterpart(of: item, in: .safari))
-        await model.deleteFromBothBrowsers(safari: item, chrome: copy)
+        return .both(safari: .init(node: item, snapshot: safari), chrome: .init(node: copy, snapshot: chrome))
     }
 
     /// Answers the Chrome deletion of the bookmark `id` in folder A the way the extension does, and returns the reply to its result.
