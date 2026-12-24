@@ -31,22 +31,22 @@
         }
       }
     },
+    "%@ · Last sync %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 最終同期 %@"
+          }
+        }
+      }
+    },
     "%lld items": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld 項目"
-          }
-        }
-      }
-    },
-    "%lld items to sync · %lld left out of sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld 項目を同期 · %lld 項目は同期しない"
           }
         }
       }
@@ -77,6 +77,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "1. システム設定の「フルディスクアクセス」を開きます。"
+          }
+        }
+      }
+    },
+    "1. Open chrome://extensions in the Chrome profile you want to sync and turn on Developer mode.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. 同期するChromeプロファイルで「chrome://extensions」を開き、デベロッパーモードをオンにします。"
+          }
+        }
+      }
+    },
+    "2. Click Load unpacked and choose the ChromeExtension folder.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. 「パッケージ化されていない拡張機能を読み込む」を押し、ChromeExtensionフォルダを選びます。"
           }
         }
       }
@@ -157,6 +177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "確定前の対応先がSafariから消えました。%@"
+          }
+        }
+      }
+    },
+    "A pair in both browsers counts once. Unmatched items are not synced.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "両方にある項目は1件として数えます。対応付け待ちの項目は同期しません。"
           }
         }
       }
@@ -501,16 +531,6 @@
         }
       }
     },
-    "Approved": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "承認済み"
-          }
-        }
-      }
-    },
     "Approved the folders to sync": {
       "localizations": {
         "ja": {
@@ -527,6 +547,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期を承認しました"
+          }
+        }
+      }
+    },
+    "Automatic Sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動同期"
           }
         }
       }
@@ -721,6 +751,16 @@
         }
       }
     },
+    "Bookmarks changed during confirmation. Review the items again before deleting.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認中にブックマークが変わりました。削除する項目をもう一度確認してください。"
+          }
+        }
+      }
+    },
     "Bookmarks on subdomains of this domain": {
       "localizations": {
         "ja": {
@@ -861,6 +901,16 @@
         }
       }
     },
+    "Change counts appear once all conflicts and issues are resolved.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "競合や保留の原因をすべて解消すると、変更件数が表示されます。"
+          }
+        }
+      }
+    },
     "Changed the bookmarks in %@": {
       "localizations": {
         "ja": {
@@ -907,6 +957,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeの次の確認(約2分以内)で同期します。"
+          }
+        }
+      }
+    },
+    "Changes to Review": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今回の変更"
           }
         }
       }
@@ -1301,6 +1361,16 @@
         }
       }
     },
+    "Confirm Deletion": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除の確認"
+          }
+        }
+      }
+    },
     "Confirm Deletion and Save Backup Before Read": {
       "localizations": {
         "ja": {
@@ -1417,6 +1487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "再開したときに同期する内容"
+          }
+        }
+      }
+    },
+    "Copy Path": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "パスをコピー"
           }
         }
       }
@@ -1721,6 +1801,16 @@
         }
       }
     },
+    "Delete from %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@から削除"
+          }
+        }
+      }
+    },
     "Delete from %@: %@": {
       "localizations": {
         "ja": {
@@ -1737,6 +1827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@から削除…"
+          }
+        }
+      }
+    },
+    "Delete from Both Browsers": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "両方から削除"
           }
         }
       }
@@ -1771,26 +1871,6 @@
         }
       }
     },
-    "Delete “%@” from %@?": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「%@」を%@から削除します。"
-          }
-        }
-      }
-    },
-    "Delete “%@” from both browsers?": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「%@」を両方のブラウザから削除します。"
-          }
-        }
-      }
-    },
     "Deleted from Safari only, not from Chrome": {
       "localizations": {
         "ja": {
@@ -1821,12 +1901,32 @@
         }
       }
     },
+    "Deletion vs. edit": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除と編集"
+          }
+        }
+      }
+    },
     "Deletions": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "削除"
+          }
+        }
+      }
+    },
+    "Deletions approved": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除を承認済み"
           }
         }
       }
@@ -1846,17 +1946,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "削除 %lld件の確認が必要です"
-          }
-        }
-      }
-    },
-    "Deletions: %lld": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "削除 %lld件"
+            "value": "削除の確認待ち（%lld件）"
           }
         }
       }
@@ -1967,6 +2057,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeで確認した結果を入力してください。"
+          }
+        }
+      }
+    },
+    "Excluded by rules": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ルールで除外"
           }
         }
       }
@@ -2111,6 +2211,16 @@
         }
       }
     },
+    "Folder deletion vs. edit inside": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダ削除と中身の編集"
+          }
+        }
+      }
+    },
     "Folders and URLs added here are not synced in either browser, even inside the folders above.": {
       "localizations": {
         "ja": {
@@ -2191,12 +2301,22 @@
         }
       }
     },
-    "In the Chrome profile to sync, open chrome://extensions, turn on Developer mode, choose Load unpacked, and select the ChromeExtension folder in the repository. Once the extension is added, the app connects within seconds.": {
+    "In scope": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期するChromeのプロファイルで chrome://extensions を開いてデベロッパーモードをオンにします。「パッケージ化されていない拡張機能を読み込む」でリポジトリの ChromeExtension を選びます。拡張が入ると数秒でつなぎます。"
+            "value": "同期対象"
+          }
+        }
+      }
+    },
+    "In the folder picker, press ⇧⌘G and paste the path to go directly to the folder.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダ選択画面で⇧⌘Gを押し、コピーしたパスを貼り付けると、このフォルダに移動できます。"
           }
         }
       }
@@ -2291,16 +2411,6 @@
         }
       }
     },
-    "Items that can’t be matched: %lld": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "対応付けを決められない項目 %lld件"
-          }
-        }
-      }
-    },
     "Keep the Current Connection": {
       "localizations": {
         "ja": {
@@ -2337,6 +2447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "最後の連絡  %@"
+          }
+        }
+      }
+    },
+    "Last sync %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最終同期 %@"
           }
         }
       }
@@ -2461,6 +2581,16 @@
         }
       }
     },
+    "Neither browser will change until you approve this sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期を承認するまで、どちらのブラウザにも変更を反映しません。"
+          }
+        }
+      }
+    },
     "New Folder": {
       "localizations": {
         "ja": {
@@ -2487,16 +2617,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "移動後の親フォルダ  %@"
-          }
-        }
-      }
-    },
-    "No Chrome profile has the BookmarkBridge extension yet. See Needs Your Attention on the Sync page.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "BookmarkBridgeの拡張が入っているChromeのプロファイルがまだありません。「同期」のページの「確認が必要なこと」を確かめてください。"
           }
         }
       }
@@ -2537,6 +2657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@側に食い違う項目はありません"
+          }
+        }
+      }
+    },
+    "No exclusion rules.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "除外ルールはありません。"
           }
         }
       }
@@ -2587,26 +2717,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "まだ読み取っていません"
-          }
-        }
-      }
-    },
-    "Not synced until they can be matched.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "対応付けを決めるまで同期しません。"
-          }
-        }
-      }
-    },
-    "Nothing is left out of sync.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期しないものはありません。"
           }
         }
       }
@@ -2711,6 +2821,16 @@
         }
       }
     },
+    "Order": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "並び順"
+          }
+        }
+      }
+    },
     "Order conflict": {
       "localizations": {
         "ja": {
@@ -2727,6 +2847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "その他のブックマーク"
+          }
+        }
+      }
+    },
+    "Path Copied": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コピーしました"
           }
         }
       }
@@ -2951,6 +3081,26 @@
         }
       }
     },
+    "Review Choices (%lld)…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "競合の選択を見直す（%lld件）…"
+          }
+        }
+      }
+    },
+    "Review Deletions (%lld)…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除する%lld件を確認…"
+          }
+        }
+      }
+    },
     "Review changes before syncing": {
       "localizations": {
         "ja": {
@@ -2987,16 +3137,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "再承認が必要: 同期対象が0件のブラウザへの複数項目の追加"
-          }
-        }
-      }
-    },
-    "Review the deletions and approve them.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "削除を見て承認してください。"
           }
         }
       }
@@ -3247,16 +3387,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeの定期の読み取りが途切れました。Chromeが開いていて拡張がつながっているかを確かめてください。"
-          }
-        }
-      }
-    },
-    "See Needs Your Attention below.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "下の「確認が必要なこと」を確かめてください。"
           }
         }
       }
@@ -3681,6 +3811,16 @@
         }
       }
     },
+    "Sync stopped because the Chrome folders changed": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeの同期先が変わったため同期を停止しました"
+          }
+        }
+      }
+    },
     "Sync stopped. Review the details.": {
       "localizations": {
         "ja": {
@@ -3751,12 +3891,22 @@
         }
       }
     },
-    "Synced · Last sync %@": {
+    "Synced: %lld": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同期済み · 最終同期 %@"
+            "value": "%lld件を同期済み"
+          }
+        }
+      }
+    },
+    "Synced: %lld · Unmatched: %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld件を同期済み · %lld件は対応付け待ち"
           }
         }
       }
@@ -3827,16 +3977,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chrome拡張がブックマークを変える途中でエラーを報告しました。"
-          }
-        }
-      }
-    },
-    "The Chrome folders to sync changed": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期するChromeのフォルダが変わりました"
           }
         }
       }
@@ -3947,6 +4087,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "内容が変わりました。もう一度確かめてください。"
+          }
+        }
+      }
+    },
+    "The extension folder was not found. For Homebrew, look under share/bookmarkbridge in your Homebrew prefix. For install.sh, look beside the app. For a source build, look in the project folder.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拡張のフォルダが見つかりません。Homebrewで入れた場合はインストール先のshare/bookmarkbridge、install.shの場合はアプリと同じ場所、ソースからビルドした場合はプロジェクトの中を確認してください。"
           }
         }
       }
@@ -4201,6 +4351,16 @@
         }
       }
     },
+    "The titles or URLs differ. Both versions will be deleted.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイトルまたはURLが異なります。両方の項目を削除します。"
+          }
+        }
+      }
+    },
     "The write result is awaiting verification. Refresh bookmarks and check History and the backup.": {
       "localizations": {
         "ja": {
@@ -4221,16 +4381,6 @@
         }
       }
     },
-    "These count the items in the synced folders as last read. A pair in both browsers counts once.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期するフォルダの中の項目を今の読み取りで数えています。両方のブラウザにある組は1つと数えます。"
-          }
-        }
-      }
-    },
     "These items are not synced because they can’t be paired one-to-one in the same folder. The app first pairs identical items, which are the same type and have the same title and URL, when each is the only one on its side. It then pairs the remaining items with similar items, which are the same type and have the same title or the same URL, when each is the only one on its side. If a browser has more than one identical item, delete the duplicates. Otherwise, change items so that each one has only one similar item in each browser. Then refresh bookmarks to pair them on the next sync.": {
       "localizations": {
         "ja": {
@@ -4247,16 +4397,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "BookmarkBridgeの拡張が入っているプロファイルです。選ぶとChromeでそのプロファイルにタブが開きます。つながるとタブは自動で閉じます。"
-          }
-        }
-      }
-    },
-    "This deletes the folder and the %lld items in it from Safari, and the %lld items in it from Chrome.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariではフォルダとその中の%lld項目を削除します。Chromeではフォルダとその中の%lld項目を削除します。"
           }
         }
       }
@@ -4377,6 +4517,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "URLかドメイン"
+          }
+        }
+      }
+    },
+    "Unmatched": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応付け待ち"
+          }
+        }
+      }
+    },
+    "Unmatched: %lld": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応付け待ち%lld件"
           }
         }
       }
@@ -4747,26 +4907,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeで確かめた内容を記録して同期を閉じました。両方のブラウザを読み直した後で「同期」のページで新しい内容を承認してください。"
-          }
-        }
-      }
-    },
-    "items left out of sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "項目を同期から外す"
-          }
-        }
-      }
-    },
-    "items to sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "項目が同期の対象"
           }
         }
       }

@@ -690,6 +690,24 @@ final class BookmarkTests: XCTestCase {
         XCTAssertTrue(fakeChrome.launches.isEmpty)
     }
 
+    func testChromeExtensionFolderUsesTheInstalledCopyWithAManifest() throws {
+        let app = directory.appendingPathComponent("BookmarkBridge/BookmarkBridge.app")
+        let sibling = app.deletingLastPathComponent().appendingPathComponent("ChromeExtension", isDirectory: true)
+        let prefixes = ["opt/homebrew", "usr/local"].map { directory.appendingPathComponent($0) }
+        func detected() -> URL? { BridgePaths.chromeExtensionFolder(app: app, homebrewPrefixes: prefixes) }
+
+        try FileManager.default.createDirectory(at: sibling, withIntermediateDirectories: true)
+        XCTAssertNil(detected())
+        for prefix in prefixes.reversed() {
+            let folder = prefix.appendingPathComponent("share/bookmarkbridge/ChromeExtension", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("{}".utf8).write(to: folder.appendingPathComponent("manifest.json"))
+            XCTAssertEqual(detected(), folder)
+        }
+        try Data("{}".utf8).write(to: sibling.appendingPathComponent("manifest.json"))
+        XCTAssertEqual(detected(), sibling)
+    }
+
     @MainActor
     func testChromeProfilesWithoutTheExtensionAskToInstallIt() async throws {
         try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
@@ -2325,7 +2343,8 @@ final class BookmarkTests: XCTestCase {
         let (model, _, _) = try syncModel(safari: safariSample())
         try await finishFirstSync(model, chrome: chromeSample(), installationID: UUID())
         let lastSync = try XCTUnwrap(model.lastSyncedAt)
-        XCTAssertEqual(model.statusLine, String(localized: "Synced · Last sync \(lastSync.shortDisplay)"))
+        let result = String(localized: "Synced")
+        XCTAssertEqual(model.statusLine, String(localized: "\(result) · Last sync \(lastSync.shortDisplay)"))
         XCTAssertTrue(model.attention.isEmpty)
         XCTAssertFalse(model.needsAttention)
         XCTAssertTrue(model.bothBrowsersMatch)
@@ -2620,14 +2639,21 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
-    func testUnmatchedItemsAreListedWithoutMarkingTheMenu() async throws {
+    func testUnmatchedItemsAppearInScopeAndStatusWithoutMarkingTheMenu() async throws {
         let (model, _, _) = try syncModel(safari: safariSample(menu: [safariLeaf("dup-1", "Dup", "https://dup.test/"),
                                                                        safariLeaf("dup-2", "Dup", "https://dup.test/")]))
         try await finishFirstSync(model, chrome: chromeSample(other: [chromeLeaf("20", "Dup", "https://dup.test/")]), installationID: UUID())
-        XCTAssertEqual(model.attention, [.unmatched(3)])
+        XCTAssertTrue(model.attention.isEmpty)
         XCTAssertFalse(model.needsAttention)
+        let counts = try XCTUnwrap(model.syncScopeCounts)
+        XCTAssertEqual(counts.unmatched, 3)
+        XCTAssertEqual(counts.excluded, 0)
+        let result = String(localized: "Synced: \(counts.syncedTotal) · Unmatched: \(counts.unmatched)")
         let lastSync = try XCTUnwrap(model.lastSyncedAt)
-        XCTAssertEqual(model.statusLine, String(localized: "Synced · Last sync \(lastSync.shortDisplay)"))
+        XCTAssertEqual(model.statusLine, String(localized: "\(result) · Last sync \(lastSync.shortDisplay)"))
+        model.page = .scope
+        model.openSheet(.unmatched)
+        XCTAssertEqual(model.sheet, .unmatched)
     }
 
     @MainActor
@@ -3026,8 +3052,11 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(model.scope?.id, firstScope.id, "changed folders wait for the person instead of a new scope")
         XCTAssertFalse(model.syncIsOn)
         XCTAssertEqual(model.attention, [.chromeRootsChanged])
-        XCTAssertFalse(model.needsAttention)
-        XCTAssertEqual(model.statusLine, String(localized: "Sync is off"))
+        XCTAssertTrue(model.needsAttention)
+        XCTAssertEqual(model.statusLine, SyncAttention.chromeRootsChanged.title)
+        model.page = .settings
+        model.performStatusLineAction()
+        XCTAssertEqual(model.page, .sync)
         XCTAssertEqual(model.syncSetupState, .foldersChanged)
         XCTAssertFalse(model.showsSyncSwitch)
         XCTAssertTrue(model.canStartNewFirstSync)
@@ -3062,6 +3091,8 @@ final class BookmarkTests: XCTestCase {
         await model.syncContentsSettled()
         XCTAssertFalse(model.syncIsOn)
         XCTAssertEqual(model.attention, [.chromeRootsChanged])
+        XCTAssertTrue(model.needsAttention)
+        XCTAssertEqual(model.statusLine, SyncAttention.chromeRootsChanged.title)
         XCTAssertNil(model.applyPlan)
         let next = try await sendChrome(signedOut, to: model, installationID: identity)
         XCTAssertNil(next.command)
@@ -3358,6 +3389,7 @@ final class BookmarkTests: XCTestCase {
         await model.approveSync()
         XCTAssertEqual(model.applyHistory.first?.status, "complete")
         model.deletesApproved = true
+        XCTAssertEqual(model.attention, [.reviewChanges])
         XCTAssertTrue(model.canApproveSync)
         await model.approveSync()
         XCTAssertEqual(model.applyHistory.first?.status, "prepared")
@@ -3627,7 +3659,9 @@ final class BookmarkTests: XCTestCase {
         let first = try await sendChrome(fixture("verify-chrome-baseline", "json"), to: model, .snapshot, installationID: UUID())
         XCTAssertTrue(first.accepted)
         await model.syncContentsSettled()
-        XCTAssertEqual(model.attention, [.firstSync, .unmatched(3)])
+        XCTAssertEqual(model.attention, [.firstSync])
+        XCTAssertEqual(model.syncScopeCounts?.syncedTotal, 62)
+        XCTAssertEqual(model.syncScopeCounts?.unmatched, 3)
         XCTAssertGreaterThan(try XCTUnwrap(model.syncSummary).alreadyInBoth, 0)
         XCTAssertEqual(model.applyPlan?.held.count, 0)
     }
@@ -3641,17 +3675,39 @@ final class BookmarkTests: XCTestCase {
         let conflicts = try XCTUnwrap(model.applyPlan?.sync?.preview?.conflicts)
         XCTAssertEqual(conflicts.map(\.id.kind.rawValue).sorted(), ["deletion", "order", "parent", "subtree", "title", "url"])
         XCTAssertEqual(model.applyPlan?.held.count, 0)
-        XCTAssertEqual(model.attention, [.conflicts(6), .unmatched(3)])
+        XCTAssertEqual(model.syncSummary?.hasChangeCounts, false)
+        XCTAssertNil(model.syncReviewSummary)
+        XCTAssertEqual(model.attention, [.conflicts(6)])
+        XCTAssertEqual(model.syncScopeCounts?.unmatched, 3)
+        XCTAssertFalse(model.canOpenSheet(.choices))
+        let counts = try XCTUnwrap(model.applyPlan?.sync?.preview?.pendingConflictCounts)
+        XCTAssertEqual(counts.map(\.kind), conflicts.map(\.id.kind))
+        XCTAssertEqual(counts.map(\.count), Array(repeating: 1, count: 6))
+
+        model.chooseConflict(conflicts[0].id, browser: .chrome)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.applyPlan?.sync?.preview?.pendingConflictCounts.map(\.kind), conflicts.dropFirst().map(\.id.kind))
     }
 
     @MainActor
     func testVerificationTreesAskForDeletionOnceConflictsAreChosen() async throws {
         let model = try await verificationConflictsChosen().model
+        XCTAssertEqual(model.syncReviewSummary?.hasChangeCounts, true)
+        model.openSheet(.choices)
+        XCTAssertEqual(model.sheet, .choices)
         XCTAssertTrue(model.attention.contains(.deletions(1)))
         XCTAssertFalse(model.attention.contains { if case .conflicts = $0 { true } else { false } })
         XCTAssertFalse(model.canApproveSync)
         model.deletesApproved = true
         XCTAssertTrue(model.canApproveSync)
+
+        let conflict = try XCTUnwrap(model.applyPlan?.sync?.preview?.conflicts.first { $0.id.kind == .url })
+        model.chooseConflict(conflict.id, browser: .chrome)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.sheet, .choices)
+        XCTAssertFalse(model.deletesApproved)
+        XCTAssertTrue(model.contentsChangedSinceReview)
+        XCTAssertFalse(model.canApproveSync)
     }
 
     @MainActor
