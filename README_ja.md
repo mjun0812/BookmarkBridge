@@ -1,6 +1,6 @@
 # BookmarkBridge
 
-[English](README.md)
+[English](README.md) · [ドキュメント](https://mjunya.com/BookmarkBridge/ja/) · [llms.txt](https://mjunya.com/BookmarkBridge/ja/llms.txt)
 
 BookmarkBridgeはSafariとChromeのブックマーク全体を双方向に同期するmacOSのメニューバーアプリです。
 片方のブラウザでフォルダやブックマークを追加、更新、移動、並び替え、削除すると、その変更をもう一方のブラウザへ運びます。

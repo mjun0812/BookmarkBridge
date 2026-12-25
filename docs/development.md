@@ -248,3 +248,18 @@ If you attach a database, backup, or screenshot that would contain bookmark titl
 Edit the Japanese version first, and update the matching English `README.md` or document under `docs/` in the same change.
 The English version is a translation of the Japanese one, with headings, paragraphs, lists, and tables matching one to one.
 When changing text in the app or the Chrome extension, update both the English and Japanese strings.
+
+### Preview the documentation site
+
+Rspress builds the English and Japanese GitHub Pages site from the READMEs and the Markdown files in this directory. It splits the user guide into chapters. When adding or reordering chapters, update the routes in `website/rspress.config.ts` to match.
+
+With Node.js 24 and npm, run these commands from the repository root.
+
+```sh
+cd website
+npm ci
+npm run build
+npm run preview
+```
+
+On the preview server, open `/BookmarkBridge/` for English or `/BookmarkBridge/ja/` for Japanese. Each language has an `llms.txt` index linking to the individual Markdown pages and an `llms-full.txt` containing the full text. Rebuild after changing the sources or site configuration. GitHub Actions checks the build and output on pull requests and publishes the site after changes reach main.

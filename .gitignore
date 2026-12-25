@@ -4,3 +4,6 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 .tmp/
+
+website/node_modules/
+website/doc_build/

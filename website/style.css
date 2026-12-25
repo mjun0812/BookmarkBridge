@@ -1,0 +1,63 @@
+:root {
+  --rp-c-brand: #0864b7;
+  --rp-c-brand-dark: #09569a;
+  --rp-home-hero-title-bg: linear-gradient(110deg, #114c99, #007a78);
+  --rp-home-background-bg: linear-gradient(160deg, #e7f8fe, transparent 60%), linear-gradient(210deg, #e2f6f0, transparent 55%);
+}
+
+html.rp-dark {
+  --rp-c-brand: #8acaff;
+  --rp-c-brand-dark: #68b6ff;
+  --rp-home-hero-title-bg: linear-gradient(110deg, #95c9ff, #79e0cb);
+  --rp-home-background-bg: linear-gradient(160deg, #11283b, transparent 60%), linear-gradient(210deg, #132e2a, transparent 55%);
+}
+
+body .rp-home-hero {
+  gap: 3rem;
+  align-items: center;
+}
+
+.rp-home-hero .rp-home-hero__title {
+  font-size: clamp(2rem, 4.6vw, 3.6rem);
+  letter-spacing: -0.045em;
+}
+
+.rp-home-hero .rp-home-hero__subtitle {
+  font-size: clamp(1.5rem, 3vw, 2.4rem);
+  line-height: 1.35;
+  margin-top: .6rem;
+  text-wrap: balance;
+}
+
+.rp-home-hero .rp-home-hero__container,
+.rp-home-hero .rp-home-hero__image {
+  flex: 1;
+  min-width: 0;
+}
+
+.rp-home-hero .rp-home-hero__image {
+  border: 1px solid var(--rp-c-divider-light);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 22px 48px -18px #0b375c4a;
+}
+
+.rp-home-hero__image-img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1.84;
+  object-fit: cover;
+  object-position: top;
+}
+
+@media (width <= 1000px) {
+  body .rp-home-hero {
+    flex-direction: column;
+    gap: 2rem;
+    margin-block: 2rem;
+  }
+
+  .rp-home-hero .rp-home-hero__image {
+    max-width: min(100%, 34rem);
+  }
+}

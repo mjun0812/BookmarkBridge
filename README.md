@@ -1,6 +1,6 @@
 # BookmarkBridge
 
-[日本語](README_ja.md)
+[日本語](README_ja.md) · [Documentation](https://mjunya.com/BookmarkBridge/) · [llms.txt](https://mjunya.com/BookmarkBridge/llms.txt)
 
 BookmarkBridge is a macOS menu bar app that keeps all of your Safari and Chrome bookmarks in sync in both directions.
 When you add, update, move, reorder, or delete a folder or bookmark in one browser, it carries the change to the other.
