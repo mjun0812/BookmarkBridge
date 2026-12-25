@@ -45,6 +45,9 @@ private struct MenuContent: View {
         }
         Divider()
         Button("Open BookmarkBridge") { openSyncPage() }
+        if model.canRequestSafariQuit {
+            Button("Quit Safari…") { model.confirmSafariQuit() }
+        }
         Button("Sync Now") { Task { await model.syncNow() } }
             .disabled(!model.canSyncNow)
         if model.paused {
@@ -118,14 +121,24 @@ private struct AccessGuideView: View {
             Text("BookmarkBridge needs Full Disk Access to read Safari bookmarks.")
             VStack(alignment: .leading, spacing: 8) {
                 Text("1. Open Full Disk Access in System Settings.")
-                Text("2. Turn on BookmarkBridge in the list.")
-                Text("3. If BookmarkBridge is not in the list, click the add button (+) and choose the app shown with Show in Finder.")
+                if model.restoringSafariAccess {
+                    Text("2. Turn BookmarkBridge off and back on. You may need to do this after an update.")
+                    Text("3. If needed, remove the old entry with − and add this app again with +.")
+                } else {
+                    Text("2. Turn on BookmarkBridge in the list.")
+                    Text("3. If BookmarkBridge is missing, click + to add this app.")
+                }
             }
             HStack {
                 Button("Open Full Disk Access Settings") {
                     NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")!)
                 }
+                .buttonStyle(.borderedProminent)
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL]) }
+            }
+            HStack {
+                CopyButton(label: "Copy App Path", value: Bundle.main.bundleURL.path)
+                Text("After clicking +, press ⇧⌘G and paste the path.").font(.callout).foregroundStyle(.secondary)
             }
             Divider()
             if model.accessGranted {
@@ -148,6 +161,9 @@ private struct AccessGuideView: View {
         .padding(24)
         .frame(width: 480, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await model.checkAccess() }
+        }
         .task {
             while !model.accessGranted {
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }

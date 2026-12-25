@@ -101,6 +101,26 @@
         }
       }
     },
+    "2. Drag this folder onto the Extensions page.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. 下のフォルダをChromeの拡張機能の画面にドラッグします。"
+          }
+        }
+      }
+    },
+    "2. Turn BookmarkBridge off and back on. You may need to do this after an update.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. BookmarkBridgeを一度オフにしてからオンにします。更新後に再許可を求められることがあります。"
+          }
+        }
+      }
+    },
     "2. Turn on BookmarkBridge in the list.": {
       "localizations": {
         "ja": {
@@ -111,12 +131,22 @@
         }
       }
     },
-    "3. If BookmarkBridge is not in the list, click the add button (+) and choose the app shown with Show in Finder.": {
+    "3. If BookmarkBridge is missing, click + to add this app.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "3. 一覧にBookmarkBridgeが無い場合は追加ボタン(+)を押して「Finderで表示」で表示したアプリを選びます。"
+            "value": "3. 一覧にない場合は「＋」でこのアプリを追加します。"
+          }
+        }
+      }
+    },
+    "3. If needed, remove the old entry with − and add this app again with +.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3. 読み取れない場合は、一覧から「−」で削除し、「＋」でこのアプリを追加し直します。"
           }
         }
       }
@@ -341,6 +371,16 @@
         }
       }
     },
+    "After clicking +, press ⇧⌘G and paste the path.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「＋」を押した後、⇧⌘Gでパスを貼り付けます。"
+          }
+        }
+      }
+    },
     "After the first sync, small changes without deletions or conflicts sync automatically.": {
       "localizations": {
         "ja": {
@@ -551,6 +591,16 @@
         }
       }
     },
+    "Automatic Backups Before Sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期前の自動バックアップ"
+          }
+        }
+      }
+    },
     "Automatic Sync": {
       "localizations": {
         "ja": {
@@ -567,6 +617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "確認待ち"
+          }
+        }
+      }
+    },
+    "Backups": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップ"
           }
         }
       }
@@ -1181,6 +1241,16 @@
         }
       }
     },
+    "Choose where to save the latest bookmarks read from both browsers.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "両ブラウザから最後に読み取ったブックマークの保存先を選んでください。"
+          }
+        }
+      }
+    },
     "Choose which version to keep for each conflict.": {
       "localizations": {
         "ja": {
@@ -1491,12 +1561,42 @@
         }
       }
     },
+    "Copied": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コピーしました"
+          }
+        }
+      }
+    },
+    "Copy App Path": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリのパスをコピー"
+          }
+        }
+      }
+    },
     "Copy Path": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "パスをコピー"
+          }
+        }
+      }
+    },
+    "Copy chrome://extensions": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「chrome://extensions」をコピー"
           }
         }
       }
@@ -1517,6 +1617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期を承認できませんでした"
+          }
+        }
+      }
+    },
+    "Could not ask Safari to quit. Quit Safari from its menu to apply changes.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariに終了を依頼できませんでした。Safariのメニューから終了すると、変更を反映します。"
           }
         }
       }
@@ -1991,6 +2101,16 @@
         }
       }
     },
+    "Different Chrome connection": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "別のChrome接続"
+          }
+        }
+      }
+    },
     "Different position": {
       "localizations": {
         "ja": {
@@ -2161,6 +2281,16 @@
         }
       }
     },
+    "Finish or cancel pending changes before importing a backup.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "処理中の変更を完了するか取り消してから、バックアップを取り込んでください。"
+          }
+        }
+      }
+    },
     "Finish or cancel the approved sync to change the profile.": {
       "localizations": {
         "ja": {
@@ -2311,16 +2441,6 @@
         }
       }
     },
-    "In the folder picker, press ⇧⌘G and paste the path to go directly to the folder.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フォルダ選択画面で⇧⌘Gを押し、コピーしたパスを貼り付けると、このフォルダに移動できます。"
-          }
-        }
-      }
-    },
     "Item IDs in scope match the sync baseline.": {
       "localizations": {
         "ja": {
@@ -2411,6 +2531,26 @@
         }
       }
     },
+    "Keep Chrome open. After Safari quits, BookmarkBridge checks Chrome again before writing to Safari.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeは開いたままにしてください。Safariの終了後にChromeを読み直してからSafariに書き込みます。"
+          }
+        }
+      }
+    },
+    "Keep Safari Open": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開いたままにする"
+          }
+        }
+      }
+    },
     "Keep the Current Connection": {
       "localizations": {
         "ja": {
@@ -2467,6 +2607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "あとで"
+          }
+        }
+      }
+    },
+    "Latest Bookmarks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最新の読み取り"
           }
         }
       }
@@ -2617,6 +2767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "移動後の親フォルダ  %@"
+          }
+        }
+      }
+    },
+    "No automatic backups yet.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自動バックアップはまだありません。"
           }
         }
       }
@@ -2821,6 +2981,16 @@
         }
       }
     },
+    "Or choose Load unpacked, press ⇧⌘G and paste the folder path.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「パッケージ化されていない拡張機能を読み込む」を選び、⇧⌘Gでフォルダのパスを貼り付けても読み込めます。"
+          }
+        }
+      }
+    },
     "Order": {
       "localizations": {
         "ja": {
@@ -2847,16 +3017,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "その他のブックマーク"
-          }
-        }
-      }
-    },
-    "Path Copied": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "コピーしました"
           }
         }
       }
@@ -2921,6 +3081,26 @@
         }
       }
     },
+    "Quit Safari": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを終了"
+          }
+        }
+      }
+    },
+    "Quit Safari to apply changes?": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを終了して変更を反映しますか？"
+          }
+        }
+      }
+    },
     "Quit Safari, then refresh its bookmarks.": {
       "localizations": {
         "ja": {
@@ -2937,6 +3117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safariを終了してからもう一度やり直してください。"
+          }
+        }
+      }
+    },
+    "Quit Safari…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariを終了…"
           }
         }
       }
@@ -3061,6 +3251,16 @@
         }
       }
     },
+    "Restore Bookmarks": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ブックマークの復旧"
+          }
+        }
+      }
+    },
     "Resume Sync": {
       "localizations": {
         "ja": {
@@ -3077,6 +3277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期を再開しました"
+          }
+        }
+      }
+    },
+    "Review Before Resuming": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再開前に内容を確認"
           }
         }
       }
@@ -3341,6 +3551,36 @@
         }
       }
     },
+    "Save a Copy…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "コピーを保存…"
+          }
+        }
+      }
+    },
+    "Save a copy of both browsers’ bookmarks, including excluded items.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期から除外した項目も含めて、両方のブラウザのブックマークを保存します。"
+          }
+        }
+      }
+    },
+    "Save any work in Safari first. You can also leave it open and apply the changes the next time you quit.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Safariで作業中の内容を先に保存してください。開いたままにすると、次にSafariを終了したときに変更を反映します。"
+          }
+        }
+      }
+    },
     "Saved a backup from before the read.": {
       "localizations": {
         "ja": {
@@ -3367,6 +3607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeでの確認結果を「履歴」に保存しました。"
+          }
+        }
+      }
+    },
+    "Saving a copy requires a fresh read of both browsers.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "両方のブラウザを読み取るとコピーを保存できます。"
           }
         }
       }
@@ -3487,6 +3737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "範囲を見る"
+          }
+        }
+      }
+    },
+    "Show Sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期画面を開く"
           }
         }
       }
@@ -4781,16 +5041,6 @@
         }
       }
     },
-    "When you quit Safari, the changes are written to it at once and sync continues.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariを終了するとすぐに変更を書き込んで同期を続けます。"
-          }
-        }
-      }
-    },
     "When you turn sync back on, these contents are synced. Deletions and conflicts still need your review then.": {
       "localizations": {
         "ja": {
@@ -4807,6 +5057,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safariを終了したら書き込みます"
+          }
+        }
+      }
+    },
+    "With sync off, import safari.html in Safari or chrome.html in Chrome. Importing adds bookmarks. Remove any duplicates before resuming.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期を止めてから、Safariにはsafari.html、Chromeにはchrome.htmlをインポートします。取り込んだ項目は追加されるため、重複を整理してから同期を再開してください。"
           }
         }
       }

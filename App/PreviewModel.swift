@@ -527,6 +527,7 @@ final class PreviewModel: ObservableObject {
     private let coordinator: (any ObservationRepository)?
     private let defaults: UserDefaults
     private let safariURL: URL
+    private let isSafariRunning: @Sendable (URL) -> Bool
     private let chromeUserData: URL
     private let openChrome: ChromeOpener
     private var chromeGeneration = UUID()
@@ -544,6 +545,7 @@ final class PreviewModel: ObservableObject {
         let monitoringPaused = defaults.bool(forKey: "monitorPaused")
         paused = monitoringPaused
         self.safariURL = safariURL ?? BridgePaths.safariBookmarks
+        self.isSafariRunning = isSafariRunning
         self.chromeUserData = chromeUserData
         self.openChrome = openChrome
         if let saved = defaults.dictionary(forKey: "chromeConnection"), let profileDirectory = saved["profileDirectory"] as? String,
@@ -707,9 +709,12 @@ final class PreviewModel: ObservableObject {
                     safari.fail(error)
                     // The last sync check no longer describes the browsers, and no new check can replace it until a read succeeds.
                     pollStatus = nil
-                    if safari.needsFullDiskAccess, !openedAccessGuideAutomatically {
-                        openedAccessGuideAutomatically = true
-                        requestAccessGuide()
+                    if safari.needsFullDiskAccess {
+                        accessGranted = false
+                        if !openedAccessGuideAutomatically {
+                            openedAccessGuideAutomatically = true
+                            requestAccessGuide()
+                        }
                     }
                 } else { safari.phase = .saved }
                 clearSyncContents()
@@ -750,6 +755,9 @@ final class PreviewModel: ObservableObject {
     /// which reads Chrome again first, so Safari is not given changes from a Chrome read that is out of date.
     func safariQuit() async {
         await writeWaitingSafariEdit()
+        if pollStatus?.phase == .waitingForSafari, !isSafariRunning(safariURL) {
+            pollStatus = .waitingForChrome
+        }
         if canSyncNow { await syncNow() }
     }
 
@@ -959,6 +967,29 @@ final class PreviewModel: ObservableObject {
         waitingSafariEdit != nil || (approvedRun != nil && syncFailure == nil && pollStatus?.phase == .waitingForSafari)
     }
 
+    /// A separate verification instance can have a different app guarding its test file. Never quit it or the user's Safari.
+    private var safariToQuit: NSRunningApplication? {
+        guard waitingForSafari, let bundleID = BridgePaths.safariApp(guarding: safariURL, environment: [:]) else { return nil }
+        return NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
+    }
+
+    var canRequestSafariQuit: Bool { safariToQuit != nil }
+
+    func confirmSafariQuit() {
+        guard let app = safariToQuit else { return }
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Quit Safari to apply changes?")
+        alert.informativeText = String(localized: "Save any work in Safari first. You can also leave it open and apply the changes the next time you quit.")
+        alert.addButton(withTitle: String(localized: "Keep Safari Open"))
+        alert.addButton(withTitle: String(localized: "Quit Safari"))
+        NSApp.activate()
+        guard alert.runModal() == .alertSecondButtonReturn, safariToQuit == app else { return }
+        // Sending a quit request does not imply Safari has exited. The existing termination observer resumes writes.
+        if !app.terminate() {
+            actionError = String(localized: "Could not ask Safari to quit. Quit Safari from its menu to apply changes.")
+        }
+    }
+
     enum SyncState: Equatable {
         case paused, off, connecting, stopped, needsAttention, synced(lastSync: Date?), syncing, waitingForChrome, waitingForSafari
     }
@@ -1127,6 +1158,9 @@ final class PreviewModel: ObservableObject {
     func openLoginSettings() { SMAppService.openSystemSettingsLoginItems() }
 
     var canShowAccessGuide: Bool { safari.needsFullDiskAccess }
+
+    /// A saved Safari read means this installation had access before, including before an app update.
+    var restoringSafariAccess: Bool { safari.observation != nil }
 
     func requestAccessGuide() {
         guard canShowAccessGuide else { return }
@@ -1784,6 +1818,14 @@ final class PreviewModel: ObservableObject {
         requestChromeCheck()
     }
 
+    func reviewAfterImport() async {
+        guard paused, !busyApplying, safariReadTask == nil else { return }
+        // Chrome may have checked in while paused but before the import. Wait for another read from both browsers.
+        invalidateSyncInputs()
+        page = .sync
+        await checkContentsWhilePaused()
+    }
+
     /// Contents were asked for while paused, and they wait for a fresh Chrome read.
     var pausedContentsWaitForChrome: Bool { paused && pausedContentsRequested && applyPlan == nil && !chrome.canPreview }
 
@@ -1924,17 +1966,27 @@ final class PreviewModel: ObservableObject {
         }
     }
 
-    func exportBackup(_ id: UUID) async {
+    /// Freeze the pair shown when the person requests an export, even if a new read arrives in the save panel.
+    var latestBackup: BookmarkBackup? {
+        guard safari.canPreview, chrome.canPreview, let safari = safari.observation?.current,
+              let chrome = chrome.observation?.current else { return nil }
+        return .latest(safari: safari, chrome: chrome)
+    }
+
+    func exportBackup(_ backup: BookmarkBackup) async {
         guard let actor = applyCoordinator else { return }
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
-        panel.message = String(localized: "Choose where to save the backup of both browsers’ bookmarks and the record of this sync.")
+        switch backup {
+        case .latest: panel.message = String(localized: "Choose where to save the latest bookmarks read from both browsers.")
+        case .beforeSync: panel.message = String(localized: "Choose where to save the backup of both browsers’ bookmarks and the record of this sync.")
+        }
         guard await panel.begin() == .OK, let parent = panel.url else { return }
         do {
-            let directory = try await actor.exportBackup(id, to: parent)
+            let directory = try await actor.exportBackup(backup, to: parent)
             NSWorkspace.shared.activateFileViewerSelecting([directory])
             actionError = nil
         } catch { actionError = error.localizedDescription }

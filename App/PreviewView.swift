@@ -193,6 +193,9 @@ private struct BrowserPane: View {
             if source == .safari, let waiting = model.waitingSafariEdit {
                 HStack {
                     Text(waiting.summary).font(.callout)
+                    if model.canRequestSafariQuit {
+                        Button("Quit Safari…") { model.confirmSafariQuit() }
+                    }
                     Button("Cancel Change") { model.cancelWaitingSafariEdit() }
                         .disabled(model.busyApplying)
                 }
@@ -503,23 +506,25 @@ private struct HistoryPage: View {
     /// The sync whose record is open in a sheet. Kept here rather than on its row, which the lazy list may drop.
     @State private var shownSync: UUID?
 
-    private enum Tab { case syncLog, browserChanges }
+    private enum Tab { case syncLog, browserChanges, backups }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Picker("History", selection: $tab) {
                 Text("Sync Log").tag(Tab.syncLog)
                 Text("Browser Changes").tag(Tab.browserChanges)
+                Text("Backups").tag(Tab.backups)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             .padding(.horizontal, 20).padding(.vertical, 10)
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     switch tab {
-                    case .syncLog:
-                        Text("Backups normally retain up to 30 versions and 100 MiB of snapshots. Evidence for unresolved operations is kept.")
-                            .font(.callout).foregroundStyle(.secondary)
-                        list
+                    case .syncLog: list
+                    case .backups:
+                        latestBookmarks
+                        recovery
+                        automaticBackups
                     case .browserChanges:
                         HStack(alignment: .top, spacing: 20) {
                             ChangesPane(source: .safari, state: model.safari)
@@ -534,7 +539,7 @@ private struct HistoryPage: View {
                 SyncHistorySheet(model: model, planID: shownSync, entries: entries ?? []) { self.shownSync = nil }
             }
         }
-        // The log keeps loading on either tab, so switching back shows it without waiting.
+        // The log keeps loading on every tab, so switching back shows it without waiting.
         .task(id: retry) {
             guard let log = model.syncEvents else { return }
             loadFailed = false
@@ -542,6 +547,97 @@ private struct HistoryPage: View {
                 for try await value in log.updates() { entries = value }
             } catch {
                 if !Task.isCancelled { loadFailed = true }
+            }
+        }
+    }
+
+    private var latestBookmarks: some View {
+        let backup = model.latestBackup
+        return TitledSection(title: Text("Latest Bookmarks")) {
+            GroupBox {
+                HStack(spacing: 16) {
+                    Image(systemName: "square.and.arrow.down").font(.title2).foregroundStyle(Color.accentColor)
+                    VStack(alignment: .leading, spacing: 5) {
+                        if backup != nil {
+                            Text("Save a copy of both browsers’ bookmarks, including excluded items.")
+                        } else if model.pausedContentsWaitForChrome {
+                            Text("Waiting for Chrome’s next read, within about 2 minutes.")
+                        } else {
+                            Text("Saving a copy requires a fresh read of both browsers.")
+                        }
+                        HStack(spacing: 20) {
+                            Text(verbatim: "Safari  \(model.safari.summary)")
+                            Text(verbatim: "Chrome  \(model.chrome.summary)")
+                        }.font(.callout).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if let backup {
+                        Button("Save a Copy…") { Task { await model.exportBackup(backup) } }
+                            .buttonStyle(.borderedProminent)
+                    } else if model.paused {
+                        Button("Check Current Contents") { Task { await model.checkContentsWhilePaused() } }
+                            .disabled(model.busyApplying || model.safari.phase == .loading)
+                    } else {
+                        Button("Show Sync") { model.page = .sync }
+                    }
+                }.padding(10)
+            }
+        }
+    }
+
+    private var recovery: some View {
+        TitledSection(title: Text("Restore Bookmarks")) {
+            GroupBox {
+                VStack(alignment: .leading, spacing: 8) {
+                    if model.approvedRun != nil || model.chromeEdit != nil || model.waitingSafariEdit != nil {
+                        Text("Finish or cancel pending changes before importing a backup.").foregroundStyle(.orange)
+                        if model.waitingSafariEdit != nil || model.chromeEdit != nil {
+                            Button("Bookmarks") { model.page = .bookmarks }
+                        } else {
+                            Button("Show Sync") { model.page = .sync }
+                        }
+                    } else {
+                        if model.syncStarted && !model.paused {
+                            Button("Pause Sync") { Task { await model.setSyncOn(false) } }.disabled(!model.canToggleSync)
+                        } else if model.paused {
+                            Label("Sync is paused", systemImage: "pause.circle")
+                        }
+                        Text("With sync off, import safari.html in Safari or chrome.html in Chrome. Importing adds bookmarks. Remove any duplicates before resuming.")
+                        if model.paused {
+                            Button("Review Before Resuming") { Task { await model.reviewAfterImport() } }
+                                .disabled(model.busyApplying || model.safari.phase == .loading)
+                        }
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            }
+        }
+    }
+
+    private var automaticBackups: some View {
+        TitledSection(title: Text("Automatic Backups Before Sync")) {
+            Text("Backups normally retain up to 30 versions and 100 MiB of snapshots. Evidence for unresolved operations is kept.")
+                .font(.callout).foregroundStyle(.secondary)
+            let runs = model.applyHistory.compactMap { run in run.backupObservedAt.map { (run: run, date: $0) } }
+            if runs.isEmpty {
+                Text("No automatic backups yet.").foregroundStyle(.secondary)
+            } else {
+                GroupBox {
+                    VStack(spacing: 0) {
+                        ForEach(runs, id: \.run.id) { run, date in
+                            if run.id != runs.first?.run.id { Divider() }
+                            HStack(spacing: 12) {
+                                Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                                Text(date, format: .dateTime.year().month().day().hour().minute().second())
+                                if model.chromeConnection?.owns(run.scope) != true {
+                                    Text("Different Chrome connection").foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Show Details…") { shownSync = run.id }.buttonStyle(.link)
+                                Button("Export Backup") { Task { await model.exportBackup(.beforeSync(run.id)) } }
+                            }.padding(8)
+                        }
+                    }
+                }
             }
         }
     }
@@ -726,7 +822,7 @@ private struct SyncHistorySheet: View {
                     }
                 }.font(.callout)
             }
-            Button("Export Backup") { Task { await model.exportBackup(run.id) } }
+            Button("Export Backup") { Task { await model.exportBackup(.beforeSync(run.id)) } }
             Text("Details").font(.headline).padding(.top, 8)
             details(run)
         }
@@ -864,6 +960,9 @@ private struct SyncPage: View {
                     Text(model.statusLine).font(.title.weight(.semibold))
                     if let guidance { Text(guidance).foregroundStyle(.secondary) }
                 }
+                if model.canRequestSafariQuit {
+                    Button("Quit Safari…") { model.confirmSafariQuit() }
+                }
                 if model.chromeDeviceOnlyItems != nil, !model.syncStarted {
                     Text("To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then choose Start Sync. If you start sync first, Chrome may show the same bookmarks twice.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -947,7 +1046,7 @@ private struct SyncPage: View {
         case .syncing: String(localized: "Changes are synced at Chrome’s next check, within about 2 minutes.")
         case .waitingForChrome: String(localized: "Sync with Chrome runs at the extension’s next check, within about 2 minutes.")
         case .waitingForSafari: model.waitingSafariEdit == nil
-            ? String(localized: "When you quit Safari, the changes are written to it at once and sync continues.")
+            ? String(localized: "Keep Chrome open. After Safari quits, BookmarkBridge checks Chrome again before writing to Safari.")
             : String(localized: "When you quit Safari, the change you made on the Bookmarks page is written to it. Sync waits until then.")
         default: nil
         }
@@ -1000,6 +1099,9 @@ private struct SyncReview: View {
                 Divider()
                 HStack(spacing: 16) {
                     Button("Show Contents…") { model.openSheet(.contents) }.buttonStyle(.link)
+                    if model.applyPlan?.sync?.initial == true, let backup = model.latestBackup {
+                        Button("Save a Copy…") { Task { await model.exportBackup(backup) } }.buttonStyle(.link)
+                    }
                     Spacer()
                     if !model.paused && summary.hasChangeCounts { reviewActions }
                 }
@@ -1187,34 +1289,55 @@ private extension SyncConflict.Kind {
 }
 
 private struct ChromeExtensionSetup: View {
-    @State private var copied = false
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text("1. Open chrome://extensions in the Chrome profile you want to sync and turn on Developer mode.")
-            Text("2. Click Load unpacked and choose the ChromeExtension folder.")
+            CopyButton(label: "Copy chrome://extensions", value: "chrome://extensions")
             if let folder = BridgePaths.chromeExtensionFolder() {
-                Text(verbatim: folder.path).font(.callout.monospaced()).foregroundStyle(.primary)
+                Text("2. Drag this folder onto the Extensions page.")
+                HStack(spacing: 10) {
+                    Image(systemName: "folder.fill").font(.title).foregroundStyle(.blue)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: folder.lastPathComponent).fontWeight(.medium)
+                        Text(verbatim: folder.path).font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(10)
+                .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
+                .contentShape(Rectangle())
+                .textSelection(.disabled)
+                .onDrag { NSItemProvider(object: folder as NSURL) }
+                Text("Or choose Load unpacked, press ⇧⌘G and paste the folder path.")
+                    .font(.callout)
                 HStack {
-                    Button(copied ? LocalizedStringKey("Path Copied") : "Copy Path") {
-                        let pasteboard = NSPasteboard.general
-                        pasteboard.clearContents()
-                        copied = pasteboard.setString(folder.path, forType: .string)
-                    }
-                    .task(id: copied) {
-                        guard copied else { return }
-                        try? await Task.sleep(for: .seconds(2))
-                        copied = false
-                    }
+                    CopyButton(label: "Copy Path", value: folder.path)
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
                 }
-                Text("In the folder picker, press ⇧⌘G and paste the path to go directly to the folder.")
-                    .font(.callout)
             } else {
+                Text("2. Click Load unpacked and choose the ChromeExtension folder.")
                 Text("The extension folder was not found. For Homebrew, look under share/bookmarkbridge in your Homebrew prefix. For install.sh, look beside the app. For a source build, look in the project folder.")
             }
         }
         .textSelection(.enabled)
+    }
+}
+
+struct CopyButton: View {
+    let label: LocalizedStringKey
+    let value: String
+    @State private var copied = false
+
+    var body: some View {
+        Button(copied ? "Copied" : label) {
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            copied = pasteboard.setString(value, forType: .string)
+        }
+        .task(id: copied) {
+            guard copied else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            copied = false
+        }
     }
 }
 

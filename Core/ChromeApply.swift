@@ -161,6 +161,11 @@ extension SyncRoot {
     }
 }
 
+enum BookmarkBackup: Sendable {
+    case latest(safari: BrowserSnapshot, chrome: BrowserSnapshot)
+    case beforeSync(UUID)
+}
+
 extension SnapshotStore {
     func prepareApplyStorage() throws {
         try database.write { db in
@@ -275,19 +280,35 @@ extension SnapshotStore {
         }
     }
 
-    func exportBackup(_ id: UUID, to parent: URL) throws -> URL {
-        let (safari, chrome, journal) = try database.read { db -> (BrowserSnapshot, BrowserSnapshot, Data) in
-            guard let row = try Row.fetchOne(db, sql: "SELECT safari, chrome, payload FROM apply_backups JOIN apply_runs ON runID = id WHERE runID = ?", arguments: [id.uuidString]) else {
-                throw ApplyError.stopped(String(localized: "The backup could not be found."))
+    func exportBackup(_ backup: BookmarkBackup, to parent: URL) throws -> URL {
+        let safari: BrowserSnapshot
+        let chrome: BrowserSnapshot
+        var files: [String: Data] = [:]
+        switch backup {
+        case .latest(let left, let right):
+            safari = left
+            chrome = right
+        case .beforeSync(let id):
+            // The run's own snapshots advance during sync. Only apply_backups keeps the original pair.
+            (safari, chrome, files["journal.json"]) = try database.read { db in
+                guard let row = try Row.fetchOne(db, sql: "SELECT safari, chrome, payload FROM apply_backups JOIN apply_runs ON runID = id WHERE runID = ?", arguments: [id.uuidString]) else {
+                    throw ApplyError.stopped(String(localized: "The backup could not be found."))
+                }
+                return (try JSONDecoder().decode(BrowserSnapshot.self, from: row["safari"] as Data),
+                        try JSONDecoder().decode(BrowserSnapshot.self, from: row["chrome"] as Data), row["payload"] as Data)
             }
-            return (try JSONDecoder().decode(BrowserSnapshot.self, from: row["safari"] as Data),
-                    try JSONDecoder().decode(BrowserSnapshot.self, from: row["chrome"] as Data), row["payload"] as Data)
         }
-        let files = ["safari.html": Data(backupHTML(safari).utf8), "chrome.html": Data(backupHTML(chrome).utf8),
-                     "safari.json": try JSONEncoder().encode(safari), "chrome.json": try JSONEncoder().encode(chrome), "journal.json": journal]
+        files["safari.html"] = Data(backupHTML(safari).utf8)
+        files["chrome.html"] = Data(backupHTML(chrome).utf8)
+        files["safari.json"] = try JSONEncoder().encode(safari)
+        files["chrome.json"] = try JSONEncoder().encode(chrome)
         let exportID = UUID().uuidString
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
+        let date = formatter.string(from: max(safari.observedAt, chrome.observedAt))
         let temporary = parent.appendingPathComponent(".BookmarkBridge-export-" + exportID)
-        let directory = parent.appendingPathComponent("BookmarkBridge-backup-" + id.uuidString + "-" + exportID)
+        let directory = parent.appendingPathComponent("BookmarkBridge-backup-\(date)-\(exportID.prefix(8))")
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: temporary) }
         for (name, data) in files {
@@ -376,8 +397,8 @@ extension SyncCoordinator {
         applyLog.notice("Approved operations=\(count) held=\(plan.held.count)")
     }
 
-    func exportBackup(_ id: UUID, to parent: URL) throws -> URL {
-        try store.exportBackup(id, to: parent)
+    func exportBackup(_ backup: BookmarkBackup, to parent: URL) throws -> URL {
+        try store.exportBackup(backup, to: parent)
     }
 
     /// A sync approved for another connection can be cancelled even while its write result awaits verification:
