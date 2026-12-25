@@ -552,13 +552,12 @@ private struct HistoryPage: View {
     }
 
     private var latestBookmarks: some View {
-        let backup = model.latestBackup
-        return TitledSection(title: Text("Latest Bookmarks")) {
+        TitledSection(title: Text("Latest Bookmarks")) {
             GroupBox {
                 HStack(spacing: 16) {
                     Image(systemName: "square.and.arrow.down").font(.title2).foregroundStyle(Color.accentColor)
                     VStack(alignment: .leading, spacing: 5) {
-                        if backup != nil {
+                        if model.hasFreshReads {
                             Text("Save a copy of both browsers’ bookmarks, including excluded items.")
                         } else if model.pausedContentsWaitForChrome {
                             Text("Waiting for Chrome’s next read, within about 2 minutes.")
@@ -571,9 +570,10 @@ private struct HistoryPage: View {
                         }.font(.callout).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    if let backup {
-                        Button("Save a Copy…") { Task { await model.exportBackup(backup) } }
+                    if model.hasFreshReads {
+                        Button("Save a Copy…") { Task { await model.saveCopy() } }
                             .buttonStyle(.borderedProminent)
+                            .disabled(model.paused && model.busyApplying)
                     } else if model.paused {
                         Button("Check Current Contents") { Task { await model.checkContentsWhilePaused() } }
                             .disabled(model.busyApplying || model.safari.phase == .loading)
@@ -1099,8 +1099,9 @@ private struct SyncReview: View {
                 Divider()
                 HStack(spacing: 16) {
                     Button("Show Contents…") { model.openSheet(.contents) }.buttonStyle(.link)
-                    if model.applyPlan?.sync?.initial == true, let backup = model.latestBackup {
-                        Button("Save a Copy…") { Task { await model.exportBackup(backup) } }.buttonStyle(.link)
+                    if model.applyPlan?.sync?.initial == true, model.hasFreshReads {
+                        Button("Save a Copy…") { Task { await model.saveCopy() } }.buttonStyle(.link)
+                            .disabled(model.paused && model.busyApplying)
                     }
                     Spacer()
                     if !model.paused && summary.hasChangeCounts { reviewActions }

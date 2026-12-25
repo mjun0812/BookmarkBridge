@@ -208,7 +208,7 @@ Values useful for troubleshooting appear in these places.
 
 ### Reading Safari
 
-The app reads `~/Library/Safari/Bookmarks.plist` when it starts. While sync is not paused, it also reads the file about every two minutes and when the Mac wakes from sleep.
+Unless sync is paused, the app reads `~/Library/Safari/Bookmarks.plist` at startup, about every two minutes, and when the Mac wakes from sleep.
 You can read it again right away with **Sync Now** in the menu while sync is on, or with **Check Current Contents** on the **Sync** page while paused.
 The app compares the file's size, modification time, and file number before and after the read.
 When access is missing, the app shows it in the menu bar status line and in **Needs Your Attention**, and opens the guide window with the steps to grant access.
@@ -559,7 +559,7 @@ To resume, turn the switch on or choose **Resume Sync** from the menu, and wait 
 The switch also appears while paused, so if you paused before the first sync, you can resume there too. After resuming, if the sync scope is not the current connection's, the first sync appears once both browsers are read.
 To read Chrome again and resume sync, Chrome must be open with the extension running.
 
-When the Mac wakes from sleep, the app stops comparing and reads Safari again.
+When the Mac wakes from sleep, the app stops comparing. It reads Safari again unless sync is paused.
 If sync is not paused and the extension is connected, the app asks it to check Chrome at once, and the extension reads the full tree again. When it is not connected, Chrome is read again on a bookmark change after waking or at the extension's next check, within about 2 minutes.
 When Safari access or the Native Host connection comes back, scheduled reads read both sides again.
 Once a fresh read confirms the result of the last operation, the running plan continues. Conflicts or writes whose results cannot be confirmed put it on hold.
@@ -571,8 +571,11 @@ The switch reflects the `SMAppService.mainApp` registration status. Only when ma
 
 ### Save the latest reads
 
-In **History**, open **Backups**, check both browsers’ read times and item counts, and click **Save a Copy…**. You can also do this in **Changes to Review** before starting the first sync. Both reads must be fresh. While paused, click **Check Current Contents** to refresh them.
-The copy includes excluded items and reflects the reads at the moment you clicked the button. The app creates a dated folder containing `safari.html`, `chrome.html`, `safari.json` and `chrome.json`. These manual copies do not count toward the automatic backup limit.
+In **History**, open **Backups**, check both browsers’ read times and item counts, and click **Save a Copy…**. You can also do this in **Changes to Review** before starting the first sync. Both reads must be fresh. If **Check Current Contents** appears while sync is paused, click it to refresh both reads.
+
+Pausing sync also stops scheduled Safari reads. While paused, clicking **Save a Copy…** reads Safari again and cancels the export if that read fails. The copy uses the latest Chrome bookmarks received from the extension.
+
+The app captures both browsers’ bookmarks, including excluded items, before the destination picker opens. The app creates a dated folder containing `safari.html`, `chrome.html`, `safari.json` and `chrome.json`. These manual copies do not count toward the automatic backup limit.
 
 ### Backup retention
 

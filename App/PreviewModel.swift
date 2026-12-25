@@ -1159,11 +1159,12 @@ final class PreviewModel: ObservableObject {
 
     var canShowAccessGuide: Bool { safari.needsFullDiskAccess }
 
-    /// A saved Safari read means this installation had access before, including before an app update.
-    var restoringSafariAccess: Bool { safari.observation != nil }
+    /// Keep the instructions chosen when the guide opened, even after the first successful read.
+    private(set) var restoringSafariAccess = false
 
     func requestAccessGuide() {
         guard canShowAccessGuide else { return }
+        if !showsAccessGuide { restoringSafariAccess = safari.observation != nil }
         showsAccessGuide = true
     }
 
@@ -1547,7 +1548,8 @@ final class PreviewModel: ObservableObject {
     }
 
     /// Only the connected installation's reads are accepted, so a fresh Chrome read is always the connection's.
-    var canReviewSync: Bool { safari.canPreview && chrome.canPreview && !busyApplying }
+    var hasFreshReads: Bool { safari.canPreview && chrome.canPreview }
+    var canReviewSync: Bool { hasFreshReads && !busyApplying }
 
     func pendingDrop(for browser: BrowserSource) -> (drop: AcquisitionDrop, installationID: UUID?)? {
         let state = browser == .safari ? safari : chrome
@@ -1966,10 +1968,18 @@ final class PreviewModel: ObservableObject {
         }
     }
 
-    /// Freeze the pair shown when the person requests an export, even if a new read arrives in the save panel.
-    var latestBackup: BookmarkBackup? {
-        guard safari.canPreview, chrome.canPreview, let safari = safari.observation?.current,
-              let chrome = chrome.observation?.current else { return nil }
+    func saveCopy() async {
+        guard let backup = await prepareLatestBackup() else { return }
+        await exportBackup(backup)
+    }
+
+    /// While paused, Chrome keeps reporting but Safari has no scheduled reads. Refresh it before freezing the pair for the save panel.
+    func prepareLatestBackup() async -> BookmarkBackup? {
+        if paused {
+            guard !busyApplying else { return nil }
+            await refreshSafari()
+        }
+        guard hasFreshReads, let safari = safari.observation?.current, let chrome = chrome.observation?.current else { return nil }
         return .latest(safari: safari, chrome: chrome)
     }
 

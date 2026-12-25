@@ -2104,6 +2104,7 @@ final class BookmarkTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: input.path)
         await updated.checkAccess()
         XCTAssertTrue(updated.accessGranted)
+        XCTAssertTrue(updated.restoringSafariAccess)
         XCTAssertTrue(updated.safari.canPreview)
 
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
@@ -2158,14 +2159,24 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
-    func testAccessCheckRefreshesSafariOnceReadable() async throws {
+    func testFirstAccessGuideKeepsItsInstructionsUntilReopened() async throws {
         let (model, input) = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000)
         await model.refreshSafari()
+        XCTAssertTrue(model.showsAccessGuide)
+        XCTAssertFalse(model.restoringSafariAccess)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: input.path)
         await model.checkAccess()
         XCTAssertTrue(model.safari.canPreview)
         XCTAssertFalse(model.safari.needsFullDiskAccess)
         XCTAssertTrue(model.accessGranted)
+        XCTAssertTrue(model.showsAccessGuide)
+        XCTAssertFalse(model.restoringSafariAccess)
+
+        model.showsAccessGuide = false
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
+        await model.refreshSafari()
+        model.requestAccessGuide()
+        XCTAssertTrue(model.restoringSafariAccess)
     }
 
     @MainActor
@@ -3430,13 +3441,14 @@ final class BookmarkTests: XCTestCase {
         let (model, input, _) = try syncModel(safari: original)
         let identity = UUID()
         await model.refreshSafari()
-        XCTAssertNil(model.latestBackup)
+        XCTAssertFalse(model.hasFreshReads)
         try await sendChrome(chromeSample(), to: model, .snapshot, installationID: identity)
         await model.syncContentsSettled()
         _ = await model.editIgnoreRule(try .init(pattern: "https://private.test/"), adding: true)
         await model.syncContentsSettled()
         XCTAssertEqual(model.syncScopeCounts?.excluded, 1)
-        let backup = try XCTUnwrap(model.latestBackup)
+        let prepared = await model.prepareLatestBackup()
+        let backup = try XCTUnwrap(prepared)
         let before = model.chrome.observation?.current
 
         // A newer read arrives while the person chooses a destination.
@@ -3454,7 +3466,36 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: input), original)
 
         model.expireChrome(now: Date().addingTimeInterval(301))
-        XCTAssertNil(model.latestBackup)
+        XCTAssertFalse(model.hasFreshReads)
+    }
+
+    @MainActor
+    func testPausedCopyReadsSafariAgainBeforeSaving() async throws {
+        let (model, input, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        await model.setSyncOn(false)
+        await model.checkContentsWhilePaused()
+        try await sendChrome(chromeSample(), to: model, installationID: identity)
+        await model.syncContentsSettled()
+
+        try safariSample(menu: [safariLeaf("new", "Restored", "https://restored.test/")]).write(to: input)
+        let chrome = try chromeSample(other: [chromeLeaf("90", "Restored", "https://restored.test/")])
+        try await sendChrome(chrome, to: model, installationID: identity)
+        await model.syncContentsSettled()
+        let prepared = await model.prepareLatestBackup()
+        let backup = try XCTUnwrap(prepared)
+        let folder = try store().exportBackup(backup, to: directory)
+        for name in ["safari.html", "chrome.html"] {
+            let html = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
+            XCTAssertTrue(html.contains("https://restored.test/"), name)
+        }
+        XCTAssertTrue(model.paused)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
+        let unreadable = await model.prepareLatestBackup()
+        XCTAssertNil(unreadable)
+        XCTAssertFalse(model.hasFreshReads)
     }
 
     @MainActor
@@ -3492,7 +3533,7 @@ final class BookmarkTests: XCTestCase {
         let identity = UUID()
         try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
         await model.setSyncOn(false)
-        XCTAssertNil(model.latestBackup)
+        XCTAssertFalse(model.hasFreshReads)
         // Guide B returns to Chrome under a new ID, as after restoring Chrome bookmarks from a backup.
         let restored = try chromeSample(other: [chromeLeaf("90", "Guide B", "https://bookmarkbridge.example/guide#part")], removing: ["9"])
         let response = try await sendChrome(restored, to: model, installationID: identity)
@@ -3500,11 +3541,11 @@ final class BookmarkTests: XCTestCase {
         XCTAssertTrue(model.chrome.canPreview)
         await model.syncContentsSettled()
         XCTAssertNil(model.applyPlan)
-        XCTAssertNil(model.latestBackup, "Safari has not been read since pausing")
+        XCTAssertFalse(model.hasFreshReads, "Safari has not been read since pausing")
         await model.checkContentsWhilePaused()
         await model.syncContentsSettled()
         XCTAssertTrue(model.paused)
-        XCTAssertNotNil(model.latestBackup)
+        XCTAssertTrue(model.hasFreshReads)
         XCTAssertNotNil(model.applyPlan)
         let changes = try XCTUnwrap(model.recoveryIDChanges)
         XCTAssertEqual(Set(changes.map { "\($0.browser.rawValue):\($0.externalID):\($0.observed)" }), ["chrome:9:false", "chrome:90:true"])
