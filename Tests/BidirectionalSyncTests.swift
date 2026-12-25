@@ -946,7 +946,7 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertEqual(waiting.1.phase, .waitingForApproval)
         XCTAssertEqual(waiting.1.logEvent, .held(.reviewClosed))
 
-        let exported = try await reopened.exportBackup(pending.id, to: directory)
+        let exported = try await reopened.exportBackup(.beforeSync(pending.id), to: directory)
         let journal = try JSONDecoder().decode(ApplyPlan.self, from: Data(contentsOf: exported.appendingPathComponent("journal.json")))
         XCTAssertEqual(journal.sync?.chromePending?.title, command.title)
         XCTAssertEqual(journal.sync?.uncertainCreateAttempt?.phase, "create")
@@ -979,7 +979,7 @@ final class BidirectionalSyncTests: XCTestCase {
         try await establishBaseline(actor, chrome: chromeTree(extra: 12))
         let history = try await actor.applyState().1
         let run = try XCTUnwrap(history.first)
-        let full = try await actor.exportBackup(run.id, to: directory)
+        let full = try await actor.exportBackup(.beforeSync(run.id), to: directory)
         XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: full.path)),
                        ["safari.html", "chrome.html", "safari.json", "chrome.json", "journal.json"])
         for name in ["safari.html", "chrome.html"] {

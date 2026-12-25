@@ -52,7 +52,8 @@ The extension in a profile that is not chosen for sync does not keep a connectio
 The app reads profile names from `Local State` in Google Chrome's user data folder, `~/Library/Application Support/Google/Chrome`, and reads `Secure Preferences` and `Preferences` in each profile to see whether the extension is installed.
 It reads them again every 10 seconds until Chrome is connected, and after that about every two minutes and whenever the **Settings** page opens.
 When the files are missing or cannot be read, **Needs Your Attention** shows why. When no profile has the extension, both **Sync** and **Settings** show how to add it.
-If the app finds the extension beside the app or in a standard Homebrew location, you can use **Copy Path** or **Show in Finder**. Press Command-Shift-G in the folder picker and paste the copied path.
+Copy `chrome://extensions` from the instructions, open it in the profile you want to sync and enable **Developer mode**. Drag the **ChromeExtension** folder from BookmarkBridge onto the Extensions page.
+You can also use **Copy Path** or **Show in Finder** to locate the folder and choose **Load unpacked**. If you copied the path, press Command-Shift-G in the folder picker and paste it.
 
 The app pairs with the extension in the chosen profile by opening a page.
 It makes a one-time token and has Chrome open the extension's pairing page in that profile.
@@ -77,7 +78,7 @@ It appears when the app was opened from outside `Applications` or could not writ
 If Chrome policy restricts developer extensions or Native Messaging, check the settings with your administrator.
 
 After you close the Full Disk Access guide window, you can reopen it from the menu bar status line or from **Allow Access to Safari Bookmarks** in **Needs Your Attention** for as long as the Safari permission error remains.
-Within a few seconds of granting access, the guide window shows that access is confirmed, and the app reads Safari again.
+The guide checks for access as soon as you return to BookmarkBridge and every three seconds while the guide is open. When access is granted, the app reads Safari again.
 
 ### Several profiles
 
@@ -100,7 +101,7 @@ Update the app and the extension as in [Updating in the README](../README.md#upd
 If you installed with Homebrew, `brew upgrade` quits the running app, replaces the app in `/Applications/BookmarkBridge.app` and the extension in `$(brew --prefix)/share/bookmarkbridge/ChromeExtension` with the new version, and opens the app again.
 If you installed with install.sh, run the install.sh command again. install.sh quits the running app, replaces the app and the extension in `~/Applications/BookmarkBridge/` with the new version, and opens the app.
 With either method they stay in the same place, so the Chrome registration keeps working.
-macOS treats each build of an ad-hoc signed app as a different app, and the access granted to the previous version does not carry over to the new one, so grant Full Disk Access again after every update.
+The app uses ad hoc signing, so grant Full Disk Access again after updating. If BookmarkBridge has a previous Safari read, the guide shows how to renew access. Turn BookmarkBridge off and back on. If access still fails, remove the old entry with −, click **Copy App Path**, click + in System Settings, press Command-Shift-G and paste the path to add the current app.
 Reload the extension on `chrome://extensions` in the synced profile.
 
 If you move the app to another place under `Applications`, open it again there. The app points the Chrome registration to the moved app.
@@ -120,7 +121,7 @@ When updating from a version in which the app did not choose the Chrome profile,
 
 ### Menu bar
 
-The menu bar menu has a status line and four items: **Open BookmarkBridge**, **Sync Now**, **Pause Sync**, and **Quit**.
+The menu shows the status line, **Open BookmarkBridge**, **Sync Now** and **Quit**. Depending on the sync status, it also offers **Quit Safari…** and options to pause or resume sync.
 The status line shows only the most urgent matter.
 When something needs you, it shows that. Otherwise it shows whichever applies of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, **Will write to Safari when you quit it**, and **Synced · Last sync** with the time.
 **Last sync** is the last time the app confirmed that the items in scope matched. This time advances even when nothing changed. If some items could not be matched, the status line shows both the synced and unmatched counts.
@@ -137,7 +138,7 @@ The icon does not change in these cases.
 
 **Open BookmarkBridge** opens the **Sync** page.
 **Sync Now** reads Safari again and, when the extension is connected, starts a Chrome check right away. When it is not connected, syncing with Chrome waits for the extension's next check, within about 2 minutes. **Sync Now** is available only while sync is on.
-The third item reads **Pause Sync** once sync has started and **Resume Sync** while sync is paused, and flips the same switch as the **Sync** page. Before the first sync starts, the third item does not appear.
+After the first sync starts, **Pause Sync** appears and changes to **Resume Sync** while paused. It controls the same switch as the **Sync** page.
 
 ### The Sync page
 
@@ -191,7 +192,7 @@ The window switches between five pages in the sidebar and opens on the **Sync** 
 | Sync       | The status heading, the read status of both browsers, the main actions, **Needs Your Attention**, **Changes to Review**, and **Sync Scope**              |
 | Sync Scope | Item counts, the folder pairs that sync, the number of Chrome items saved only on this device, and **Left Out of Sync** (the list of exclusion rules and the **URL or Domain** field) |
 | Bookmarks  | The last successful read from each browser, with the original order and duplicates. **Show Differences Only** narrows it to the items that differ. You can delete, reorder, and move items, and make new folders |
-| History    | Two tabs: **Sync Log** and **Browser Changes**                                                                                             |
+| History    | **Sync Log**, **Browser Changes** and **Backups**                                                                                          |
 | Settings   | **Chrome Connection** and **Open at Login**                                                                                                |
 
 Values useful for troubleshooting appear in these places.
@@ -200,14 +201,14 @@ Values useful for troubleshooting appear in these places.
 - The extension installation ID: **Chrome Connection** on the **Settings** page
 - The operation ID for checking a creation: the sheet for checking a creation in Chrome, on the **Sync** page
 - The share of items a change affects: the contents sheet on the **Sync** page
-- Backup retention: the top of **Sync Log** on the **History** page
+- Backup retention appears under **Automatic Backups Before Sync** in the **Backups** tab of **History**.
 - ID differences from the baseline: the contents sheet for the contents made by **Check Current Contents** while paused
 
 ## Reading and comparing
 
 ### Reading Safari
 
-The app reads `~/Library/Safari/Bookmarks.plist` when it starts. While sync is not paused, it also reads the file about every two minutes and when the Mac wakes from sleep.
+Unless sync is paused, the app reads `~/Library/Safari/Bookmarks.plist` at startup, about every two minutes, and when the Mac wakes from sleep.
 You can read it again right away with **Sync Now** in the menu while sync is on, or with **Check Current Contents** on the **Sync** page while paused.
 The app compares the file's size, modification time, and file number before and after the read.
 When access is missing, the app shows it in the menu bar status line and in **Needs Your Attention**, and opens the guide window with the steps to grant access.
@@ -369,8 +370,8 @@ The plan's operation IDs, attempt record, findings, and pre-apply backup stay in
 The app can write below Safari Favorites and the Bookmarks Menu. The decision to enable writing is recorded in the [P3 verification results and go decision](p3-safari-plist-verification.md#p3-verification-with-real-data-and-go-decision).
 
 The app does not write to Safari while Safari is running.
-When an approved sync reaches the Safari step while Safari is running, it waits for Safari to quit. Meanwhile, the status line reads **Will write to Safari when you quit it**, and the short note says that quitting Safari writes the changes at once and sync continues.
-When the app notices that Safari quit, it reads Safari again and asks the extension to check, and writes to Safari once that check confirms Chrome has not changed. Without a connected extension, the write happens at the extension's next check, within about 2 minutes.
+When an approved sync is waiting for Safari to quit, choose **Quit Safari…** from the menu or the **Sync** page. Save any work in Safari and confirm with **Quit Safari** to request a normal quit. Choose **Keep Safari Open** to wait until you next quit Safari yourself.
+When Safari quits, BookmarkBridge clears the waiting message, reads Safari again and asks the extension to check Chrome. It writes to Safari once that check confirms Chrome has not changed. Without a connected extension, the write happens at the extension's next check, within about 2 minutes.
 After writing to Safari, the app asks the extension for the next check at once, and the changes to Chrome follow.
 
 When writing, the app copies the original plist to `~/Library/Application Support/BookmarkBridge/Safari Backups/`, then replaces the plist, saving the bookmarks and `Sync.Changes` in one step.
@@ -465,7 +466,7 @@ Before writing, the app copies the original plist into `Safari Backups/`. If the
 When the extension is connected, the app asks it to check Chrome right after the write.
 
 While Safari is running, the app leaves the file as it is and holds the edit, one at a time, inside the app. It does not report this as a failure.
-While the edit is held, the Safari pane shows below its header what will happen when you quit Safari (such as **Deletes “name” when you quit Safari.**) and a **Cancel Change** button, and the pane's tree shows Safari as it is now.
+The Safari pane describes the pending change and offers **Quit Safari…** and **Cancel Change**. It shows the original bookmarks until Safari actually quits.
 While the edit is held, neither browser can be edited. The app also makes no sync contents, no sync can be approved, and extension checks do not move sync forward.
 The status line reads **Will write to Safari when you quit it** while sync is on, and keeps showing its current state while paused or before the first sync starts.
 
@@ -558,7 +559,7 @@ To resume, turn the switch on or choose **Resume Sync** from the menu, and wait 
 The switch also appears while paused, so if you paused before the first sync, you can resume there too. After resuming, if the sync scope is not the current connection's, the first sync appears once both browsers are read.
 To read Chrome again and resume sync, Chrome must be open with the extension running.
 
-When the Mac wakes from sleep, the app stops comparing and reads Safari again.
+When the Mac wakes from sleep, the app stops comparing. It reads Safari again unless sync is paused.
 If sync is not paused and the extension is connected, the app asks it to check Chrome at once, and the extension reads the full tree again. When it is not connected, Chrome is read again on a bookmark change after waking or at the extension's next check, within about 2 minutes.
 When Safari access or the Native Host connection comes back, scheduled reads read both sides again.
 Once a fresh read confirms the result of the last operation, the running plan continues. Conflicts or writes whose results cannot be confirmed put it on hold.
@@ -567,6 +568,14 @@ Open at login is off by default. Place the app in a fixed location, then turn on
 The switch reflects the `SMAppService.mainApp` registration status. Only when macOS needs your approval, the app cannot be found, or registration fails, an explanation and **Open Login Items Settings** appear below the switch, where you can check the approval status.
 
 ## Recovering from a backup
+
+### Save the latest reads
+
+In **History**, open **Backups**, check both browsers’ read times and item counts, and click **Save a Copy…**. You can also do this in **Changes to Review** before starting the first sync. Both reads must be fresh. If **Check Current Contents** appears while sync is paused, click it to refresh both reads.
+
+Pausing sync also stops scheduled Safari reads. While paused, clicking **Save a Copy…** reads Safari again and cancels the export if that read fails. The copy uses the latest Chrome bookmarks received from the extension.
+
+The app captures both browsers’ bookmarks, including excluded items, before the destination picker opens. The app creates a dated folder containing `safari.html`, `chrome.html`, `safari.json` and `chrome.json`. These manual copies do not count toward the automatic backup limit.
 
 ### Backup retention
 
@@ -577,11 +586,11 @@ This limit applies to the SQLite snapshots. The plist from before each Safari wr
 
 ### Recovery steps
 
-On the **History** page, find the sync row for the version you want to recover.
-Each row shows counts by kind of change, and **Details** in the sheet that the row's **Show Details…** opens shows the time of the pre-apply read.
+Open **Backups** in **History**.
+**Automatic Backups Before Sync** lists the times of the pre-sync reads. Choose **Show Details…** to review the changes in a sync.
 
-1. Choose **Pause Sync** from the menu. Before importing, check the results of operations already sent and let any running plan finish. If you cannot tell whether an item was created, record your findings and close the plan for review.
-2. Click **Show Details…** on the sync row for the version to recover, click **Export Backup** in the sheet, and choose a location. The app makes a folder whose name starts with `BookmarkBridge-backup-` there and writes `safari.html` and `chrome.html` with each browser's full tree. The same folder also holds `journal.json`, `safari.json`, and `chrome.json`, with the full trees, item IDs, and plan details.
+1. Finish or cancel pending syncs and edits, then choose **Pause Sync**. Check the results of any operations already sent. If you cannot tell whether an item was created, record your findings and close the plan for review.
+2. For an automatic backup, click **Export Backup** next to the date you want. Choose where to save the same four files as a manual copy, plus the sync record in `journal.json`. If you already have a manual copy, you can use its folder directly.
 3. Import `safari.html` or `chrome.html` with the standard import of the browser you are recovering. The file holds the browser's full tree, and importing adds items, so sort out what to keep and remove duplicates in the browser.
 
 Do not replace Safari's `Bookmarks.plist` directly with a backup.
@@ -591,7 +600,7 @@ Do not replace Safari's `Bookmarks.plist` directly with a backup.
 Browsers can assign new IDs to items when importing, so review the sync contents before resuming.
 Even when a name and URL match, a changed ID can appear in the sync contents as a deletion and an addition.
 
-1. Keep sync paused, click **Read and Send to App** in the Chrome extension, then click **Check Current Contents** on the app's **Sync** page. The app reads Safari again and shows what would sync on resume. If a read needs confirmation, check how many items disappeared in **Needs Your Attention**, and if the cleanup was intended, click **Confirm Deletion and Save Backup Before Read**.
+1. Keep sync paused and choose **Review Before Resuming** in **History** → **Backups**. BookmarkBridge opens **Sync** and waits for new reads from both browsers before showing what would sync. Sync stays paused. If a read needs confirmation, check how many items disappeared in **Needs Your Attention**, and if the cleanup was intended, click **Confirm Deletion and Save Backup Before Read**.
 2. Click **Show Contents…** in **Contents to Sync When Resumed** to open a sheet, and review **ID Differences from the Baseline** and the changes to both browsers. If recovered items got new IDs and would cause changes you do not want, keep sync paused.
 3. **ID Differences from the Baseline** lists, for each item, the browser, title, ID, and URL, marked either **ID absent from baseline** or **Baseline ID missing from latest read**. An item with the same title and URL under both marks received a new ID on import, and is planned as a deletion and an addition in the other browser. There is no way to rebuild the sync baseline and pair items again from a first sync. After resuming, check contents with deletions in **Changes to Review** before approving them, and if they include deletions you did not intend, do not approve them and pause sync again.
 4. If the changes look right, turn the switch on or choose **Resume Sync** from the menu. If you closed a plan for review, review the contents the app makes again and click **Approve and Sync**.
