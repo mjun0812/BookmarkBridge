@@ -1,0 +1,14 @@
+{
+  "name": "bookmarkbridge-docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "rspress dev",
+    "build": "rspress build && node check-build.mjs",
+    "preview": "rspress preview"
+  },
+  "devDependencies": {
+    "@rspress/core": "2.2.0",
+    "github-slugger": "2.0.0"
+  }
+}

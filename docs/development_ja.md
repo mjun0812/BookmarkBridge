@@ -247,3 +247,18 @@ macOS、Safari、Chromeのバージョンと、再現の手順、期待した動
 文書を変えるときは日本語版を先に編集し、同じ変更で対応する英語版の `README.md` か `docs/` の文書を更新します。
 英語版は日本語版の翻訳として、見出し、段落、箇条書き、表を1対1で対応させます。
 アプリとChrome拡張の表示の文言を変えるときは、英語と日本語の両方を更新します。
+
+### ドキュメントサイトを確認する
+
+GitHub Pagesでは、RspressがREADMEとこのディレクトリのMarkdownから日英のサイトを生成します。利用者ガイドは見出しごとに分割します。章を追加したり順序を変えたりしたときは、`website/rspress.config.ts`のURL一覧も合わせて変更します。
+
+Node.js 24とnpmを使い、リポジトリ直下から次のコマンドを実行します。
+
+```sh
+cd website
+npm ci
+npm run build
+npm run preview
+```
+
+表示されたURLの`/BookmarkBridge/`で英語版、`/BookmarkBridge/ja/`で日本語版を確認できます。各言語の`llms.txt`はページ別のMarkdownへの索引で、`llms-full.txt`には全文が入ります。原稿やサイトの設定を変えたら再ビルドします。PRではビルドと生成物を検証し、mainへの反映後にGitHub Actionsが公開します。

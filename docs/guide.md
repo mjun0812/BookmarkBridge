@@ -534,7 +534,7 @@ An item deleted from both browsers does not appear in the first sync's contents 
 Right-clicking a root that syncs or an item below it shows **Don’t Sync**, also while **Show Differences Only** is on.
 The rules added this way also appear in the list of exclusion rules on the **Sync Scope** page. What each rule matches is described in [Kinds of rules](#kinds-of-rules).
 Right-clicking a row tagged **Not Synced** shows, in place of **Don’t Sync**, one item for each rule that leaves the row out, which removes that rule.
-On the item a rule matches it reads **Sync Again**, and on an item inside a matching folder it reads **Sync “<rule name>” Again**. Choosing the latter brings the whole folder back into sync.
+On the item a rule matches it reads **Sync Again**, and on an item inside a matching folder it reads **Sync “rule name” Again**. Choosing the latter brings the whole folder back into sync.
 
 **Don’t Sync** and **Sync Again** cannot be chosen in these cases.
 
