@@ -6,7 +6,7 @@ To get started, [install the app and allow Safari access](start.md), [connect Ch
 
 ## Check sync status
 
-Click the book icon in the menu bar to see the current status. If the icon changes to a warning sign, click the first line of the menu to see what needs attention.
+Click the bookmarks icon in the menu bar to see the current status. If the icon changes to a warning sign, click the first line of the menu to see what needs attention.
 
 | Status | What to do |
 | --- | --- |

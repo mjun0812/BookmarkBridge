@@ -11,7 +11,7 @@ The status line shows only the most urgent matter.
 When something needs you, it shows that. Otherwise it shows whichever applies of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, **Will write to Safari when you quit it**, and **Synced · Last sync** with the time.
 **Last sync** is the last time the app confirmed that the items in scope matched. This time advances even when nothing changed. If some items could not be matched, the status line shows both the synced and unmatched counts.
 
-When something needs you, the menu bar icon changes from a book to a warning sign. This includes the first sync awaiting approval and a change to Chrome’s sync folders that stopped sync.
+When something needs you, the menu bar icon changes from bookmarks to a warning sign. This includes the first sync awaiting approval and a change to Chrome’s sync folders that stopped sync.
 Clicking the status line then opens the **Sync** page, or the access guide window when Safari needs access.
 The icon does not change in these cases.
 
