@@ -2,11 +2,8 @@
 pageType: home
 hero:
   name: BookmarkBridge
-  text: Keep Safari and Chrome bookmarks in sync
-  tagline: Move folders and reorder bookmarks in either browser. BookmarkBridge compares, syncs, and backs up your bookmarks on your Mac.
-  image:
-    src: /sync-en.png
-    alt: Review changes and save a copy before the first sync
+  text: Sync bookmarks between Safari and Chrome
+  tagline: Edit in either browser. BookmarkBridge syncs and backs up your bookmarks locally on your Mac.
   actions:
     - text: Install
       link: ./start#installation
@@ -14,14 +11,17 @@ hero:
     - text: User guide
       link: ./guide/overview
       theme: alt
+diagram:
+  alt: Safari Favorites and the Chrome bookmarks bar showing the same bookmarks
+  folders: [Favorites, Bookmarks Bar]
 features:
   - title: Connect Chrome
-    details: Load the extension, choose a profile to sync, and troubleshoot connection issues.
+    details: Load the extension and choose a Chrome profile to sync.
     link: ./guide/chrome
   - title: Choose what to sync
-    details: Exclude folders, URLs, or domains while keeping the original bookmarks in your browser.
+    details: Leave out specific folders, URLs, or domains.
     link: ./guide/exclusions
   - title: Restore a backup
-    details: Export and import bookmarks saved before a sync, then review the changes before resuming.
+    details: Recover your bookmarks and review changes before resuming sync.
     link: ./guide/backups
 ---

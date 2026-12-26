@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@rspress/core": "2.2.0",
-    "github-slugger": "2.0.0"
+    "github-slugger": "2.0.0",
+    "lucide-react": "1.94.0"
   }
 }
