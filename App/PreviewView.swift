@@ -30,6 +30,16 @@ struct PreviewView: View {
     @State private var base = BrowserSource.safari
 
     var body: some View {
+        if #available(macOS 26.0, *) {
+            navigation
+                .containerBackground(.clear, for: .window)
+                .background(.regularMaterial)
+        } else {
+            navigation
+        }
+    }
+
+    private var navigation: some View {
         NavigationSplitView {
             List(WindowPage.allCases, id: \.self, selection: $model.page) { page in
                 Label(page.title, systemImage: page.icon)
@@ -144,6 +154,7 @@ private struct BookmarksPage: View {
             BrowserPane(model: model, source: .safari, diff: diff, base: base)
             BrowserPane(model: model, source: .chrome, diff: diff, base: base)
         }
+        .scrollContentBackground(.hidden)
     }
 }
 
@@ -1113,6 +1124,7 @@ private struct SyncPage: View {
 private struct SyncReview: View {
     @ObservedObject var model: PreviewModel
     let summary: SyncSummary
+    private var showsReviewActions: Bool { !model.paused && summary.hasChangeCounts }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1124,35 +1136,48 @@ private struct SyncReview: View {
                     Button("Review Choices (\(summary.conflicts))…") { model.openSheet(.choices) }
                 }
             }
-            GroupBox {
-                VStack(alignment: .leading, spacing: 12) {
-                    if summary.hasChangeCounts {
-                        DestinationCounts(summary: summary, alreadyInBoth: model.applyPlan?.sync?.initial == true ? summary.alreadyInBoth : nil)
-                    }
-                    if model.paused {
-                        HStack(spacing: 16) {
-                            if summary.conflicts > 0 { Label("Conflicts: \(summary.conflicts)", systemImage: "exclamationmark.triangle") }
-                            if summary.held > 0 { Label("Changes to fix: \(summary.held)", systemImage: "exclamationmark.triangle") }
-                        }.foregroundStyle(.orange)
-                    } else if summary.deletions > 0 {
-                        if model.deletesApproved {
-                            Label("Deletions approved", systemImage: "checkmark.circle").foregroundStyle(.green)
-                        } else if model.contentsChangedSinceReview {
-                            Label("The contents changed. Review them again.", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
-                        }
-                    }
-                    Divider()
-                    HStack {
-                        Button("Show Contents…") { model.openSheet(.contents) }
-                        if model.applyPlan?.sync?.initial == true, model.hasFreshReads {
-                            Button("Save a Copy…") { Task { await model.saveCopy() } }
-                                .disabled(model.paused && model.busyApplying)
-                        }
-                        Spacer()
-                        if !model.paused && summary.hasChangeCounts { reviewActions }
-                    }
+            if summary.hasChangeCounts {
+                GroupBox {
+                    DestinationCounts(summary: summary, alreadyInBoth: model.applyPlan?.sync?.initial == true ? summary.alreadyInBoth : nil)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(10)
                 }
-                .padding(10)
+            }
+            if model.paused {
+                HStack(spacing: 16) {
+                    if summary.conflicts > 0 { Label("Conflicts: \(summary.conflicts)", systemImage: "exclamationmark.triangle") }
+                    if summary.held > 0 { Label("Changes to fix: \(summary.held)", systemImage: "exclamationmark.triangle") }
+                }.foregroundStyle(.orange)
+            } else if summary.deletions > 0 {
+                if model.deletesApproved {
+                    Label("Deletions approved", systemImage: "checkmark.circle").foregroundStyle(.green)
+                } else if model.contentsChangedSinceReview {
+                    Label("The contents changed. Review them again.", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
+                }
+            }
+            if #available(macOS 26.0, *) {
+                actions
+                    .buttonStyle(.borderless)
+                    .padding(.leading, 16)
+                    .padding(.trailing, showsReviewActions ? 6 : 16)
+                    .padding(.vertical, 6)
+                    .glassEffect()
+            } else {
+                actions
+            }
+        }
+    }
+
+    private var actions: some View {
+        HStack(spacing: 16) {
+            Button("Show Contents…") { model.openSheet(.contents) }
+            if model.applyPlan?.sync?.initial == true, model.hasFreshReads {
+                Button("Save a Copy…") { Task { await model.saveCopy() } }
+                    .disabled(model.paused && model.busyApplying)
+            }
+            if showsReviewActions {
+                Spacer()
+                reviewActions
             }
         }
     }
@@ -1410,7 +1435,12 @@ private struct ScopeSummary: View {
                 HStack {
                     Text("Sync Scope").font(.title3.weight(.semibold))
                     Spacer()
-                    Button("Show Scope") { model.page = .scope }
+                    let showScope = Button("Show Scope") { model.page = .scope }
+                    if #available(macOS 26.0, *) {
+                        showScope.buttonStyle(.glass)
+                    } else {
+                        showScope
+                    }
                 }
             }
             if let counts {
