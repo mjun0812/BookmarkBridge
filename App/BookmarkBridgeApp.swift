@@ -17,8 +17,12 @@ struct BookmarkBridgeApp: App {
         MenuBarExtra {
             MenuContent(model: model)
         } label: {
-            // A menu bar extra draws a single symbol, so the warning symbol replaces the book while something needs the person.
-            Label("BookmarkBridge", systemImage: model.needsAttention ? "exclamationmark.triangle" : "book.closed")
+            // A menu bar extra draws a single symbol, so the warning symbol replaces the bookmarks while something needs the person.
+            Label {
+                Text("BookmarkBridge")
+            } icon: {
+                model.needsAttention ? Image(systemName: "exclamationmark.triangle") : Image(.menuBarIcon)
+            }
         }
         Window("BookmarkBridge", id: "preview") {
             // Leaves room for the sidebar at its widest beside both bookmark trees at their minimum width.

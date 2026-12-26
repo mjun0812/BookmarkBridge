@@ -49,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 
 ## Basic use
 
-Click the book icon in the menu bar to check sync status. If you see a warning sign, click the first line of the menu to see what needs attention.
+Click the bookmarks icon in the menu bar to check sync status. If you see a warning sign, click the first line of the menu to see what needs attention.
 
 The window switches between these five pages in the sidebar.
 
