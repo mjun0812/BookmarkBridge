@@ -2,7 +2,7 @@
 
 [English](README.md) · [ドキュメント](https://mjunya.com/BookmarkBridge/ja/) · [llms.txt](https://mjunya.com/BookmarkBridge/ja/llms.txt)
 
-BookmarkBridgeはSafariとChromeのブックマーク全体を双方向に同期するmacOSのメニューバーアプリです。
+BookmarkBridgeはSafariとChromeのブックマークを双方向に同期するmacOSのメニューバーアプリです。
 片方のブラウザでフォルダやブックマークを追加、更新、移動、並び替え、削除すると、その変更をもう一方のブラウザへ運びます。
 比較、バックアップ、同期はすべてMacの中で行います。
 
@@ -39,46 +39,17 @@ Homebrewを使わないときは、ターミナルで次のコマンドを実行
 curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | sh
 ```
 
-バージョンを指定するときは、リリースのタグを `BOOKMARKBRIDGE_VERSION` に付けます。
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | BOOKMARKBRIDGE_VERSION=v0.8.0 sh
-```
-
-スクリプトの中身を読んでから実行するときは、ファイルにダウンロードして読み、`sh` で実行します。
-
-```sh
-curl -fsSL -o install.sh https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh
-sh install.sh
-```
+[スクリプトの確認方法とバージョンの指定](docs/start_ja.md#インストールスクリプトのオプション)
 
 ## 最初の設定
 
-最初の設定ではSafariを読む権限を与え、Chromeの拡張とつなぎ、最初の同期の内容を確かめます。
-
-1. **フルディスクアクセスを許可します。** Homebrewで入れたときは、`/Applications/BookmarkBridge.app`を開きます。install.shで入れたときは、install.shがアプリを開きます。Safariを読めないと、フルディスクアクセスの案内ウィンドウが開きます。「フルディスクアクセスの設定を開く」を押し、一覧の`BookmarkBridge`をオンにします。一覧にない場合は、案内の「アプリのパスをコピー」を押します。設定の追加ボタン(+)を押し、Command-Shift-Gでパスを貼り付けてアプリを追加します。許可を確かめると、案内ウィンドウは自動で閉じます。表示が変わらなければ「BookmarkBridgeを再起動」を押します。
-2. **Chrome拡張を読み込みます。** BookmarkBridgeの「同期」か「設定」で`chrome://extensions`をコピーします。同期するChromeプロファイルのアドレスバーに貼り付けて開き、デベロッパーモードをオンにします。BookmarkBridgeに表示された`ChromeExtension`フォルダを拡張機能の画面にドラッグします。フォルダが表示されない場合は「パッケージ化されていない拡張機能を読み込む」を押します。Homebrewなら`brew --prefix`が示す場所の下の`share/bookmarkbridge/ChromeExtension`を、install.shなら`~/Applications/BookmarkBridge/ChromeExtension/`を選びます。
-3. **プロファイルとつなぎます。** メニューバーの本か注意の印から「BookmarkBridgeを開く」を選びます。アプリは拡張が入っているプロファイルを数秒で見つけます。1つだけなら、そのプロファイルにタブを開いて自動でつなぎ、タブを閉じます。2つ以上なら、「同期」のページの「確認が必要なこと」に並ぶ一覧から、同期するプロファイルの「このプロファイルと同期」を押します。「同期」のページの下部で、両ブラウザに ✓ と項目の数が出れば、つながっています。
-4. **最初の同期を始めます。** 両ブラウザを読み取ると、「同期」のページに「今回の変更」が出ます。同期前の両ブラウザのブックマークを手元に残したい場合は「コピーを保存…」を押します。「内容を見る…」で、Safariへの変更とChromeへの変更を確かめてから「同期を開始」を押します。押すまではどちらのブラウザにも書き込みません。同期しないフォルダがあれば、先に「ブックマーク」のページで右クリックして「同期しないようにする」を選びます。
-
-Chromeの同期を使わずにGoogleアカウントへサインインしている場合は、最初の同期の前に[Googleアカウントへ保存したブックマーク](docs/guide_ja.md#googleアカウントへ保存したブックマーク)を読んでください。
-つながらないときは、[つながらないとき](docs/guide_ja.md#つながらないとき)の手順で確かめてください。
-
-## 更新
-
-Homebrewで入れたときは `brew upgrade` で、install.shで入れたときはインストールと同じコマンドで更新します。
-アプリのデータと設定はそのまま残ります。
-更新のたびに、次の2つを行います。
-
-1. **フルディスクアクセスを許可し直します。** 案内の「フルディスクアクセスの設定を開く」を押し、一覧の`BookmarkBridge`をオフにしてからオンにします。まだ読めなければ、削除ボタン(−)で一覧から外し、初回と同じ手順で「アプリのパスをコピー」を使って追加し直します。BookmarkBridgeに戻るとすぐに許可を確認します。
-2. **Chrome拡張を再読み込みします。** 同期するプロファイルの `chrome://extensions` で、BookmarkBridge拡張の再読み込みボタンを押します。
+1. [Safariの読み取りを許可します](docs/start_ja.md#safariの読み取りを許可する)。アプリを開き、フルディスクアクセスでBookmarkBridgeをオンにします。
+2. [Chromeと接続します](docs/guide/chrome_ja.md)。同期するプロファイルの`chrome://extensions`から`ChromeExtension`フォルダを読み込みます。
+3. [最初の同期](docs/guide/first-sync_ja.md)で両方のブラウザへの変更を確認します。「同期を開始」を押すまで、同期による書き込みはありません。
 
 ## 基本の使い方
 
-アプリはメニューバーに常駐し、普段は同期の状態を1行で示します。
-メニューには状態の1行と、「BookmarkBridgeを開く」「今すぐ同期」「同期を一時停止」「終了」があります。Safariへの書き込みが終了待ちのときは「Safariを終了…」も表示します。
-一時停止中は「同期を一時停止」が「同期を再開」になります。
-対応の要る事柄があると、メニューバーのアイコンが本から注意の印に変わり、状態の1行を押すと「同期」のページが開きます。
+メニューバーの本のアイコンで同期の状態を確認します。注意の印が出たら、メニューの先頭の行を押して対応が必要な項目を開きます。
 
 ウィンドウはサイドバーで次の5つのページを切り替えます。
 
@@ -90,24 +61,11 @@ Homebrewで入れたときは `brew upgrade` で、install.shで入れたとき�
 | 履歴         | 同期ログ、ブラウザの変化、バックアップの保存と復旧手順                                                       |
 | 設定         | Chromeとの接続(プロファイルの選び直し)、「ログイン時に起動」                                                 |
 
-画面と同期の規則の詳しい説明は、[利用者ガイド](docs/guide_ja.md)にまとめています。
+[利用者ガイド](docs/guide_ja.md) · [同期が進まないとき](docs/guide/troubleshooting_ja.md) · [バックアップの保存](docs/guide/backups_ja.md) · [復旧の手順](docs/guide/restore_ja.md)
 
-## 同期の決まり
+## 更新
 
-**Safariへの書き込みはSafariの終了を待ちます。** 今すぐ反映したいときは、Safariでの作業を保存し、メニューか「同期」のページで「Safariを終了…」を押して確認します。次に自分でSafariを終了するまで待つこともできます。
-
-**承認の要る変更があります。** 最初の同期の後は削除と競合を含まない少数の変更を自動で反映します。競合、削除、大量の変更は、「同期」のページで内容を確かめて「承認して同期」を押すまで書き込みません。
-
-**同期前にバックアップを取ります。** 「履歴」の「バックアップ」では、同期前の自動バックアップを日時で選んで書き出せます。最新の読み取り結果も「コピーを保存…」で保存できます。復旧にはブラウザの標準インポートを使います。[バックアップからの手動復旧](docs/guide_ja.md#バックアップからの手動復旧)に手順があります。
-
-## アンインストール
-
-1. 「設定」のページで「ログイン時に起動」をオフにし、BookmarkBridgeを終了します。
-2. Chromeの `chrome://extensions` からBookmarkBridge拡張を削除します。
-3. Homebrewで入れたときは、`brew uninstall --cask --zap mjun0812/tap/bookmarkbridge` を実行します。アプリと拡張に加えて、同期の記録とバックアップも消えるので、要るバックアップは先に書き出します。install.shで入れたときは、`~/Applications/BookmarkBridge/` を削除し、[データの保存先](docs/guide_ja.md#データの保存先)にあるファイルを消します。
-4. システム設定で、BookmarkBridgeのフルディスクアクセスを取り消します。
-
-アプリで反映したブックマークはそのままブラウザに残ります。
+[更新とアンインストール](docs/guide/update_ja.md)でインストール方法ごとの手順を確認します。更新後はフルディスクアクセスの再許可とChrome拡張の再読み込みが必要です。
 
 ## 開発
 

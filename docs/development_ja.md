@@ -3,7 +3,7 @@
 [English](development.md)
 
 この文書はBookmarkBridgeを開発する人に向けて、ソースからのビルド、テストの実行、検証用の環境の作り方、リリースの手順、ドキュメントの更新の約束をまとめます。
-リリースしたアプリのインストールの手順は[README](../README_ja.md#インストール)に、画面と同期の規則は[利用者ガイド](guide_ja.md)にあります。
+配布版を使う場合は[インストール](start_ja.md)、日常の操作は[利用者ガイド](guide_ja.md)を参照してください。
 
 ## 構成
 
@@ -53,7 +53,7 @@ Homebrewはアプリを開かないので、`/Applications/BookmarkBridge.app` �
 
 ローカル開発用のアドホック署名でビルドし、アプリにバージョンは入りません。
 Xcodeで `BookmarkBridge.xcodeproj` を開き、共有スキーム `BookmarkBridge` を実行してもビルドできます。ただし、上のコマンドは `xcodebuild` の出力先を前提にしています。
-最初の設定は[README](../README_ja.md#最初の設定)の手順で行い、Chrome拡張にはリポジトリの `ChromeExtension/` を読み込みます。
+初期設定は[Safariの読み取りを許可する](start_ja.md#safariの読み取りを許可する)から始めます。[Chromeとの接続](guide/chrome_ja.md)ではリポジトリの`ChromeExtension/`を読み込みます。
 
 ## 開発用のビルドとChromeの登録
 
@@ -250,7 +250,7 @@ macOS、Safari、Chromeのバージョンと、再現の手順、期待した動
 
 ### ドキュメントサイトを確認する
 
-GitHub Pagesでは、RspressがREADMEとこのディレクトリのMarkdownから日英のサイトを生成します。利用者ガイドは見出しごとに分割します。章を追加したり順序を変えたりしたときは、`website/rspress.config.ts`のURL一覧も合わせて変更します。
+Rspressは`docs/`のMarkdownから日英のサイトを生成します。利用者向けの記事は1ページずつ、同じ名前の`*_ja.md`と`*.md`に書き、先頭の見出しをページ名にします。ページを追加したら`website/rspress.config.ts`で表示するグループと順序を指定します。別のページへはGitHubでも開ける相対リンクを使います。
 
 Node.js 24とnpmを使い、リポジトリ直下から次のコマンドを実行します。
 

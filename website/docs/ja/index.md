@@ -6,7 +6,7 @@ hero:
   tagline: どちらのブラウザで編集しても、もう一方に反映。同期もバックアップもMacの中で完結します。
   actions:
     - text: インストール
-      link: ./start#インストール
+      link: ./start
       theme: brand
     - text: 利用者ガイド
       link: ./guide/overview
@@ -22,6 +22,6 @@ features:
     details: フォルダ、URL、ドメインを指定して同期から除外します。
     link: ./guide/exclusions
   - title: バックアップから戻す
-    details: 同期前の内容を復元し、再開する前に変更を確認します。
-    link: ./guide/backups
+    details: 同期を止め、保存したブックマークをブラウザに取り込みます。
+    link: ./guide/restore
 ---
