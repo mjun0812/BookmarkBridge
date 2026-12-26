@@ -1,7 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { defineConfig } from '@rspress/core'
-import { slug } from 'github-slugger'
 
 const repo = 'https://github.com/mjun0812/BookmarkBridge'
 const locales = [
@@ -12,75 +11,74 @@ const locales = [
 function documents(lang: string) {
   const ja = lang === 'ja'
   const prefix = ja ? '/ja' : ''
-  function read(file: string) {
-    const source = readFileSync(resolve('..', file + (ja ? '_ja.md' : '.md')), 'utf8')
-    // Rspress provides a language switcher for the current page.
-    return source.replace(/^\[(English|日本語|Japanese)\]\(.*$/m, '')
+  const pages: { routePath: string, content: string }[] = []
+
+  function route(file: string) {
+    return prefix + '/' + (file === 'guide' ? 'guide/overview' : file)
   }
 
-  // Each guide chapter gets the same URL in both languages, even when its heading changes.
-  const routes = ['guide/overview', 'guide/chrome', 'guide/window', 'guide/reading', 'guide/sync',
-    'guide/exclusions', 'guide/editing', 'guide/pause', 'guide/backups', 'guide/history', 'guide/storage']
-  const [intro, ...chapters] = read('docs/guide').split(/^## /m)
-  if (chapters.length !== routes.length) throw new Error('Update the guide routes to match the chapter headings')
-  const anchors = new Map<string, string>()
-  const guide = chapters.map((chapter, i) => {
-    const route = routes[i]
-    const text = chapter.split('\n', 1)[0]
-    anchors.set(slug(text), route)
-    for (const [, heading] of chapter.matchAll(/^### (.+)$/gm)) {
-      const hash = slug(heading)
-      anchors.set(hash, route + '#' + hash)
-    }
-    const content = i === 0 ? intro + '## ' + chapter : ('# ' + chapter).replace(/^### /gm, '## ')
-    return { file: 'docs/guide', route, text: i === 0 ? (ja ? '利用者ガイド' : 'User guide') : text, content }
-  })
-
-  const contents = guide.slice(1).map(({ route, text }) => '- [' + text + '](' + prefix + '/' + route + ')')
-  guide[0].content += '\n## ' + (ja ? 'このガイドの内容' : 'In this guide') + '\n\n' + contents.join('\n')
-
-  function page(file: string, text: string, route = file.replace(/^docs\//, '')) {
-    return { file, route, text, content: read(file) }
-  }
-  const start = page('README', ja ? 'インストールと初期設定' : 'Installation and setup', 'start')
-  const development = [
-    page('docs/development', ja ? '開発と検証' : 'Development and testing'),
-    page('docs/p0', ja ? '初期の技術検証' : 'Early experiments'),
-    page('docs/p3-safari-writer', ja ? 'Safariへの書き込み' : 'Safari writer'),
-    page('docs/p3-safari-plist-verification', ja ? 'plist書き戻しの検証' : 'Plist verification'),
-    page('docs/adr/006-safari-plist-writer', ja ? '設計判断の記録' : 'Design decision'),
-  ]
-
-  // Resolve GitHub's relative links against the original file, including links between guide chapters.
-  function link(file: string, href: string) {
-    const [path, hash] = href.split('#')
-    const target = path ? join(dirname(file), path) : file + '.md'
-    if (!target.endsWith('.md')) return repo + '/blob/main/' + target
-    const base = target.replace(/(_ja)?\.md$/, '').replace(/^docs\//, '').replace(/^README$/, 'start')
-    if (base === 'guide') {
-      const route = hash ? anchors.get(hash) : routes[0]
-      if (!route) throw new Error('Missing guide heading: ' + href)
-      return prefix + '/' + route
-    }
-    return prefix + '/' + base + (hash ? '#' + hash : '')
+  function page(file: string, label?: string) {
+    const link = route(file)
+    const source = readFileSync(resolve('../docs', file + (ja ? '_ja.md' : '.md')), 'utf8')
+    const content = source
+      .replace(/^\[(English|日本語|Japanese)\]\(.*$/m, '')
+      .replace(/\]\((?!https?:|\/|#)([^)]+)\)/g, (_, href) => {
+        const [path, hash] = href.split('#')
+        const target = join(dirname(file), path)
+        if (!target.endsWith('.md')) return '](' + repo + '/blob/main/' + join('docs', target) + ')'
+        return '](' + route(target.replace(/(_ja)?\.md$/, '')) + (hash ? '#' + hash : '') + ')'
+      })
+    pages.push({ routePath: link, content })
+    return { link, text: label ?? source.split('\n', 1)[0].slice(2) }
   }
 
-  const pages = [start, ...guide, ...development]
-    .map(({ file, route, content }) => ({
-      routePath: prefix + '/' + route,
-      content: content.replace(/\]\((?!https?:|\/)([^)]+)\)/g, (_, href) => '](' + link(file, href) + ')'),
-    }))
-  const item = ({ route, text }: { route: string, text: string }) => ({ text, link: prefix + '/' + route })
-  const nav = [item(start), { ...item(guide[0]), activeMatch: prefix + '/guide/' }, {
-    text: ja ? '開発' : 'Development', link: prefix + '/development',
-    activeMatch: prefix + '/(development|p0|p3-|adr/)',
-  }]
-  const sidebar = { [prefix + '/']: [
-    item(start),
-    { text: ja ? '使い方' : 'Using BookmarkBridge', items: guide.map(item) },
-    { text: ja ? '開発資料' : 'Developer resources', items: development.map(item) },
-  ] }
-  return { pages, nav: nav.map(item => ({ ...item, position: 'left' as const })), sidebar }
+  const start = {
+    text: ja ? 'はじめに' : 'Get started',
+    items: [page('start'), page('guide/chrome'), page('guide/first-sync')],
+  }
+  const guide = {
+    text: ja ? '使い方' : 'User guide',
+    items: [
+      page('guide'), page('guide/sync'), page('guide/exclusions'),
+      page('guide/editing'), page('guide/pause'), page('guide/history'),
+    ],
+  }
+  const help = {
+    text: ja ? '困ったとき' : 'Help',
+    items: [
+      page('guide/troubleshooting'), page('guide/backups'), page('guide/restore'), page('guide/update'),
+    ],
+  }
+  const reference = {
+    text: ja ? '詳細資料' : 'Reference',
+    collapsed: true,
+    items: [
+      page('guide/window'), page('guide/reading'), page('guide/rules'),
+      page('guide/connection'), page('guide/storage'),
+    ],
+  }
+  const development = {
+    text: ja ? '開発' : 'Development',
+    items: [
+      page('development'),
+      page('p0', ja ? '初期の技術検証' : 'Early experiments'),
+      page('p3-safari-writer', ja ? 'Safariへの書き込み' : 'Safari writer'),
+      page('p3-safari-plist-verification', ja ? 'plist書き戻しの検証' : 'Plist verification'),
+      page('adr/006-safari-plist-writer', ja ? '設計判断の記録' : 'Design decision'),
+    ],
+  }
+
+  // Rspress also uses activeMatch to group the pages in llms.txt.
+  const usage = { ...guide, items: [...guide.items, ...reference.items] }
+  const nav = [start, usage, help, development].map(({ text, items }) => ({
+    text, link: items[0].link, position: 'left' as const,
+    activeMatch: items.map(item => item.link).join('|'),
+  }))
+  const sidebar = {
+    [prefix + '/']: [start, guide, help, reference],
+    ...Object.fromEntries(development.items.map(({ link }) => [link, [development]])),
+  }
+  return { pages, nav, sidebar }
 }
 
 const site = locales.map(locale => ({ ...locale, ...documents(locale.lang) }))

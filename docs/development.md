@@ -3,7 +3,7 @@
 [日本語](development_ja.md)
 
 This document is for people developing BookmarkBridge, and covers building from source, running the tests, setting up test environments, making a release, and the rules for updating documentation.
-See the [README](../README.md#installation) for installing a released app, and the [user guide](guide.md) for the app window and the sync rules.
+For a released build, see [Installation](start.md). For everyday tasks, see the [user guide](guide.md).
 
 ## Project layout
 
@@ -53,7 +53,7 @@ Homebrew does not open the app, so open `/Applications/BookmarkBridge.app` once.
 
 The build uses ad-hoc signing for local development, and the app has no version.
 You can also build it by opening `BookmarkBridge.xcodeproj` in Xcode and running the shared `BookmarkBridge` scheme. The commands above, however, assume the `xcodebuild` output directory.
-Follow [Getting started](../README.md#getting-started) in the README for setup, and load the repository's `ChromeExtension/` folder as the Chrome extension.
+Start with [Safari access](start.md#allow-access-to-safari-bookmarks). When [connecting Chrome](guide/chrome.md), load the repository’s `ChromeExtension/` folder.
 
 ## Development builds and Chrome registration
 
@@ -251,7 +251,7 @@ When changing text in the app or the Chrome extension, update both the English a
 
 ### Preview the documentation site
 
-Rspress builds the English and Japanese GitHub Pages site from the READMEs and the Markdown files in this directory. It splits the user guide into chapters. When adding or reordering chapters, update the routes in `website/rspress.config.ts` to match.
+Rspress builds both languages of the GitHub Pages site from Markdown in `docs/`. Write each user-facing page as a matching pair of `*_ja.md` and `*.md` files. The first heading supplies the page title. Add new pages to the appropriate group in `website/rspress.config.ts` in reading order. Use relative links to other documents so they also work on GitHub.
 
 With Node.js 24 and npm, run these commands from the repository root.
 

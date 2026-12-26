@@ -6,7 +6,7 @@ hero:
   tagline: Edit in either browser. BookmarkBridge syncs and backs up your bookmarks locally on your Mac.
   actions:
     - text: Install
-      link: ./start#installation
+      link: ./start
       theme: brand
     - text: User guide
       link: ./guide/overview
@@ -22,6 +22,6 @@ features:
     details: Leave out specific folders, URLs, or domains.
     link: ./guide/exclusions
   - title: Restore a backup
-    details: Recover your bookmarks and review changes before resuming sync.
-    link: ./guide/backups
+    details: Pause sync and import saved bookmarks into your browser.
+    link: ./guide/restore
 ---
