@@ -80,7 +80,7 @@ function documents(lang: string) {
     { text: ja ? '使い方' : 'Using BookmarkBridge', items: guide.map(item) },
     { text: ja ? '開発資料' : 'Developer resources', items: development.map(item) },
   ] }
-  return { pages, nav, sidebar }
+  return { pages, nav: nav.map(item => ({ ...item, position: 'left' as const })), sidebar }
 }
 
 const site = locales.map(locale => ({ ...locale, ...documents(locale.lang) }))
@@ -109,6 +109,7 @@ export default defineConfig({
   },
   plugins: [{ name: 'repository-docs', addPages: () => site.flatMap(locale => locale.pages) }],
   themeConfig: {
+    darkMode: 'light',
     locales: site.map(({ pages, ...locale }) => locale),
     socialLinks: [{ icon: 'github', mode: 'link', content: repo }],
     llmsUI: { placement: 'outline', viewOptions: ['markdownLink', 'viewMarkdown'] },

@@ -3,10 +3,7 @@ pageType: home
 hero:
   name: BookmarkBridge
   text: SafariとChromeのブックマークを同期
-  tagline: フォルダの移動も、並べ替えも、どちらのブラウザからでも。比較と同期、バックアップはすべてMacの中で完結します。
-  image:
-    src: /sync-ja.png
-    alt: 初回同期の前に変更を確認し、コピーを保存できる同期画面
+  tagline: どちらのブラウザで編集しても、もう一方に反映。同期もバックアップもMacの中で完結します。
   actions:
     - text: インストール
       link: ./start#インストール
@@ -14,14 +11,17 @@ hero:
     - text: 利用者ガイド
       link: ./guide/overview
       theme: alt
+diagram:
+  alt: Safariのお気に入りとChromeのブックマークバーに同じブックマークが並ぶ様子
+  folders: [お気に入り, ブックマークバー]
 features:
   - title: Chromeと接続する
-    details: 拡張機能を読み込み、同期するプロファイルを選びます。つながらないときの確認方法も紹介します。
+    details: 拡張機能を読み込み、同期するプロファイルを選びます。
     link: ./guide/chrome
   - title: 同期の範囲を決める
-    details: 同期したくないフォルダ、URL、ドメインを除外します。元のブックマークはブラウザに残ります。
+    details: フォルダ、URL、ドメインを指定して同期から除外します。
     link: ./guide/exclusions
   - title: バックアップから戻す
-    details: 同期前に保存したブックマークを書き出して復旧し、再開する前に変更を確認します。
+    details: 同期前の内容を復元し、再開する前に変更を確認します。
     link: ./guide/backups
 ---
