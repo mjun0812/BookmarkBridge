@@ -1,16 +1,13 @@
 <div align="center">
   <h1><img src="website/docs/public/bookmark.svg" alt="アプリアイコン" width="40" height="40" align="top" hspace="6">BookmarkBridge</h1>
 
-  <p><strong>Safariで保存。Chromeで開く。</strong></p>
-
   <p>
-    <a href="https://github.com/mjun0812/BookmarkBridge/releases/latest"><img src="https://shieldcn.dev/github/release/mjun0812/BookmarkBridge.svg?variant=secondary&size=xs" alt="最新リリース"></a>
-    <a href="https://github.com/mjun0812/BookmarkBridge/actions/workflows/ci.yml"><img src="https://shieldcn.dev/github/ci/mjun0812/BookmarkBridge.svg?workflow=ci.yml&branch=main&variant=secondary&size=xs" alt="mainのCI"></a>
-    <a href="LICENSE"><img src="https://shieldcn.dev/github/license/mjun0812/BookmarkBridge.svg?variant=secondary&size=xs&logo=false" alt="MITライセンス"></a>
-    <br>
-    <a href="#動作環境"><img src="https://shieldcn.dev/badge/macOS%2014%2B-000000.svg?size=xs&logo=apple&logoColor=white" alt="macOS 14以降"></a>
-    <a href="docs/start_ja.md#safariの読み取りを許可する"><img src="https://shieldcn.dev/badge/Safari-1a5fe0.svg?size=xs&logo=safari&logoColor=white&valueColor=white" alt="Safariの読み取りを許可する"></a>
-    <a href="docs/guide/chrome_ja.md"><img src="https://shieldcn.dev/badge/Chrome%20134%2B-f2a11c.svg?size=xs&logo=googlechrome" alt="Chrome 134以降と接続する"></a>
+    <a href="https://github.com/mjun0812/BookmarkBridge/releases/latest"><img src="https://shieldcn.dev/github/release/mjun0812/BookmarkBridge.svg?variant=secondary&size=xs" width="19%" height="32" alt="最新リリース"></a>
+    <a href="https://github.com/mjun0812/BookmarkBridge/actions/workflows/ci.yml"><img src="https://shieldcn.dev/github/ci/mjun0812/BookmarkBridge.svg?workflow=ci.yml&branch=main&variant=secondary&size=xs" width="14%" height="32" alt="mainのCI"></a>
+    <a href="LICENSE"><img src="https://shieldcn.dev/github/license/mjun0812/BookmarkBridge.svg?variant=secondary&size=xs&logo=false" width="14%" height="32" alt="MITライセンス"></a>
+    <a href="#動作環境"><img src="https://shieldcn.dev/badge/macOS%2014%2B-000000.svg?size=xs&logo=apple&logoColor=white" width="16%" height="32" alt="macOS 14以降"></a>
+    <a href="docs/start_ja.md#safariの読み取りを許可する"><img src="https://shieldcn.dev/badge/Safari-1a5fe0.svg?size=xs&logo=safari&logoColor=white&valueColor=white" width="11%" height="32" alt="Safariの読み取りを許可する"></a>
+    <a href="docs/guide/chrome_ja.md"><img src="https://shieldcn.dev/badge/Chrome%20134%2B-f2a11c.svg?size=xs&logo=googlechrome" width="18%" height="32" alt="Chrome 134以降と接続する"></a>
   </p>
 
   <p>
