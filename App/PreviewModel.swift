@@ -2025,7 +2025,7 @@ final class PreviewModel: ObservableObject {
         }
         guard let snapshot = state.observation?.current, browser == .safari || (chromeConnection != nil && chrome.canPreview) else {
             return browser == .safari ? String(localized: "Safari bookmarks can be changed once Safari is read.")
-                : String(localized: "Chrome is not connected. Open Chrome with the extension running, then try again.")
+                : String(localized: "Open Chrome with the extension enabled to reconnect.")
         }
         do { _ = try SyncRoot.nodes(in: snapshot) } catch { return error.localizedDescription }
         return nil

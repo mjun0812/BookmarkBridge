@@ -9,7 +9,7 @@ Commands already sent can still run after the pause, so check the **History** pa
 ## Preview changes before resuming
 
 While paused, **Check Current Contents** on the **Sync** page reads Safari again. **Contents to Sync When Resumed** shows change counts for each browser. If conflicts or changes to fix prevent those counts from being calculated, it shows the number of each issue instead.
-**Show Contents…** lists the changes and their scale. You can check ID differences from the baseline even when change counts are unavailable. These contents cannot be approved, and the sheet has no buttons for choosing conflicts.
+**Details…** lists the changes and their scale. You can check ID differences from the baseline even when change counts are unavailable. These contents cannot be approved, and the sheet has no buttons for choosing conflicts.
 Pausing marks the Chrome read as stale, so until the next read arrives, the page says it is waiting below the heading. When the extension is connected, clicking **Check Current Contents** makes the app ask it to check Chrome at once, so the read arrives within seconds; otherwise it arrives at the extension's next check, within about 2 minutes.
 
 To resume, turn the switch on or choose **Resume Sync** from the menu, and wait for both browsers to be read. When the extension is connected, the app asks it to check Chrome at once.
@@ -26,4 +26,4 @@ Once a fresh read confirms the result of the last operation, the running plan co
 ## Open at login
 
 Open at login is off by default. Place the app in a fixed location, then turn on **Open at Login** on the **Settings** page.
-The switch reflects the `SMAppService.mainApp` registration status. Only when macOS needs your approval, the app cannot be found, or registration fails, an explanation and **Open Login Items Settings** appear below the switch, where you can check the approval status.
+The switch reflects the `SMAppService.mainApp` registration status. Only when macOS needs your approval, the app cannot be found, or registration fails, an explanation and **Login Items…** appear below the switch, where you can check the approval status.

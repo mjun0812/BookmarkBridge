@@ -57,7 +57,7 @@ The window switches between these five pages in the sidebar.
 | ---------- | ---------------------------------------------------------------------------------------------------------- |
 | Sync       | The current status, the read status of both browsers, changes to review and sync scope, starting and approving syncs, and pausing |
 | Sync Scope | The folder pairs that sync and their counts, and the list of exclusion rules where you add more            |
-| Bookmarks  | Both browsers' trees. **Show Differences Only** narrows them to the items that differ. Right-click to delete or leave out items, and drag to move them |
+| Bookmarks  | Both browsers' trees. **Differences Only** narrows them to the items that differ. Right-click to delete or leave out items, and drag to move them |
 | History    | Sync log, browser changes, backups and recovery instructions                                               |
 | Settings   | Appearance, the Chrome connection (to choose another profile), and **Open at Login**                       |
 

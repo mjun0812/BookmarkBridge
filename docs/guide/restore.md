@@ -20,7 +20,7 @@ Compare imported and existing items. Decide which ones to keep and remove duplic
 
 1. Stay paused. In **History**, open **Backups** and click **Review Before Resuming**. In v0.8.0, click **Read and Send to App** in the Chrome extension, then **Check Current Contents** on **Sync**.
 2. If items disappeared, [check the counts](reading.md#when-many-bookmarks-disappear). Click **Confirm Deletion and Save Backup Before Read** only if the cleanup was intentional.
-3. Open **Show Contents…** under **Contents to Sync When Resumed**. Check **ID Differences from the Baseline** and the changes planned for each browser.
+3. Open **Details…** under **Contents to Sync When Resumed**. Check **ID Differences from the Baseline** and the changes planned for each browser.
 
 If importing assigned a new ID, the same title and URL appear under both **ID absent from baseline** and **Baseline ID missing from latest read**. The other browser would see a deletion and an addition. Stay paused if any changes are unexpected. There is no command to reset the baseline and pair everything from scratch.
 

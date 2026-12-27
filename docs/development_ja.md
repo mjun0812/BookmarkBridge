@@ -219,7 +219,7 @@ Safariへの書き込みの設計の判断は[ADR 006](adr/006-safari-plist-writ
    scripts/verify-app.sh start .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
    ```
 
-2. メニューバーの注意の印から「BookmarkBridgeを開く」を選びます。「同期」のページで「今回の変更」の「内容を見る…」を開きます。「同期の範囲」で同期対象62件、ルールで除外0件、対応付け待ち3件を確認し、「項目を見る…」で3件の内訳を確認します。「範囲を見る」でフォルダの組を確認し、「同期」のページに戻って「同期を開始」を押すと「自動同期」のスイッチが出ます。
+2. メニューバーの注意の印から「BookmarkBridgeを開く」を選びます。「同期」のページで「今回の変更」の「詳細…」を開きます。「同期の範囲」で同期対象62件、ルールで除外0件、対応付け待ち3件を確認し、「項目を見る…」で3件の内訳を確認します。「範囲を見る」でフォルダの組を確認し、「同期」のページに戻って「同期を開始」を押すと「自動同期」のスイッチが出ます。
 3. `scripts/verify-app.sh chrome Tests/Fixtures/verify-chrome-baseline.json --poll` を実行します。応答の `syncPhase` が `synced` になり、最初の同期が完了します。
 4. `scripts/verify-app.sh safari Tests/Fixtures/verify-safari-changed.plist`と`scripts/verify-app.sh chrome Tests/Fixtures/verify-chrome-changed.json --poll`を実行します。「確認が必要なこと」に、6種類の競合が各1件と表示されます。
 5. 競合の「選ぶ…」でシートを開き、すべて「Chromeを採用」を選びます。「今回の変更」でSafariから3件、Chromeから1件の削除を確認します。「削除する4件を確認…」でチェックを入れて「完了」を押し、「承認して同期」を押すと、「同期しています…」になります。承認した同期は拡張の確認(`--poll`)で進むので、この後は`--poll`を付けて送りません。

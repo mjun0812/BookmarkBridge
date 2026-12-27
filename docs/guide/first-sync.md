@@ -20,7 +20,7 @@ Sync covers these two folder pairs and all their subfolders. It excludes Reading
 1. Check the Safari and Chrome item counts on **Sync**. If the Chrome count is missing, [check the connection](chrome.md).
 2. To skip a folder, right-click it in **Bookmarks** and choose **Don’t Sync**. You can also [exclude URLs or domains](exclusions.md).
 3. Return to **Sync**. If **Needs Your Attention** lists [conflicts](sync.md#resolve-conflicts), choose which version to keep.
-4. Click **Show Contents…** under **Changes to Review**. In v0.8.0, open it from **Review the first sync** under **Needs Your Attention**.
+4. Click **Details…** under **Changes to Review**. In v0.8.0, open it from **Review the first sync** under **Needs Your Attention**.
 5. Check what will be added or changed in each browser and where it will go.
 
 If **Save a Copy…** is available, you can [save both browsers’ bookmarks](backups.md) here. In v0.8.0 you can export the automatic pre-sync backup afterward.
