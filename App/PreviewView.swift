@@ -25,6 +25,7 @@ private extension WindowPage {
 
 struct PreviewView: View {
     @ObservedObject var model: PreviewModel
+    @Binding var appearance: AppAppearance
     // Kept here so the comparison settings survive switching to another page and back.
     @State private var differencesOnly = false
     @State private var base = BrowserSource.safari
@@ -33,7 +34,9 @@ struct PreviewView: View {
         if #available(macOS 26.0, *) {
             navigation
                 .containerBackground(.clear, for: .window)
+                // A second blur softens edges behind the window. A thicker material alone mostly dims them.
                 .background(.thickMaterial)
+                .background(.ultraThinMaterial)
         } else {
             navigation
         }
@@ -53,7 +56,7 @@ struct PreviewView: View {
                 case .scope: SyncScopePage(model: model)
                 case .bookmarks: BookmarksPage(model: model, differencesOnly: $differencesOnly, base: $base)
                 case .history: HistoryPage(model: model)
-                case .settings: SettingsPage(model: model)
+                case .settings: SettingsPage(model: model, appearance: $appearance)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -1668,9 +1671,18 @@ private struct SyncSheetView: View {
 
 private struct SettingsPage: View {
     @ObservedObject var model: PreviewModel
+    @Binding var appearance: AppAppearance
 
     var body: some View {
         Form {
+            Section {
+                Picker("Appearance", selection: $appearance) {
+                    Text("Match System").tag(AppAppearance.system)
+                    Text("Light").tag(AppAppearance.light)
+                    Text("Dark").tag(AppAppearance.dark)
+                }
+                .pickerStyle(.segmented)
+            }
             Section("Chrome Connection") {
                 switch model.chromeProfiles {
                 case .unread:

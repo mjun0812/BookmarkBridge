@@ -59,7 +59,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 | 同期の範囲   | 同期するフォルダの組と件数、除外ルールの一覧と追加                                                           |
 | ブックマーク | 両ブラウザの階層。「差分だけ表示」で食い違う項目に絞ります。右クリックで削除や除外、ドラッグで移動ができます |
 | 履歴         | 同期ログ、ブラウザの変化、バックアップの保存と復旧手順                                                       |
-| 設定         | Chromeとの接続(プロファイルの選び直し)、「ログイン時に起動」                                                 |
+| 設定         | 外観の切り替え、Chromeとの接続(プロファイルの選び直し)、「ログイン時に起動」                                 |
 
 [利用者ガイド](docs/guide_ja.md) · [同期が進まないとき](docs/guide/troubleshooting_ja.md) · [バックアップの保存](docs/guide/backups_ja.md) · [復旧の手順](docs/guide/restore_ja.md)
 

@@ -1,9 +1,14 @@
 import Combine
 import SwiftUI
 
+enum AppAppearance: String {
+    case system, light, dark
+}
+
 @main
 struct BookmarkBridgeApp: App {
     @StateObject private var model: PreviewModel
+    @AppStorage("appearance", store: BridgePaths.defaults) private var appearance = AppAppearance.system
     private let accessGuide: AccessGuideWindowController
 
     // The guide must open from model state alone: a menu bar app has no view on screen at launch to call openWindow.
@@ -26,10 +31,17 @@ struct BookmarkBridgeApp: App {
         }
         Window("BookmarkBridge", id: "preview") {
             // Leaves room for the sidebar at its widest beside both bookmark trees at their minimum width.
-            PreviewView(model: model)
+            PreviewView(model: model, appearance: $appearance)
                 .frame(minWidth: 1040, minHeight: 700)
         }
         .defaultSize(width: 1200, height: 850)
+        .onChange(of: appearance, initial: true) {
+            NSApp.appearance = switch appearance {
+            case .system: nil
+            case .light: NSAppearance(named: .aqua)
+            case .dark: NSAppearance(named: .darkAqua)
+            }
+        }
     }
 }
 

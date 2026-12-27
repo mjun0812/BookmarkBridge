@@ -80,7 +80,9 @@ On **Bookmarks**, turn on **Show Differences Only** in the toolbar to reveal the
 | Sync Scope | Item counts, the folder pairs that sync, the number of Chrome items saved only on this device, and **Left Out of Sync** (the list of exclusion rules and the **URL or Domain** field) |
 | Bookmarks  | The last successful read from each browser, with the original order and duplicates. **Show Differences Only** narrows it to the items that differ. You can delete, reorder, and move items, and make new folders |
 | History    | **Sync Log**, **Browser Changes** and **Backups**                                                                                          |
-| Settings   | **Chrome Connection** and **Open at Login**                                                                                                |
+| Settings   | **Appearance**, **Chrome Connection**, and **Open at Login**                                                                               |
+
+Under **Settings** → **Appearance**, select **Light** or **Dark** to change how BookmarkBridge looks immediately. The default, **Match System**, follows the macOS appearance. BookmarkBridge remembers your choice the next time it starts.
 
 Values useful for troubleshooting appear in these places.
 
