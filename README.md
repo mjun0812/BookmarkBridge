@@ -59,7 +59,7 @@ The window switches between these five pages in the sidebar.
 | Sync Scope | The folder pairs that sync and their counts, and the list of exclusion rules where you add more            |
 | Bookmarks  | Both browsers' trees. **Show Differences Only** narrows them to the items that differ. Right-click to delete or leave out items, and drag to move them |
 | History    | Sync log, browser changes, backups and recovery instructions                                               |
-| Settings   | The Chrome connection (to choose another profile) and **Open at Login**                                    |
+| Settings   | Appearance, the Chrome connection (to choose another profile), and **Open at Login**                       |
 
 [User guide](docs/guide.md) · [Troubleshoot sync](docs/guide/troubleshooting.md) · [Save a backup](docs/guide/backups.md) · [Restore a backup](docs/guide/restore.md)
 

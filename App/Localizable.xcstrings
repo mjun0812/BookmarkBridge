@@ -491,6 +491,16 @@
         }
       }
     },
+    "Appearance": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "外観"
+          }
+        }
+      }
+    },
     "Applying changes to Chrome.": {
       "localizations": {
         "ja": {
@@ -1901,6 +1911,16 @@
         }
       }
     },
+    "Dark": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ダーク"
+          }
+        }
+      }
+    },
     "Delete": {
       "localizations": {
         "ja": {
@@ -2631,6 +2651,16 @@
         }
       }
     },
+    "Light": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ライト"
+          }
+        }
+      }
+    },
     "Made the sync contents": {
       "localizations": {
         "ja": {
@@ -2667,6 +2697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "多くの項目が変わります。「同期」のページの「同期を開始」か「承認して同期」でこの変更も承認します。"
+          }
+        }
+      }
+    },
+    "Match System": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "システムに合わせる"
           }
         }
       }

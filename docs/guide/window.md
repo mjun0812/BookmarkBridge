@@ -27,13 +27,14 @@ After the first sync starts, **Pause Sync** appears and changes to **Resume Sync
 
 ## The Sync page
 
-The heading and icon show the current status. The **Automatic Sync** switch appears once sync has started and while it is paused. You can cancel a pending approved sync with **Cancel Approved Sync** and check what would sync while paused with **Check Current Contents**.
+The heading and icon show the current sync status. The read status for Safari and Chrome appears below the heading.
+
+Once you start syncing, the **Automatic Sync** switch appears in the toolbar. While sync is paused, choose **Check Current Contents** next to the switch to see what would sync when you resume. To cancel a pending approved sync, choose **Cancel Approved Sync**.
 
 - **Needs Your Attention** lists connection issues, conflicts, and other matters that need a decision. It disappears when empty.
 - **Changes to Review** shows one row per browser once you resolve all conflicts and fix any issues holding up sync. If you have made a choice for every conflict, you can revisit those choices even while sync is on hold. Deletions appear in red and need separate approval before you can approve the full set of changes with **Start Sync** or **Approve and Sync**.
 - While paused, **Check Current Contents** shows **Contents to Sync When Resumed**. You cannot approve changes while paused.
 - **Sync Scope** lists items in scope, excluded by rules, and unmatched. Click **Show Scope** to see folder pairs and exclusion rules.
-- Each browser’s read status appears below the counts.
 
 When one of your actions fails, such as adding an exclusion rule or approving changes, the reason appears at the top of the window. It disappears after your next successful action or when you close it. Successful actions show no message.
 
@@ -70,7 +71,8 @@ The sheet closes when the app does not make the contents again, such as after a 
 
 ## Other pages
 
-The window switches between five pages in the sidebar and opens on the **Sync** page.
+Select one of the five pages in the sidebar to see its name at the top of the window. The window opens on **Sync**.
+On **Bookmarks**, turn on **Show Differences Only** in the toolbar to reveal the **Base Browser** picker next to it. On **History**, use the toolbar to switch tabs.
 
 | Page       | What it shows                                                                                                                              |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -78,7 +80,9 @@ The window switches between five pages in the sidebar and opens on the **Sync** 
 | Sync Scope | Item counts, the folder pairs that sync, the number of Chrome items saved only on this device, and **Left Out of Sync** (the list of exclusion rules and the **URL or Domain** field) |
 | Bookmarks  | The last successful read from each browser, with the original order and duplicates. **Show Differences Only** narrows it to the items that differ. You can delete, reorder, and move items, and make new folders |
 | History    | **Sync Log**, **Browser Changes** and **Backups**                                                                                          |
-| Settings   | **Chrome Connection** and **Open at Login**                                                                                                |
+| Settings   | **Appearance**, **Chrome Connection**, and **Open at Login**                                                                               |
+
+Under **Settings** → **Appearance**, select **Light** or **Dark** to change how BookmarkBridge looks immediately. The default, **Match System**, follows the macOS appearance. BookmarkBridge remembers your choice the next time it starts.
 
 Values useful for troubleshooting appear in these places.
 
