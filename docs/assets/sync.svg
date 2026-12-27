@@ -1,0 +1,116 @@
+<svg id="ja" xmlns="http://www.w3.org/2000/svg" width="816" height="264" viewBox="0 0 816 264">
+  <style>
+    :root { --panel: #fff; --ink: #18181b; --line: #e4e4e7; --bridge: #d4d4d8; --folder: #f4f4f5 }
+    @media (prefers-color-scheme: dark) {
+      :root { --panel: #151517; --ink: #fafafa; --line: #35353b; --bridge: #52525b; --folder: #27272a }
+    }
+    text { fill: var(--ink); font: 500 15px system-ui, sans-serif; dominant-baseline: central }
+    .title { font-size: 17px; font-weight: 650 }
+    /* README_ja.md selects the Japanese folder names with sync.svg#ja. */
+    #ja:not(:target) [lang="ja"], #ja:target [lang="en"] { display: none }
+    .panel { filter: drop-shadow(0 4px 5px #18181b10) }
+    @media (max-width: 660px) {
+      text { font-size: 20px }
+      .title { font-size: 22px }
+    }
+    @media (max-width: 460px) {
+      .panel { transform: scale(1.15) }
+      #safari { transform-origin: left center }
+      #chrome { transform-origin: right center }
+      .links { transform: translateX(42px) scaleX(.65) }
+      .arrow { transform: scale(1.3); transform-origin: 120px 70px }
+      text { font-size: 27px }
+      .title { font-size: 30px }
+      text[lang] { font-size: 24px }
+      .detail { display: none }
+      .icon { transform: scale(1.5) }
+    }
+  </style>
+  <defs>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="1" fill="var(--bridge)"/>
+    </pattern>
+    <radialGradient id="fade">
+      <stop offset=".45" stop-color="white"/>
+      <stop offset="1" stop-color="white" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="vignette"><rect width="816" height="264" fill="url(#fade)"/></mask>
+    <linearGradient id="ocean" x2="0" y2="1">
+      <stop stop-color="#40d6ff"/><stop offset="1" stop-color="#0350cd"/>
+    </linearGradient>
+    <g id="browser">
+      <rect width="280" height="216" rx="14" fill="var(--panel)" stroke="var(--line)"/>
+      <path d="M0 54H280M48 94V200" stroke="var(--line)"/>
+      <g class="detail" fill="var(--bridge)">
+        <circle cx="234" cy="27" r="3"/><circle cx="245" cy="27" r="3"/><circle cx="256" cy="27" r="3"/>
+        <path d="m21 78 4 4 4-4" fill="none" stroke="var(--ink)" stroke-width="1.5" opacity=".65"/>
+      </g>
+      <g transform="translate(48 79)">
+        <path class="icon" d="M-7-4Q-7-6-5-6H-2L0-4H5Q7-4 7-2V4Q7 6 5 6H-5Q-7 6-7 4Z"
+              fill="var(--folder)" stroke="var(--ink)" stroke-width="1.5"/>
+      </g>
+      <g transform="translate(74 112)">
+        <g class="icon">
+          <circle cx="-2.8" cy="-5.6" r="2.8" fill="#f24e1e"/>
+          <circle cx="2.8" cy="-5.6" r="2.8" fill="#ff7262"/>
+          <circle cx="-2.8" r="2.8" fill="#a259ff"/>
+          <circle cx="2.8" r="2.8" fill="#1abcfe"/>
+          <circle cx="-2.8" cy="5.6" r="2.8" fill="#0acf83"/>
+        </g>
+        <text x="20">Figma</text>
+      </g>
+      <g transform="translate(74 146)">
+        <g class="icon">
+          <circle r="8" fill="#6872ed"/>
+          <path d="M-7.8-2.8 2.8 7.8M-8 1-1 8" stroke="var(--panel)"/>
+        </g>
+        <text x="20">Linear</text>
+      </g>
+      <g transform="translate(74 180)">
+        <path class="icon" d="M0-7 8 7H-8Z" fill="var(--ink)"/>
+        <text x="20">Vercel</text>
+      </g>
+    </g>
+  </defs>
+
+  <rect width="816" height="264" fill="url(#dots)" mask="url(#vignette)"/>
+  <g transform="translate(288 62)">
+    <path class="links" d="M0 12H35C79 12 61 70 105 70H135C179 70 161 12 205 12H240
+             M0 70H240 M0 128H35C79 128 61 70 105 70H135C179 70 161 128 205 128H240"
+          stroke="var(--bridge)" stroke-width="1.5" fill="none"/>
+    <g class="arrow">
+      <rect x="90" y="40" width="60" height="60" rx="17" fill="var(--ink)" stroke="var(--panel)" stroke-width="4"/>
+      <path d="M110 64H130M125 59L130 64 125 69M130 76H110M115 71L110 76 115 81"
+            fill="none" stroke="var(--panel)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+
+  <g class="panel" id="safari">
+    <use href="#browser" x="8" y="24"/>
+    <g transform="translate(39 51)">
+      <g class="icon">
+        <circle r="11" fill="url(#ocean)"/>
+        <circle r="9" fill="none" stroke="white" stroke-width="2.5" stroke-dasharray=".8 1.56" opacity=".8"/>
+        <path d="M0-11 3 0 0 11-3 0Z" transform="rotate(42)" fill="white"/>
+        <path d="M0-11 3 0H-3Z" transform="rotate(42)" fill="#ff4137"/>
+      </g>
+      <text class="title" x="23">Safari</text>
+    </g>
+    <text lang="ja" x="74" y="103">お気に入り</text>
+    <text lang="en" x="74" y="103">Favorites</text>
+  </g>
+  <g class="panel" id="chrome">
+    <use href="#browser" x="528" y="24"/>
+    <g transform="translate(559 51)">
+      <g class="icon">
+        <circle r="11" fill="#34a853"/>
+        <path d="M0 0-9.53-5.5A11 11 0 0 1 9.53-5.5Z" fill="#ea4335"/>
+        <path d="M0 0 9.53-5.5A11 11 0 0 1 0 11Z" fill="#fbbc04"/>
+        <circle r="5.6" fill="#4285f4" stroke="white" stroke-width="1.5"/>
+      </g>
+      <text class="title" x="23">Chrome</text>
+    </g>
+    <text lang="ja" x="594" y="103">ブックマークバー</text>
+    <text lang="en" x="594" y="103">Bookmarks Bar</text>
+  </g>
+</svg>
