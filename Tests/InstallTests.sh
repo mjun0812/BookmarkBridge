@@ -5,6 +5,8 @@
 set -eu
 [ $# -eq 1 ] && [ -f "$1/BookmarkBridge.zip" ] || { echo "usage: InstallTests.sh <directory with BookmarkBridge.zip>" >&2; exit 2; }
 assets=$(cd "$1" && pwd)
+version=$(unzip -p "$assets/BookmarkBridge.zip" BookmarkBridge/ChromeExtension/manifest.json | jq -er .version)
+release_url="https://github.com/mjun0812/BookmarkBridge/releases/download/v$version"
 script="$(cd "$(dirname "$0")/.." && pwd)/scripts/install.sh"
 status=0
 
@@ -24,7 +26,7 @@ out= url=
 while [ \$# -gt 0 ]; do case \$1 in -o) out=\$2; shift 2 ;; -*) shift ;; *) url=\$1; shift ;; esac; done
 echo "\$url" >>"$work/curl.log"
 case \$url in
-  https://github.com/mjun0812/BookmarkBridge/releases/latest/download/* | https://github.com/mjun0812/BookmarkBridge/releases/download/v0.8.0/*)
+  https://github.com/mjun0812/BookmarkBridge/releases/latest/download/* | $release_url/*)
     cp "\$(cat "$work/source")/\${url##*/}" "\$out" ;;
   *) exit 22 ;;
 esac
@@ -44,16 +46,16 @@ EOF
   if ! xattr -r "$dest" | grep -q com.apple.quarantine; then ok "no quarantine"; else ng "no quarantine"; fi
   if [ ! -f "$work/osascript.log" ]; then ok "no quit when not running"; else ng "no quit when not running"; fi
   if grep -qx "$dest/BookmarkBridge.app" "$work/open.log"; then ok "opens the placed app"; else ng "opens the placed app"; fi
-  if grep -q '0\.8\.0' "$work/out.log" && grep -qF "$dest/ChromeExtension" "$work/out.log"; then ok "prints version and extension"; else ng "prints version and extension"; fi
+  if grep -Fqx "Installed BookmarkBridge $version in $dest." "$work/out.log" && grep -qF "$dest/ChromeExtension" "$work/out.log"; then ok "prints version and extension"; else ng "prints version and extension"; fi
   if grep -qx https://github.com/mjun0812/BookmarkBridge/releases/latest/download/BookmarkBridge.zip "$work/curl.log"; then ok "downloads the latest"; else ng "downloads the latest"; fi
   if [ "$(ls -A "$work/home/Applications")" = BookmarkBridge ]; then ok "no work files left"; else ng "no work files left"; fi
 
   # update a running app to a chosen version
   touch "$dest/BookmarkBridge.app/old-marker" "$dest/ChromeExtension/old-marker" "$work/running"
-  if env HOME="$work/home" PATH="$work/bin:$PATH" BOOKMARKBRIDGE_VERSION=v0.8.0 "$shell" <"$script" >/dev/null; then ok "update succeeds"; else ng "update succeeds"; fi
+  if env HOME="$work/home" PATH="$work/bin:$PATH" BOOKMARKBRIDGE_VERSION="v$version" "$shell" <"$script" >/dev/null; then ok "update succeeds"; else ng "update succeeds"; fi
   if grep -qF 'application id "com.mjun0812.BookmarkBridge" to quit' "$work/osascript.log"; then ok "asks the app to quit"; else ng "asks the app to quit"; fi
   if [ ! -e "$dest/BookmarkBridge.app/old-marker" ] && [ ! -e "$dest/ChromeExtension/old-marker" ] && [ -d "$dest/BookmarkBridge.app" ] && [ -f "$dest/ChromeExtension/manifest.json" ]; then ok "replaced"; else ng "replaced"; fi
-  if grep -qx https://github.com/mjun0812/BookmarkBridge/releases/download/v0.8.0/BookmarkBridge.zip "$work/curl.log"; then ok "downloads the chosen version"; else ng "downloads the chosen version"; fi
+  if grep -Fqx "$release_url/BookmarkBridge.zip" "$work/curl.log"; then ok "downloads the chosen version"; else ng "downloads the chosen version"; fi
 
   # the app does not quit
   touch "$dest/BookmarkBridge.app/old-marker" "$dest/ChromeExtension/old-marker" "$work/running" "$work/stuck"
@@ -72,7 +74,7 @@ EOF
   echo "$assets" >"$work/source"
 
   # a version without a release
-  if env HOME="$work/home" PATH="$work/bin:$PATH" BOOKMARKBRIDGE_VERSION=v9.9.9 "$shell" <"$script" >/dev/null 2>&1; then ng "fails on an unknown version"; else ok "fails on an unknown version"; fi
+  if env HOME="$work/home" PATH="$work/bin:$PATH" BOOKMARKBRIDGE_VERSION="v$version-missing" "$shell" <"$script" >/dev/null 2>&1; then ng "fails on an unknown version"; else ok "fails on an unknown version"; fi
   if [ -e "$dest/BookmarkBridge.app/old-marker" ] && [ -e "$dest/ChromeExtension/old-marker" ]; then ok "keeps the previous version on an unknown version"; else ng "keeps the previous version on an unknown version"; fi
 
   # a failure after the previous app is moved aside puts it back
