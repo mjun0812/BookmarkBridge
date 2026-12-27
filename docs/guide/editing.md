@@ -47,7 +47,7 @@ An item deleted from both browsers does not appear in the first sync's contents 
 
 ## When editing is unavailable
 
-The following conditions disable editing by menu or drag and drop. Click **Read Only** or **Saved Copy** next to the browser name to see why. Changes waiting for Safari to quit appear above both lists.
+The following conditions disable editing by menu or drag and drop. When a list is visible, click **Read Only** or **Saved Copy** next to the browser name to see why. Before the first read, instructions appear in place of the list. Changes waiting for Safari to quit appear above both lists.
 
 - An approved sync remains
 - The browser's read is waiting for confirmation after a large drop, or it failed (confirm it on the **Sync** page)

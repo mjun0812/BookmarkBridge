@@ -2507,7 +2507,7 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: input), before)
         XCTAssertNil(model.actionError)
         XCTAssertEqual(model.waitingSafariEdit?.edit, .delete(id: "5"))
-        let reason = String(localized: "Another change can be made once the change waiting for Safari is written or cancelled.")
+        let reason = String(localized: "Both browsers are read-only until this change is applied or canceled.")
         XCTAssertEqual(model.editBlocker(.safari), reason)
         XCTAssertEqual(model.editBlocker(.chrome), reason)
         await model.syncContentsSettled()

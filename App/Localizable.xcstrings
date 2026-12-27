@@ -471,16 +471,6 @@
         }
       }
     },
-    "Another change can be made once the change waiting for Safari is written or cancelled.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariを待っている変更を書き込むか取り消すと次の変更ができます。"
-          }
-        }
-      }
-    },
     "Appearance": {
       "localizations": {
         "ja": {
@@ -851,6 +841,16 @@
         }
       }
     },
+    "Both browsers are read-only until this change is applied or canceled.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "反映するか取り消すまで、両方とも編集できません。"
+          }
+        }
+      }
+    },
     "Browser Changes": {
       "localizations": {
         "ja": {
@@ -1037,6 +1037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safariの変更を確かめました。%@"
+          }
+        }
+      }
+    },
+    "Changes won’t apply until you choose Start Sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「同期を開始」を押すまで変更は反映されません。"
           }
         }
       }
@@ -2907,16 +2917,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "まだ読み取っていません"
-          }
-        }
-      }
-    },
-    "Nothing is written to either browser until you choose Start Sync.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「同期を開始」を押すまでどちらのブラウザにも書き込みません。"
           }
         }
       }

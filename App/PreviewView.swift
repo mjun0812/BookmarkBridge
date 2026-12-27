@@ -120,7 +120,11 @@ private struct BookmarksPage: View {
         VStack(spacing: 0) {
             if let waiting = model.waitingSafariEdit {
                 HStack {
-                    Text(waiting.summary).font(.callout)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(waiting.summary)
+                        Text(waiting.editBlocker).foregroundStyle(.secondary)
+                    }
+                    .font(.callout)
                     Spacer()
                     if model.canRequestSafariQuit {
                         Button("Quit Safari…") { model.confirmSafariQuit() }
@@ -259,7 +263,10 @@ private struct BrowserPane: View {
                         .help(blocker)
                         .accessibilityHint(blocker)
                         .popover(isPresented: $showingEditReason) {
-                            Text(blocker).frame(maxWidth: 280, alignment: .leading).padding()
+                            Text(blocker)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(width: 280, alignment: .leading)
+                                .padding()
                         }
                     } else if !state.canPreview {
                         Text("Saved Copy").foregroundStyle(.orange).fixedSize()
@@ -1107,6 +1114,7 @@ private struct SyncPage: View {
         }
         if model.needsSyncReview {
             if let approvalBlocker { return approvalBlocker }
+            if model.applyPlan?.sync?.initial == true { return SyncAttention.firstSync.detail }
             if model.applyPlan?.sync?.safariEdits.isEmpty == false { return String(localized: "Changes to Safari are written while Safari is closed.") }
             return nil
         }
