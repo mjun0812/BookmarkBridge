@@ -40,22 +40,28 @@ EOF
   echo "== $shell"
 
   # first install
-  if env HOME="$work/home" PATH="$work/bin:$PATH" "$shell" <"$script" >"$work/out.log"; then ok "first install succeeds"; else ng "first install succeeds"; fi
+  if env HOME="$work/home" PATH="$work/bin:$PATH" "$shell" <"$script" >"$work/install.log"; then ok "first install succeeds"; else ng "first install succeeds"; fi
   if [ -d "$dest/BookmarkBridge.app" ] && [ -f "$dest/ChromeExtension/manifest.json" ]; then ok "app and extension placed"; else ng "app and extension placed"; fi
   if codesign --verify --strict --deep "$dest/BookmarkBridge.app"; then ok "signature valid"; else ng "signature valid"; fi
   if ! xattr -r "$dest" | grep -q com.apple.quarantine; then ok "no quarantine"; else ng "no quarantine"; fi
   if [ ! -f "$work/osascript.log" ]; then ok "no quit when not running"; else ng "no quit when not running"; fi
   if grep -qx "$dest/BookmarkBridge.app" "$work/open.log"; then ok "opens the placed app"; else ng "opens the placed app"; fi
-  if grep -Fqx "Installed BookmarkBridge $version in $dest." "$work/out.log" && grep -qF "$dest/ChromeExtension" "$work/out.log"; then ok "prints version and extension"; else ng "prints version and extension"; fi
   if grep -qx https://github.com/mjun0812/BookmarkBridge/releases/latest/download/BookmarkBridge.zip "$work/curl.log"; then ok "downloads the latest"; else ng "downloads the latest"; fi
   if [ "$(ls -A "$work/home/Applications")" = BookmarkBridge ]; then ok "no work files left"; else ng "no work files left"; fi
 
   # update a running app to a chosen version
   touch "$dest/BookmarkBridge.app/old-marker" "$dest/ChromeExtension/old-marker" "$work/running"
-  if env HOME="$work/home" PATH="$work/bin:$PATH" BOOKMARKBRIDGE_VERSION="v$version" "$shell" <"$script" >/dev/null; then ok "update succeeds"; else ng "update succeeds"; fi
+  if env HOME="$work/home" PATH="$work/bin:$PATH" BOOKMARKBRIDGE_VERSION="v$version" "$shell" <"$script" >"$work/update.log"; then ok "update succeeds"; else ng "update succeeds"; fi
   if grep -qF 'application id "com.mjun0812.BookmarkBridge" to quit' "$work/osascript.log"; then ok "asks the app to quit"; else ng "asks the app to quit"; fi
   if [ ! -e "$dest/BookmarkBridge.app/old-marker" ] && [ ! -e "$dest/ChromeExtension/old-marker" ] && [ -d "$dest/BookmarkBridge.app" ] && [ -f "$dest/ChromeExtension/manifest.json" ]; then ok "replaced"; else ng "replaced"; fi
   if grep -Fqx "$release_url/BookmarkBridge.zip" "$work/curl.log"; then ok "downloads the chosen version"; else ng "downloads the chosen version"; fi
+  for phase in install update; do
+    if grep -Fqx "Installed BookmarkBridge $version in $dest." "$work/$phase.log" && grep -qF "$dest/ChromeExtension" "$work/$phase.log"; then
+      ok "$phase prints version and extension"
+    else
+      ng "$phase prints version and extension"
+    fi
+  done
 
   # the app does not quit
   touch "$dest/BookmarkBridge.app/old-marker" "$dest/ChromeExtension/old-marker" "$work/running" "$work/stuck"
