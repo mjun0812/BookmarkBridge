@@ -16,6 +16,8 @@
     <a href="README_ja.md">日本語</a> ·
     <a href="https://mjunya.com/BookmarkBridge/llms.txt">llms.txt</a>
   </p>
+
+  <img src="docs/assets/sync.svg" alt="Safari Favorites and the Chrome bookmarks bar showing the same bookmarks">
 </div>
 
 BookmarkBridge is a macOS menu bar app that syncs bookmarks both ways between Safari and Chrome.

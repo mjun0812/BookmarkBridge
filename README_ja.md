@@ -16,6 +16,8 @@
     <a href="README.md">English</a> ·
     <a href="https://mjunya.com/BookmarkBridge/ja/llms.txt">llms.txt</a>
   </p>
+
+  <img src="docs/assets/sync.svg#ja" alt="Safariのお気に入りとChromeのブックマークバーに同じブックマークが並ぶ様子">
 </div>
 
 BookmarkBridgeはSafariとChromeのブックマークを双方向に同期するmacOSのメニューバーアプリです。
