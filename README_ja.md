@@ -1,4 +1,4 @@
-# BookmarkBridge
+# <img src="website/docs/public/bookmark.svg" alt="" width="40" height="40" align="middle"> BookmarkBridge
 
 [English](README.md) · [ドキュメント](https://mjunya.com/BookmarkBridge/ja/) · [llms.txt](https://mjunya.com/BookmarkBridge/ja/llms.txt)
 
