@@ -1802,6 +1802,7 @@ private struct IgnoreRulesView: View {
     /// Items each rule leaves out, nil while there are no current contents to count them in.
     let counts: [SyncIgnoreRule: Int]?
     @State private var pattern = ""
+    @FocusState private var patternFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1827,7 +1828,17 @@ private struct IgnoreRulesView: View {
             }
             HStack {
                 Text("URL or Domain")
-                TextField("URL or Domain", text: $pattern, prompt: Text(verbatim: "*.example.com")).labelsHidden()
+                TextField("URL or Domain", text: $pattern, prompt: Text(verbatim: "*.example.com"))
+                    .labelsHidden()
+                    .textFieldStyle(.plain)
+                    .focused($patternFocused)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background {
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(.fill.tertiary)
+                            .strokeBorder(Color(nsColor: patternFocused ? .keyboardFocusIndicatorColor : .separatorColor),
+                                          lineWidth: patternFocused ? 2 : 1)
+                    }
                 Button("Add") {
                     Task { if await model.addIgnorePattern(pattern) { pattern = "" } }
                 }
