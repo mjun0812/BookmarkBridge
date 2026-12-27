@@ -33,7 +33,7 @@ struct PreviewView: View {
         if #available(macOS 26.0, *) {
             navigation
                 .containerBackground(.clear, for: .window)
-                .background(.regularMaterial)
+                .background(.thickMaterial)
         } else {
             navigation
         }
@@ -185,7 +185,7 @@ private struct SourceHeader: View {
             Text(source.label).font(.title2.weight(.semibold))
             HStack(spacing: 8) {
                 Label {
-                    Text(state.summary).foregroundStyle(.secondary)
+                    Text(state.summary)
                 } icon: {
                     Image(systemName: state.summaryIcon).foregroundStyle(state.summaryColor)
                 }
@@ -1023,13 +1023,13 @@ private struct SyncPage: View {
                     HStack {
                         if let lastSync { Text("Last sync \(lastSync.shortDisplay)") }
                         if counts.unmatched > 0 { Text("Unmatched: \(counts.unmatched)").foregroundStyle(.orange) }
-                    }.foregroundStyle(.secondary)
+                    }
                 } else {
                     HStack {
                         Text(model.statusLine).font(.title.weight(.semibold))
                         if model.paused && model.buildingSyncContents { ProgressView().controlSize(.small) }
                     }
-                    if let guidance { Text(guidance).foregroundStyle(.secondary) }
+                    if let guidance { Text(guidance) }
                 }
                 readStatus
                 if model.canRequestSafariQuit {
@@ -1041,7 +1041,6 @@ private struct SyncPage: View {
                 }
                 if model.chromeDeviceOnlyItems != nil, !model.syncStarted {
                     Text("To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then choose Start Sync. If you start sync first, Chrome may show the same bookmarks twice.")
-                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -1070,11 +1069,10 @@ private struct SyncPage: View {
                 HStack(spacing: 5) {
                     Image(systemName: state.summaryIcon).foregroundStyle(state.summaryColor)
                     Text(source.label).fontWeight(.medium)
-                    Text(state.summary).foregroundStyle(.secondary)
+                    Text(state.summary)
                 }
             }
         }
-        .font(.callout)
     }
 
     /// What to do now, or what the app does next. The status line above it already says how sync stands.
@@ -1124,7 +1122,6 @@ private struct SyncPage: View {
 private struct SyncReview: View {
     @ObservedObject var model: PreviewModel
     let summary: SyncSummary
-    private var showsReviewActions: Bool { !model.paused && summary.hasChangeCounts }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -1156,12 +1153,7 @@ private struct SyncReview: View {
                 }
             }
             if #available(macOS 26.0, *) {
-                actions
-                    .buttonStyle(.borderless)
-                    .padding(.leading, 16)
-                    .padding(.trailing, showsReviewActions ? 6 : 16)
-                    .padding(.vertical, 6)
-                    .glassEffect()
+                actions.padding(6).glassEffect()
             } else {
                 actions
             }
@@ -1169,24 +1161,26 @@ private struct SyncReview: View {
     }
 
     private var actions: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: 8) {
             Button("Show Contents…") { model.openSheet(.contents) }
             if model.applyPlan?.sync?.initial == true, model.hasFreshReads {
                 Button("Save a Copy…") { Task { await model.saveCopy() } }
                     .disabled(model.paused && model.busyApplying)
             }
-            if showsReviewActions {
+            if !model.paused && summary.hasChangeCounts {
                 Spacer()
                 reviewActions
             }
         }
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
     }
 
     @ViewBuilder private var reviewActions: some View {
         if summary.deletions > 0 && !model.deletesApproved {
             Button("Review Deletions (\(summary.deletions))…") { model.openSheet(.deletions) }
                 .buttonStyle(.borderedProminent)
-                .controlSize(.large)
         } else {
             if summary.deletions > 0 {
                 Button("Show Deletions…") { model.openSheet(.deletions) }
@@ -1195,7 +1189,6 @@ private struct SyncReview: View {
                 Task { await model.approveSync() }
             }
             .buttonStyle(.borderedProminent)
-            .controlSize(.large)
             .disabled(!model.canApproveSync)
         }
     }
@@ -1215,7 +1208,7 @@ private struct DestinationCounts: View {
                         HStack(spacing: 12) {
                             if let deleted = counts[.deleted] { ChangeBadge(.deleted, count: deleted) }
                             if counts.isEmpty {
-                                Text("No changes").foregroundStyle(.secondary)
+                                Text("No changes")
                             }
                             ForEach(ChangeKind.allCases, id: \.self) { kind in
                                 if kind != .deleted, let count = counts[kind] {
@@ -1226,7 +1219,7 @@ private struct DestinationCounts: View {
                     }
                 }
             }
-            if let alreadyInBoth { Text("Already in both browsers: \(alreadyInBoth)").foregroundStyle(.secondary) }
+            if let alreadyInBoth { Text("Already in both browsers: \(alreadyInBoth)") }
         }
     }
 }
@@ -1262,7 +1255,6 @@ private struct AttentionList: View {
             VStack(alignment: .leading, spacing: 4) {
                 if showTitle { Text(item.title).fontWeight(.semibold) }
                 summary(item)
-                    .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                 // Choosing a profile is the item's action itself, so the profiles stay in the row.
@@ -1284,7 +1276,7 @@ private struct AttentionList: View {
                 Text("Temporary title  \(command.title)")
             }
         case .installExtension:
-            ChromeExtensionSetup().foregroundStyle(.primary)
+            ChromeExtensionSetup()
         case .conflicts:
             if let preview = model.applyPlan?.sync?.preview {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 214), spacing: 12)], spacing: 8) {
@@ -1294,7 +1286,6 @@ private struct AttentionList: View {
                             Spacer(minLength: 0)
                             Text(entry.count, format: .number).monospacedDigit().fontWeight(.semibold)
                         }
-                        .foregroundStyle(.primary)
                         .padding(.horizontal, 10).padding(.vertical, 6)
                         .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
                         .accessibilityElement(children: .combine)
@@ -1437,7 +1428,7 @@ private struct ScopeSummary: View {
                     Spacer()
                     let showScope = Button("Show Scope") { model.page = .scope }
                     if #available(macOS 26.0, *) {
-                        showScope.buttonStyle(.glass)
+                        showScope.buttonStyle(.glass).controlSize(.large)
                     } else {
                         showScope
                     }
@@ -1459,9 +1450,8 @@ private struct ScopeSummary: View {
                     .padding(10)
                 }
                 Text("A pair in both browsers counts once. Unmatched items are not synced.")
-                    .font(.callout).foregroundStyle(.secondary)
             } else {
-                Text("Counts appear once the sync contents are ready.").foregroundStyle(.secondary)
+                Text("Counts appear once the sync contents are ready.")
             }
         }
     }
@@ -1469,7 +1459,7 @@ private struct ScopeSummary: View {
     private func count(_ value: Int, _ label: Text, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(value, format: .number).font(.title.weight(.semibold)).monospacedDigit().foregroundStyle(tint)
-            label.font(.callout).foregroundStyle(.secondary)
+            label
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
