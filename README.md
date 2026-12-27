@@ -1,14 +1,33 @@
-# <img src="website/docs/public/bookmark.svg" alt="App icon" width="40" height="40" align="top" hspace="6">BookmarkBridge
+<div align="center">
+  <h1><img src="website/docs/public/bookmark.svg" alt="App icon" width="40" height="40" align="top" hspace="6">BookmarkBridge</h1>
 
-[日本語](README_ja.md) · [Documentation](https://mjunya.com/BookmarkBridge/) · [llms.txt](https://mjunya.com/BookmarkBridge/llms.txt)
+  <p><strong>Save in Safari. Open in Chrome.</strong></p>
 
-BookmarkBridge is a macOS menu bar app that keeps your Safari and Chrome bookmarks in sync in both directions.
-When you add, update, move, reorder, or delete a folder or bookmark in one browser, it carries the change to the other.
-It does all comparison, backups, and syncing on your Mac.
+  <p>
+    <a href="https://github.com/mjun0812/BookmarkBridge/releases/latest"><img src="https://shieldcn.dev/github/release/mjun0812/BookmarkBridge.svg?variant=secondary&size=xs" alt="Latest release"></a>
+    <a href="https://github.com/mjun0812/BookmarkBridge/actions/workflows/ci.yml"><img src="https://shieldcn.dev/github/ci/mjun0812/BookmarkBridge.svg?workflow=ci.yml&branch=main&variant=secondary&size=xs" alt="CI on main"></a>
+    <a href="LICENSE"><img src="https://shieldcn.dev/github/license/mjun0812/BookmarkBridge.svg?variant=secondary&size=xs&logo=false" alt="MIT license"></a>
+    <br>
+    <a href="#requirements"><img src="https://shieldcn.dev/badge/macOS%2014%2B-000000.svg?size=xs&logo=apple&logoColor=white" alt="macOS 14 or later"></a>
+    <a href="docs/start.md#allow-access-to-safari-bookmarks"><img src="https://shieldcn.dev/badge/Safari-1a5fe0.svg?size=xs&logo=safari&logoColor=white&valueColor=white" alt="Allow access to Safari bookmarks"></a>
+    <a href="docs/guide/chrome.md"><img src="https://shieldcn.dev/badge/Chrome%20134%2B-f2a11c.svg?size=xs&logo=googlechrome" alt="Connect Chrome 134 or later"></a>
+  </p>
+
+  <p>
+    <a href="#installation"><strong>Install</strong></a> ·
+    <a href="https://mjunya.com/BookmarkBridge/">Docs</a> ·
+    <a href="README_ja.md">日本語</a> ·
+    <a href="https://mjunya.com/BookmarkBridge/llms.txt">llms.txt</a>
+  </p>
+</div>
+
+BookmarkBridge is a macOS menu bar app that syncs bookmarks both ways between Safari and Chrome.
+It compares, syncs, and backs up your bookmarks on your Mac.
 
 ## Features
 
 - Syncs Safari Favorites with the Chrome bookmarks bar, and the Safari Bookmarks Menu with Chrome Other bookmarks, including every folder below them
+- Updates the other browser when you add, edit, move, reorder, or delete bookmarks and folders
 - Writes nothing for the first sync, conflicts, deletions, or large changes until you review and approve them
 - Saves a full copy of both browsers before writing, which you can export as HTML and restore with the browser's standard import
 - Lets you leave items out of sync with folder, URL, and domain exclusion rules
