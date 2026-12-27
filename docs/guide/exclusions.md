@@ -49,7 +49,7 @@ Items can disappear from a browser while they are excluded, and the app cannot t
 
 ## Leaving items out with the right-click menu
 
-Right-clicking a root that syncs or an item below it shows **Don’t Sync**, also while **Show Differences Only** is on.
+Right-clicking a root that syncs or an item below it shows **Don’t Sync**, also while **Differences Only** is on.
 The rules added this way also appear in the list of exclusion rules on the **Sync Scope** page. What each rule matches is described in [Kinds of rules](#kinds-of-rules).
 Right-clicking a row tagged **Not Synced** shows, in place of **Don’t Sync**, one item for each rule that leaves the row out, which removes that rule.
 On the item a rule matches it reads **Sync Again**, and on an item inside a matching folder it reads **Sync “rule name” Again**. Choosing the latter brings the whole folder back into sync.
@@ -71,12 +71,12 @@ The page shows three things, from the top.
 
 - The same three counts as on the **Sync** page, showing items in scope, items excluded by rules, and unmatched items
 - The folder pairs that sync: Favorites with the bookmarks bar, and the Bookmarks Menu with Other bookmarks, drawn in a Safari column and a Chrome column. Beside each pair is the number of its items that sync. When Chrome has two folders of a kind, a note and a count appear below the pairs. The note says that sync uses the ones saved to your Google Account and leaves out the items saved only on this device
-- **Left Out of Sync**: an explanation, a note that you can leave items out by right-clicking them on the **Bookmarks** page, the list of exclusion rules, and the **URL or Domain** field
+- **Exclusions** lists the rules and includes the **URL or Domain** field.
 
 The counts cover the items in the synced folders, taken from the current sync contents.
 A pair in both browsers counts once. Each unmatched folder counts as one entry. Click **Show Items…** to see the number of items inside. The roots themselves and Chrome items saved only on this device do not count.
 The folder pairs are fixed and cannot be changed.
 While there are no sync contents, the totals and the numbers for each pair and rule do not appear, and the page says that the counts appear once the contents are ready. This happens before Chrome is connected, while paused before **Check Current Contents** is clicked, while an approved sync waits, and while the contents are being made again.
 
-Each row of **Left Out of Sync** shows a mark for the kind of rule, the rule's name, a description for its kind, how many items the rule leaves out, and **Sync Again**.
-An item that two rules match counts under each rule. With no rules, the list says **No exclusion rules.**
+Each row of **Exclusions** shows a mark for the kind of rule, the rule's name, a description for its kind, how many items the rule leaves out, and **Sync Again**.
+An item that two rules match counts under each rule.

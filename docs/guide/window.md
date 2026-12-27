@@ -29,7 +29,7 @@ After the first sync starts, **Pause Sync** appears and changes to **Resume Sync
 
 The heading and icon show the current sync status. The read status for Safari and Chrome appears below the heading.
 
-Once you start syncing, the **Automatic Sync** switch appears in the toolbar. While sync is paused, choose **Check Current Contents** next to the switch to see what would sync when you resume. To cancel a pending approved sync, choose **Cancel Approved Sync**.
+Once you start syncing, the **Automatic Sync** switch appears in the toolbar. While sync is paused, choose **Check Current Contents** next to the switch to see what would sync when you resume. Choose **Cancel Approved Sync** to cancel an approved sync. [Restrictions apply while a write awaits verification](update.md).
 
 - **Needs Your Attention** lists connection issues, conflicts, and other matters that need a decision. It disappears when empty.
 - **Changes to Review** shows one row per browser once you resolve all conflicts and fix any issues holding up sync. If you have made a choice for every conflict, you can revisit those choices even while sync is on hold. Deletions appear in red and need separate approval before you can approve the full set of changes with **Start Sync** or **Approve and Sync**.
@@ -63,7 +63,7 @@ When the page heading already names the issue, the row goes straight to the deta
 Waiting for Safari to quit needs nothing from you, so it is not listed.
 When a read fails, the app drops guidance left from earlier sync checks and shows the read failure first.
 
-Click **Choose…** to resolve conflicts or **Check…** to verify an item created in Chrome. **Show Contents…** under **Changes to Review** and **Show Items…** under **Sync Scope** also open detail sheets.
+Click **Choose…** to resolve conflicts or **Check…** to verify an item created in Chrome. **Details…** under **Changes to Review** and **Show Items…** under **Sync Scope** also open detail sheets.
 
 A long sheet scrolls inside itself. The profile list stays below its item, because choosing a profile is the action itself.
 If the contents change while a sheet is open and the app makes them again, the sheet stays open and shows **Updating the contents…**, then shows the new contents if they still hold what the sheet is about.
@@ -72,17 +72,17 @@ The sheet closes when the app does not make the contents again, such as after a 
 ## Other pages
 
 Select one of the five pages in the sidebar to see its name at the top of the window. The window opens on **Sync**.
-On **Bookmarks**, turn on **Show Differences Only** in the toolbar to reveal the **Base Browser** picker next to it. On **History**, use the toolbar to switch tabs.
+On **Bookmarks**, turn on **Differences Only** in the toolbar to reveal the **Base** picker next to it. On **History**, use the toolbar to switch tabs.
 
 | Page       | What it shows                                                                                                                              |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Sync       | The status heading, the read status of both browsers, the main actions, **Needs Your Attention**, **Changes to Review**, and **Sync Scope**              |
-| Sync Scope | Item counts, the folder pairs that sync, the number of Chrome items saved only on this device, and **Left Out of Sync** (the list of exclusion rules and the **URL or Domain** field) |
-| Bookmarks  | The last successful read from each browser, with the original order and duplicates. **Show Differences Only** narrows it to the items that differ. You can delete, reorder, and move items, and make new folders |
+| Sync Scope | Item counts, the folder pairs that sync, the number of Chrome items saved only on this device, and **Exclusions** and the **URL or Domain** field |
+| Bookmarks  | The last successful read from each browser, with the original order and duplicates. **Differences Only** narrows it to the items that differ. You can delete, reorder, and move items, and make new folders |
 | History    | **Sync Log**, **Browser Changes** and **Backups**                                                                                          |
 | Settings   | **Appearance**, **Chrome Connection**, and **Open at Login**                                                                               |
 
-Under **Settings** → **Appearance**, select **Light** or **Dark** to change how BookmarkBridge looks immediately. The default, **Match System**, follows the macOS appearance. BookmarkBridge remembers your choice the next time it starts.
+Under **Settings** → **Appearance**, select **Light** or **Dark** to change how BookmarkBridge looks immediately. The default, **System**, follows the macOS appearance. BookmarkBridge remembers your choice the next time it starts.
 
 Values useful for troubleshooting appear in these places.
 
@@ -90,7 +90,7 @@ Values useful for troubleshooting appear in these places.
 - The extension installation ID: **Chrome Connection** on the **Settings** page
 - The operation ID for checking a creation: the sheet for checking a creation in Chrome, on the **Sync** page
 - The share of items a change affects: the contents sheet on the **Sync** page
-- Backup retention appears under **Automatic Backups Before Sync** in the **Backups** tab of **History**.
+- Once an automatic backup exists, **History** → **Backups** shows the retention limits.
 - ID differences from the baseline: the contents sheet for the contents made by **Check Current Contents** while paused
 
 ## Display language

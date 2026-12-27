@@ -144,7 +144,7 @@ enum SyncAttention: Equatable {
                 .compactMap { $0 }.joined(separator: " ")
         case .uncertainCreate: nil
         case .chromeRootsChanged: String(localized: "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Choose Start a New First Sync to start again from a first sync.")
-        case .firstSync: String(localized: "Nothing is written to either browser until you choose Start Sync.")
+        case .firstSync: String(localized: "Changes won’t apply until you choose Start Sync.")
         case .conflicts, .heldChanges, .deletions, .reviewChanges: nil
         }
     }
@@ -436,6 +436,10 @@ struct WaitingSafariEdit {
     let edit: BookmarkEdit
     /// The read the edit was made on. The edit is written only while the file still holds it.
     let observed: BrowserSnapshot
+
+    var editBlocker: String {
+        String(localized: "Both browsers are read-only until this change is applied or canceled.")
+    }
 
     /// What the edit does once Safari quits. The edit was checked against `observed` before it was kept, so its items are there.
     var summary: String {
@@ -2012,9 +2016,7 @@ final class PreviewModel: ObservableObject {
         if chromeEdit != nil {
             return browser == .chrome ? String(localized: "Writing the change to Chrome…") : String(localized: "Wait until the change is written to Chrome.")
         }
-        if waitingSafariEdit != nil {
-            return String(localized: "Another change can be made once the change waiting for Safari is written or cancelled.")
-        }
+        if let waitingSafariEdit { return waitingSafariEdit.editBlocker }
         // While a read waits for confirmation, the page keeps the tree from before the items disappeared.
         if pendingDrop(for: browser) != nil {
             return String(localized: "Many bookmarks disappeared from \(browser.label). Check them on the Sync page before changing bookmarks.")
@@ -2025,7 +2027,7 @@ final class PreviewModel: ObservableObject {
         }
         guard let snapshot = state.observation?.current, browser == .safari || (chromeConnection != nil && chrome.canPreview) else {
             return browser == .safari ? String(localized: "Safari bookmarks can be changed once Safari is read.")
-                : String(localized: "Chrome is not connected. Open Chrome with the extension running, then try again.")
+                : String(localized: "Open Chrome with the extension enabled to reconnect.")
         }
         do { _ = try SyncRoot.nodes(in: snapshot) } catch { return error.localizedDescription }
         return nil

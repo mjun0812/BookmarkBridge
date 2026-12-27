@@ -19,7 +19,7 @@ If you give the same bookmark different titles in each browser, sync pauses unti
 
 1. Check the conflict types and counts in **Needs Your Attention** on **Sync** and click **Choose…**.
 2. Compare the two columns and choose **Use Safari** or **Use Chrome**. The next conflict appears automatically. Choose **Later** to pick up at the next unresolved conflict.
-3. The sheet closes after your final choice. Check **Review Choices** or **Show Contents…** under **Changes to Review**, then click **Approve and Sync** or **Start Sync** for the first sync. If a conflicting value changes, choose again.
+3. The sheet closes after your final choice. Check **Review Choices** or **Details…** under **Changes to Review**, then click **Approve and Sync** or **Start Sync** for the first sync. If a conflicting value changes, choose again.
 
 For order conflicts, the app marks items that differ in position or appear on just one side. Click **Show Full Order** to expand runs of three or more items in the same order.
 
@@ -34,7 +34,7 @@ If a folder was deleted on one side and an item inside it was edited on the othe
 
 ## Approve large changes
 
-Approval is required if a change affects at least 25 items in one browser, or at least two items making up 10% or more of its previous sync scope. Adding two or more items to an empty browser also counts. Open **Show Contents…** and check the counts, percentages and reasons for renewed approval under **Scale of Changes**. Click **Approve and Sync**, or **Start Sync** for the first sync.
+Approval is required if a change affects at least 25 items in one browser, or at least two items making up 10% or more of its previous sync scope. Adding two or more items to an empty browser also counts. Open **Details…** and check the counts, percentages and reasons for renewed approval under **Scale of Changes**. Click **Approve and Sync**, or **Start Sync** for the first sync.
 
 ## Cancel an approved sync
 

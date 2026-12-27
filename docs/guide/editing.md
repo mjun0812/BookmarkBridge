@@ -14,11 +14,11 @@ Before deleting, check the browser name, path, and URL or folder item count in t
 
 ## Move and reorder items
 
-To reorder or move items, turn **Show Differences Only** off, drag an item, and drop it between rows.
+To reorder or move items, turn **Differences Only** off, drag an item, and drop it between rows.
 Folders open and close with the mark at the start of their row, and at first only the folder named after the browser is open.
 When the row just above the gap is an open folder, the item goes first in that folder. Otherwise it goes right after that row, in the same folder. To place an item after a folder, close the folder before dropping.
 Dropping a folder into itself, or an item where it already is, changes nothing. Items cannot be dropped into the other browser's pane.
-While **Show Differences Only** is on, some siblings are hidden, so items cannot be dragged, but the right-click menu still works.
+While **Differences Only** is on, some siblings are hidden, so items cannot be dragged, but the right-click menu still works.
 
 ## Which items you can edit
 
@@ -47,7 +47,7 @@ An item deleted from both browsers does not appear in the first sync's contents 
 
 ## When editing is unavailable
 
-Bookmarks cannot be edited in the following cases. The menu items cannot be chosen, items cannot be dragged, and the reason appears below the pane's header.
+The following conditions disable editing by menu or drag and drop. When a list is visible, click **Read Only** or **Saved Copy** next to the browser name to see why. Before the first read, instructions appear in place of the list. Changes waiting for Safari to quit appear above both lists.
 
 - An approved sync remains
 - The browser's read is waiting for confirmation after a large drop, or it failed (confirm it on the **Sync** page)
@@ -65,7 +65,7 @@ Before writing, the app copies the original plist into `Safari Backups/`. If the
 When the extension is connected, the app asks it to check Chrome right after the write.
 
 While Safari is running, the app leaves the file as it is and holds the edit, one at a time, inside the app. It does not report this as a failure.
-The Safari pane describes the pending change and offers **Quit Safari…** and **Cancel Change**. It shows the original bookmarks until Safari actually quits.
+The pending change, **Quit Safari…** and **Cancel Change** appear above both lists. The Safari pane shows the original bookmarks until Safari quits.
 While the edit is held, neither browser can be edited. The app also makes no sync contents, no sync can be approved, and extension checks do not move sync forward.
 The status line reads **Will write to Safari when you quit it** while sync is on, and keeps showing its current state while paused or before the first sync starts.
 
@@ -78,7 +78,7 @@ If the Safari bookmarks changed while the edit was held, the app drops the edit 
 
 Each Chrome edit is written at the extension's next check.
 The app asks the extension to check as soon as it accepts the edit, so the edit is written within seconds when the extension is connected, and within about 2 minutes otherwise.
-Until the write finishes, the Chrome pane shows **Writing the change to Chrome…** below its header. Meanwhile, neither browser can be edited, the app makes no sync contents, and no sync can be approved.
+While Chrome is writing a change, click the info button in its header to check progress. Meanwhile, neither browser can be edited, the app makes no sync contents, and no sync can be approved.
 The extension carries out one command at a time, and the app checks the Chrome tree and result from the next check before sending the next command. A folder is deleted one item at a time starting with its contents, and a new folder is made under a temporary name and then named.
 Edit commands are sent even while paused. Chrome edits are not saved in the app, so an edit still being written does not survive restarting the app.
 
