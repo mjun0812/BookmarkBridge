@@ -1,4 +1,4 @@
-# <img src="website/docs/public/bookmark.svg" alt="" width="40" height="40" align="middle"> BookmarkBridge
+# <img src="website/docs/public/bookmark.svg" alt="アプリアイコン" width="40" height="40" align="top" hspace="6">BookmarkBridge
 
 [English](README.md) · [ドキュメント](https://mjunya.com/BookmarkBridge/ja/) · [llms.txt](https://mjunya.com/BookmarkBridge/ja/llms.txt)
 
