@@ -1,12 +1,12 @@
 # Verifying Safari Plist Writeback
 
-[Japanese](p3-safari-plist-verification_ja.md)
+[Japanese](safari-plist-writeback_ja.md)
 
-Verify file updates on a copy of a synthetic plist, then test local changes in Safari under a dedicated macOS user. Use a dedicated Apple Account and test devices for iCloud propagation. Safari profiles share bookmarks, so use separate macOS users for isolation. [ADR-006](adr/006-safari-plist-writer.md), [Bookmark sharing across Safari profiles](https://support.apple.com/en-us/105100)
+Verify file updates on a copy of a synthetic plist, then test local changes in Safari under a dedicated macOS user. Use a dedicated Apple Account and test devices for iCloud propagation. Safari profiles share bookmarks, so use separate macOS users for isolation. [Safari writeback design](../adr/safari-plist-writer.md), [Bookmark sharing across Safari profiles](https://support.apple.com/en-us/105100)
 
-## P3 verification with real data and Go decision
+## Verification with real bookmarks
 
-On November 20, 2026, the author approved P3 based on testing with real bookmark data on a daily-use Mac and iPhone. The Safari Writer test covered all five operations in the table below. The author verified each result in the Mac's plist after restarting Safari and in Safari on the iPhone.
+On November 20, 2026, the author approved Safari writeback based on testing with real bookmark data on a daily-use Mac and iPhone. The Safari Writer test covered all five operations in the table below. The author verified each result in the Mac's plist after restarting Safari and in Safari on the iPhone.
 
 The test used the Safari Writer CLI from commit `ade4757` and targeted `BookmarkBridge Test` under Favorites. The author checked the diff on a working copy before applying each operation to the live file with Safari closed. All times are JST.
 
@@ -20,27 +20,27 @@ The test used the Safari Writer CLI from commit `ade4757` and targeted `Bookmark
 
 Bookmark content, counts, hierarchy, and order outside the test folder stayed the same. The author observed no duplicates, unintended losses, or reappearing deletions. Ancillary fields, including plist sync metadata, changed. The root and Safari's internal proxy UUIDs also changed in a control run that closed and reopened Safari without the writer.
 
-The author made the Go decision based on those observations. The test used daily-use devices and fell short of the procedure's minimums of 100 operations and 24 hours of observation after the final operation. The test left cross-device convergence over time, conflicts during simultaneous edits, and live writeback through the app's full sync flow unverified.
+The test used daily-use devices and fell short of the procedure's minimums of 100 operations and 24 hours of observation after the final operation. The test left cross-device convergence over time, conflicts during simultaneous edits, and live writeback through the app's full sync flow unverified.
 
 ## Try it on a copy of a synthetic plist
 
 Run the following from the repository root with the Xcode toolchain. The writer CLI takes explicit paths for both the target and baseline files.
 
 ```sh
-mkdir -p .build/p3
+mkdir -p .build/probes
 xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
   Core/AcquisitionError.swift Core/Models.swift Core/Message.swift \
   Core/DiffEngine.swift Core/Parsers.swift Core/SafariWriter.swift \
-  P3/SafariWriterCLI.swift -o .build/p3/SafariWriter
-writer="$PWD/.build/p3/SafariWriter"
+  Probes/SafariWriter/SafariWriterCLI.swift -o .build/probes/SafariWriter
+writer="$PWD/.build/probes/SafariWriter"
 umask 077
-work="$(mktemp -d "${TMPDIR:-/tmp}/bookmarkbridge-p3.XXXXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/bookmarkbridge-writer.XXXXXXXX")"
 mkdir "$work/backups"
 cp Tests/Fixtures/safari-sample.plist "$work/before.plist"
 cp "$work/before.plist" "$work/copy.plist"
 cat > "$work/operations.json" <<'JSON'
 [
-  {"create":{"id":"E7AAE761-2E32-4D98-B8D8-6EAE920036C2","parentID":"4","position":0,"title":"P3 test","url":"https://p3.example/item?a=1&b=2#part"}}
+  {"create":{"id":"E7AAE761-2E32-4D98-B8D8-6EAE920036C2","parentID":"4","position":0,"title":"Writer test","url":"https://writer.example/item?a=1&b=2#part"}}
 ]
 JSON
 "$writer" preview "$work/before.plist" 4 "$work/operations.json"
@@ -55,7 +55,7 @@ Omit `url` from `create` to create a folder. Use `uuidgen` to generate a new UUI
 
 ## Verify local changes in a dedicated Safari environment
 
-1. Open Safari as the dedicated macOS user and start with Safari in iCloud turned off. Create a test folder named `BB-P3-<run-id>` with subfolders `A` and `B`. Put one link with the same title and URL in each and create control items outside the test folder.
+1. Open Safari as the dedicated macOS user and start with Safari in iCloud turned off. Create a test folder named `BB-Writer-<run-id>` with subfolders `A` and `B`. Put one link with the same title and URL in each and create control items outside the test folder.
 2. Export bookmarks as HTML from Safari's File menu. Quit Safari and copy the live plist from the dedicated user's terminal. If access is denied, grant Full Disk Access to that terminal and relaunch it.
 
    ```sh

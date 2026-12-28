@@ -8,7 +8,7 @@ To set up the extension, see [Connect Chrome](chrome.md). For connection failure
 
 The app works with one Chrome profile at a time.
 The extension requires Chrome 134 or later. Its ID is `hgimejephbekmgjfehlmgafofnamihog`, and the Native Messaging host name is `com.mjun0812.bookmarkbridge`.
-The P0 test extension has the same ID, so do not load both into the same profile.
+The test extension in `Probes/BrowserIntegration/chrome-extension/` uses the same ID. Do not load both extensions into the same profile.
 
 Each time the app starts from under `~/Applications` or `/Applications`, it registers itself with Chrome.
 The registration is `com.mjun0812.bookmarkbridge.json`, placed in the per-user location of standard Google Chrome, `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`.

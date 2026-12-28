@@ -17,7 +17,7 @@ function documents(lang: string) {
     return prefix + '/' + (file === 'guide' ? 'guide/overview' : file)
   }
 
-  function page(file: string, label?: string) {
+  function page(file: string) {
     const link = route(file)
     const source = readFileSync(resolve('../docs', file + (ja ? '_ja.md' : '.md')), 'utf8')
     const content = source
@@ -25,11 +25,14 @@ function documents(lang: string) {
       .replace(/\]\((?!https?:|\/|#)([^)]+)\)/g, (_, href) => {
         const [path, hash] = href.split('#')
         const target = join(dirname(file), path)
-        if (!target.endsWith('.md')) return '](' + repo + '/blob/main/' + join('docs', target) + ')'
-        return '](' + route(target.replace(/(_ja)?\.md$/, '')) + (hash ? '#' + hash : '') + ')'
+        const onGitHub = !target.endsWith('.md') || target.startsWith('verification/') || target.startsWith('adr/')
+        const url = onGitHub
+          ? repo + '/blob/main/' + join('docs', target)
+          : route(target.replace(/(_ja)?\.md$/, ''))
+        return '](' + url + (hash ? '#' + hash : '') + ')'
       })
     pages.push({ routePath: link, content })
-    return { link, text: label ?? source.split('\n', 1)[0].slice(2) }
+    return { link, text: source.split('\n', 1)[0].slice(2) }
   }
 
   const start = {
@@ -59,13 +62,7 @@ function documents(lang: string) {
   }
   const development = {
     text: ja ? '開発' : 'Development',
-    items: [
-      page('development'),
-      page('p0', ja ? '初期の技術検証' : 'Early experiments'),
-      page('p3-safari-writer', ja ? 'Safariへの書き込み' : 'Safari writer'),
-      page('p3-safari-plist-verification', ja ? 'plist書き戻しの検証' : 'Plist verification'),
-      page('adr/006-safari-plist-writer', ja ? '設計判断の記録' : 'Design decision'),
-    ],
+    items: [page('development')],
   }
 
   // Rspress also uses activeMatch to group the pages in llms.txt.
@@ -76,7 +73,7 @@ function documents(lang: string) {
   }))
   const sidebar = {
     [prefix + '/']: [start, guide, help, reference],
-    ...Object.fromEntries(development.items.map(({ link }) => [link, [development]])),
+    [development.items[0].link]: [],
   }
   return { pages, nav, sidebar }
 }

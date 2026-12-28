@@ -1,9 +1,9 @@
-# P0 Technical Verification
+# Verifying Safari and Chrome Integration
 
-[Japanese](p0_ja.md)
+[Japanese](browser-integration_ja.md)
 
 The initial technical verification on November 19, 2026 (JST) covered Safari reads and permissions, and communication between a Chrome Manifest V3 extension and a Swift Native Messaging host.
-These instructions use the verification code in `P0/`. See the [installation guide](start.md) to install and use the current app.
+These instructions use the verification code in `Probes/BrowserIntegration/`. See the [installation guide](../start.md) to install and use the current app.
 
 | Component | Test environment                                                     |
 | --------- | -------------------------------------------------------------------- |
@@ -62,5 +62,5 @@ scripts/check-chrome.sh "/path/to/Google Chrome for Testing.app/Contents/MacOS/G
 
 ## Sample data
 
-- [Synthetic Safari plist](../P0/fixtures/safari-bookmarks.plist) uses fictional titles, URLs, and IDs to reproduce the observed hierarchy and fields. It includes an empty folder, a link directly under the root, and duplicate URLs. It also includes excluded entries and an unknown item.
-- [Chrome test tree](../P0/fixtures/chrome-get-tree.json) uses English titles and test URLs in a tree captured by the MV3 extension from a temporary profile. It includes Chrome's IDs, order, and storage flags.
+- [Synthetic Safari plist](../../Probes/BrowserIntegration/fixtures/safari-bookmarks.plist) uses fictional titles, URLs, and IDs to reproduce the observed hierarchy and fields. It includes an empty folder, a link directly under the root, and duplicate URLs. It also includes excluded entries and an unknown item.
+- [Chrome test tree](../../Probes/BrowserIntegration/fixtures/chrome-get-tree.json) uses English titles and test URLs in a tree captured by the MV3 extension from a temporary profile. It includes Chrome's IDs, order, and storage flags.

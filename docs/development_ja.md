@@ -188,9 +188,12 @@ sh Tests/HomebrewCaskTests.sh
 同期を始めると、そのブラウザのブックマーク全体が同期の対象になるので、普段使うプロファイルやSafariでは試さないでください。
 アプリはログインしているmacOSユーザーのSafariのブックマークを読み書きするので、Safariは専用のmacOSユーザーで試してください。
 
-Safariの読み取りとChrome Native Messagingの初期の検証は、[P0の検証記録](p0_ja.md)にあります。
-開発用のSafari Writerと、専用の環境での試験の手順は、[plist書き戻しの検証手順](p3-safari-plist-verification_ja.md)にあります。
-Safariへの書き込みの設計の判断は[ADR 006](adr/006-safari-plist-writer_ja.md)にあります。
+### 検証記録と設計判断
+
+- [Safariの読み取りとChromeのNative Messagingの検証](verification/browser-integration_ja.md)
+- [Safariへの書き込み方式の比較](verification/safari-writer-investigation_ja.md)
+- [plistに書き戻す方式を選んだ理由](adr/safari-plist-writer_ja.md)
+- [Safari Writerでplistへの書き戻しを検証する手順](verification/safari-plist-writeback_ja.md)
 
 ## 検証用のインスタンスで画面を確かめる
 
@@ -250,7 +253,9 @@ macOS、Safari、Chromeのバージョンと、再現の手順、期待した動
 
 ### ドキュメントサイトを確認する
 
-Rspressは`docs/`のMarkdownから日英のサイトを生成します。利用者向けの記事は1ページずつ、同じ名前の`*_ja.md`と`*.md`に書き、先頭の見出しをページ名にします。ページを追加したら`website/rspress.config.ts`で表示するグループと順序を指定します。別のページへはGitHubでも開ける相対リンクを使います。
+Rspressは`docs/`のMarkdownから日英のサイトを生成します。`docs/verification/`の検証記録と`docs/adr/`の設計判断はGitHubで管理し、サイトからは原稿に直接リンクします。
+
+利用者向けの記事は1ページずつ、同じ名前の`*_ja.md`と`*.md`に書き、先頭の見出しをページ名にします。ページを追加したら`website/rspress.config.ts`で表示するグループと順序を指定します。別のページへはGitHubでも開ける相対リンクを使います。
 
 Node.js 24とnpmを使い、リポジトリ直下から次のコマンドを実行します。
 

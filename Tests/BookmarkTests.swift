@@ -1927,8 +1927,8 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(model.attention, [.firstSync])
         XCTAssertEqual(model.statusLine, SyncAttention.firstSync.title)
         // Each root pair and each folder below it in either browser can be left out, with the same rule from either pane.
-        for (safariID, chromeID, folder) in [("3", "1", SyncIgnoreRule.folder(.bar, [])), ("4", "5", .folder(.bar, ["P0 Sample"])),
-                                             ("6", "7", .folder(.bar, ["P0 Sample", "Subfolder"])), ("9", "2", .folder(.menu, []))] {
+        for (safariID, chromeID, folder) in [("3", "1", SyncIgnoreRule.folder(.bar, [])), ("4", "5", .folder(.bar, ["Sample Folder"])),
+                                             ("6", "7", .folder(.bar, ["Sample Folder", "Subfolder"])), ("9", "2", .folder(.menu, []))] {
             XCTAssertEqual(try exclusionRule(safariID, in: .safari, of: model), folder)
             XCTAssertEqual(try exclusionRule(chromeID, in: .chrome, of: model), folder)
         }
@@ -1983,7 +1983,7 @@ final class BookmarkTests: XCTestCase {
         await model.syncContentsSettled()
         XCTAssertNotNil(model.applyPlan)
 
-        let folder = SyncIgnoreRule.folder(.bar, ["P0 Sample", "Subfolder"])
+        let folder = SyncIgnoreRule.folder(.bar, ["Sample Folder", "Subfolder"])
         XCTAssertEqual(try exclusionRule("6", in: .safari, of: model), folder)
         XCTAssertTrue(model.canEditIgnoreRules)
         let folderAdded = await model.editIgnoreRule(folder, adding: true)
@@ -2905,7 +2905,7 @@ final class BookmarkTests: XCTestCase {
         let summary = try XCTUnwrap(model.syncSummary)
         XCTAssertEqual(summary.safari[.added], 1)
         XCTAssertEqual(summary.chrome[.added], 1)
-        // Both samples hold P0 Sample with Guide A, Subfolder, Copy of Guide A, and Guide B below the two root pairs.
+        // Both samples hold Sample Folder with Guide A, Subfolder, Copy of Guide A, and Guide B below the two root pairs.
         XCTAssertEqual(summary.alreadyInBoth, 5)
     }
 

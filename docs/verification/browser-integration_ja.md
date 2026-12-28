@@ -1,11 +1,11 @@
-# P0 技術検証
+# SafariとChromeの連携を検証する
 
-[English](p0.md)
+[English](browser-integration.md)
 
 検証日は2026年11月19日(JST)。
 
 最初の技術検証では、Safariの読み取りと権限、およびChromeのMV3拡張からSwift製Native Messagingホストまでの通信を確認した。
-このページの手順は `P0/` の検証用コードを使う。現行アプリの導入と使い方は [インストール](start_ja.md) を参照。
+このページの手順は`Probes/BrowserIntegration/`の検証用コードを使う。現行アプリの導入と使い方は[インストール](../start_ja.md)を参照。
 
 | 項目   | 検証環境                                                               |
 | ------ | ---------------------------------------------------------------------- |
@@ -83,5 +83,5 @@ scripts/check-chrome.sh "/path/to/Google Chrome for Testing.app/Contents/MacOS/G
 
 ## サンプルデータ
 
-- [Safariの合成plist](../P0/fixtures/safari-bookmarks.plist)。実ファイルで観測した階層とフィールドを、架空のタイトル、URL、IDで再現した。空フォルダ、ルート直下のリンク、同一URL、除外対象に加え、未知の項目も含めた。
-- [Chromeの試験用ツリー](../P0/fixtures/chrome-get-tree.json)。一時プロファイルからMV3拡張で取得したツリーをもとに、英語のタイトルと試験用URLを入れた。Chromeが付与したID、順序、保存先のフラグも含む。
+- [Safariの合成plist](../../Probes/BrowserIntegration/fixtures/safari-bookmarks.plist)。実ファイルで観測した階層とフィールドを、架空のタイトル、URL、IDで再現した。空フォルダ、ルート直下のリンク、同一URL、除外対象に加え、未知の項目も含めた。
+- [Chromeの試験用ツリー](../../Probes/BrowserIntegration/fixtures/chrome-get-tree.json)。一時プロファイルからMV3拡張で取得したツリーをもとに、英語のタイトルと試験用URLを入れた。Chromeが付与したID、順序、保存先のフラグも含む。

@@ -189,9 +189,12 @@ Check the real Chrome connection and the app window by hand, using a test Chrome
 Once sync starts, it covers all bookmarks in each browser, so do not test with the profile or Safari you use every day.
 The app reads and writes the Safari bookmarks of the macOS user who is logged in, so test Safari with a dedicated macOS user.
 
-See the [P0 verification notes](p0.md) for the initial checks of reading Safari and of Chrome Native Messaging.
-See the [plist writeback instructions](p3-safari-plist-verification.md) for the development Safari Writer and testing in a dedicated environment.
-The design decision for writing to Safari is in [ADR 006](adr/006-safari-plist-writer.md).
+### Verification records and design decisions
+
+- [Testing Safari reads and Chrome Native Messaging](verification/browser-integration.md)
+- [Comparing ways to write to Safari](verification/safari-writer-investigation.md)
+- [Why BookmarkBridge writes directly to the plist](adr/safari-plist-writer.md)
+- [Verifying plist writeback with Safari Writer](verification/safari-plist-writeback.md)
 
 ## Checking the app window with a verification instance
 
@@ -251,7 +254,9 @@ When changing text in the app or the Chrome extension, update both the English a
 
 ### Preview the documentation site
 
-Rspress builds both languages of the GitHub Pages site from Markdown in `docs/`. Write each user-facing page as a matching pair of `*_ja.md` and `*.md` files. The first heading supplies the page title. Add new pages to the appropriate group in `website/rspress.config.ts` in reading order. Use relative links to other documents so they also work on GitHub.
+Rspress builds both languages of the GitHub Pages site from Markdown in `docs/`. The site links directly to the verification records in `docs/verification/` and design decisions in `docs/adr/` on GitHub.
+
+Write each user-facing page as a matching pair of `*_ja.md` and `*.md` files. The first heading supplies the page title. Add new pages to the appropriate group in `website/rspress.config.ts` in reading order. Use relative links to other documents so they also work on GitHub.
 
 With Node.js 24 and npm, run these commands from the repository root.
 

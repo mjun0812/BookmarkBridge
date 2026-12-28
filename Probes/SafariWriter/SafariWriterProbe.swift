@@ -29,9 +29,9 @@ struct SafariWriterProbe {
         defer { try? FileManager.default.removeItem(at: directory) }
 
         try """
-        {"manifest_version":3,"name":"P3 probe","description":"Local probe","version":"1.0","permissions":["storage","bookmarks"]}
+        {"manifest_version":3,"name":"Safari Writer probe","description":"Local probe","version":"1.0","permissions":["storage","bookmarks"]}
         """.write(to: directory.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
-        try "<!doctype html><title>P3 probe</title>".write(
+        try "<!doctype html><title>Safari Writer probe</title>".write(
             to: directory.appendingPathComponent("probe.html"), atomically: true, encoding: .utf8
         )
         let configuration = WKWebExtensionController.Configuration.nonPersistent()
@@ -55,7 +55,7 @@ struct SafariWriterProbe {
              typeof globalThis.browser?.bookmarks, typeof globalThis.chrome?.bookmarks].join(" | ")
             """)
             guard let result = result as? String,
-                  result.hasPrefix("webkit-extension: | P3 probe | function | ") else {
+                  result.hasPrefix("webkit-extension: | Safari Writer probe | function | ") else {
                 throw ProbeError.unexpected("Extension page or positive control: \(String(describing: result))")
             }
             print("WebKit protocol | title | browser.runtime.getManifest | browser.bookmarks | chrome.bookmarks")
@@ -93,7 +93,7 @@ struct SafariWriterProbe {
         for _ in 0..<50 {
             guard child.isRunning else { throw ProbeError.unexpected("Fixture exited") }
             if let field = elements(target, kAXWindowsAttribute).flatMap({ elements($0, kAXChildrenAttribute) })
-                .first(where: { attribute($0, kAXIdentifierAttribute) as? String == "p3-synthetic-title" }) {
+                .first(where: { attribute($0, kAXIdentifierAttribute) as? String == "safari-writer-synthetic-title" }) {
                 guard attribute(field, kAXValueAttribute) as? String == "Sample title",
                       AXUIElementSetAttributeValue(field, kAXValueAttribute as CFString, "Updated sample title" as CFString) == .success,
                       attribute(field, kAXValueAttribute) as? String == "Updated sample title" else {
@@ -122,10 +122,10 @@ struct SafariWriterProbe {
             contentRect: NSRect(x: 80, y: 80, width: 300, height: 90),
             styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false
         )
-        window.title = "BookmarkBridge P3 fixture"
+        window.title = "BookmarkBridge Safari Writer fixture"
         let field = NSTextField(frame: NSRect(x: 20, y: 30, width: 260, height: 24))
         field.stringValue = "Sample title"
-        field.setAccessibilityIdentifier("p3-synthetic-title")
+        field.setAccessibilityIdentifier("safari-writer-synthetic-title")
         window.contentView?.addSubview(field)
         window.orderBack(nil)
         withExtendedLifetime(window) { NSApplication.shared.run() }

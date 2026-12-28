@@ -1,4 +1,4 @@
-const host = "com.mjun0812.bookmarkbridge_p0";
+const host = "com.mjun0812.bookmarkbridge_probe";
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.url !== chrome.runtime.getURL("probe.html") || message?.type !== "probe") {

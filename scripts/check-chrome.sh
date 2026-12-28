@@ -11,8 +11,8 @@ chrome="$1"
 tmp="$(mktemp -d)"
 session="bookmarkbridge-$(basename "$tmp" | tr '[:upper:]' '[:lower:]' | tr -cd '[:alnum:]-')"
 profile="$tmp/profile"
-extension="$PWD/P0/chrome-extension"
-host=com.mjun0812.bookmarkbridge_p0
+extension="$PWD/Probes/BrowserIntegration/chrome-extension"
+host=com.mjun0812.bookmarkbridge_probe
 
 browser() {
   agent-browser --session "$session" "$@"
@@ -29,7 +29,7 @@ trap cleanup EXIT
 extension_id="$(jq -r .key "$extension/manifest.json" | base64 -D | shasum -a 256 | cut -c 1-32 | tr '0-9a-f' 'a-p')"
 origin="chrome-extension://$extension_id/"
 mkdir -p "$profile/NativeMessagingHosts"
-swiftc P0/NativeHost.swift -o "$tmp/NativeHost"
+swiftc Probes/BrowserIntegration/NativeHost.swift -o "$tmp/NativeHost"
 
 browser --executable-path "$chrome" --profile "$profile" --extension "$extension" \
   --args '--disable-background-networking,--disable-sync,--no-first-run' open "${origin}probe.html" >&2
@@ -43,7 +43,7 @@ probe() {
 
 register() {
   jq -n --arg path "$tmp/NativeHost" --arg host "$host" --arg origin "$1" \
-    '{name: $host, description: "BookmarkBridge P0", path: $path, type: "stdio", allowed_origins: [$origin]}' \
+    '{name: $host, description: "BookmarkBridge Browser Probe", path: $path, type: "stdio", allowed_origins: [$origin]}' \
     > "$profile/NativeMessagingHosts/$host.json"
 }
 
@@ -57,7 +57,7 @@ browser eval --stdin >&2 <<'JS'
 (async () => {
   const [root] = await chrome.bookmarks.getTree();
   const bar = root.children.find((node) => node.folderType === "bookmarks-bar");
-  const folder = await chrome.bookmarks.create({ parentId: bar.id, title: "P0 Sample" });
+  const folder = await chrome.bookmarks.create({ parentId: bar.id, title: "Sample Folder" });
   const url = "https://bookmarkbridge.example/guide?lang=en";
   await chrome.bookmarks.create({ parentId: folder.id, title: "Guide A", url });
   const child = await chrome.bookmarks.create({ parentId: folder.id, title: "Subfolder" });
@@ -85,7 +85,7 @@ for pass in 1 2 3; do
       and .snapshot.bookmarkCount == 3
       and ([.nodes[] | recurse(.children[]?) | select(has("url")) | .syncing] == [false, false, false])
       and (.nodes[0].children | map(select(.folderType == "bookmarks-bar")) | .[0].children[0]
-        | .title == "P0 Sample"
+        | .title == "Sample Folder"
           and ([.children[].title] == ["Guide A", "Subfolder", "Guide B"])
           and .children[0].url == "https://bookmarkbridge.example/guide?lang=en"
           and .children[1].children[0].url == .children[0].url

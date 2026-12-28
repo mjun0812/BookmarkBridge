@@ -7,11 +7,11 @@ if [[ $# -gt 1 || ($# -eq 1 && "$1" != "--permissions") ]]; then
 fi
 
 cd "$(dirname "$0")/.."
-fixture="$PWD/P0/fixtures/safari-bookmarks.plist"
+fixture="$PWD/Probes/BrowserIntegration/fixtures/safari-bookmarks.plist"
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT
 
-swiftc P0/SafariReader.swift -o "$tmp/SafariReader"
+swiftc Probes/BrowserIntegration/SafariReader.swift -o "$tmp/SafariReader"
 plutil -convert binary1 -o "$tmp/fixture.plist" "$fixture"
 "$tmp/SafariReader" tree "$fixture" > "$tmp/tree.json"
 "$tmp/SafariReader" tree "$tmp/fixture.plist" > "$tmp/tree-binary.json"
@@ -39,12 +39,11 @@ if "$tmp/SafariReader" summary /dev/null > "$tmp/invalid.out" 2> "$tmp/invalid.e
 fi
 test ! -s "$tmp/invalid.out"
 
-# The standalone Safari writer tool is built by hand from this file list (docs/p3-safari-plist-verification.md),
-# so nothing else notices when one of the files starts to depend on the sync layer.
+# Build the standalone writer separately to catch dependencies on the sync layer.
 xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
   Core/AcquisitionError.swift Core/Models.swift Core/Message.swift \
   Core/DiffEngine.swift Core/Parsers.swift Core/SafariWriter.swift \
-  P3/SafariWriterCLI.swift -o "$tmp/SafariWriter"
+  Probes/SafariWriter/SafariWriterCLI.swift -o "$tmp/SafariWriter"
 
 if [[ $# -eq 0 ]]; then
   exit 0
@@ -83,7 +82,7 @@ for style in plain sandbox; do
 <plist version="1.0">
 <dict>
   <key>CFBundleExecutable</key><string>SafariReader</string>
-  <key>CFBundleIdentifier</key><string>com.mjun0812.bookmarkbridge.reader-p0-$style</string>
+  <key>CFBundleIdentifier</key><string>com.mjun0812.bookmarkbridge.reader-probe-$style</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>LSBackgroundOnly</key><true/>

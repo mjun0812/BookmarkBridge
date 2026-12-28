@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "BookmarkBridge P0",
+  "name": "BookmarkBridge Browser Probe",
   "version": "0.1.0",
   "permissions": ["bookmarks", "nativeMessaging"],
   "background": { "service_worker": "service-worker.js" },

@@ -1,12 +1,12 @@
 # Safariのplist書き戻しを検証する手順
 
-[English](p3-safari-plist-verification.md)
+[English](safari-plist-writeback.md)
 
-合成plistのコピーでファイル更新を確かめた後、専用macOSユーザーのSafariでローカル反映を試す。iCloud伝播には専用Apple Accountとテスト機器を使う。Safariプロファイル間ではブックマークを共有するため、macOSユーザーを分ける。 [ADR-006](adr/006-safari-plist-writer_ja.md) [Safariのプロファイル間共有](https://support.apple.com/ja-jp/105100)
+合成plistのコピーでファイル更新を確かめた後、専用macOSユーザーのSafariでローカル反映を試す。iCloud伝播には専用Apple Accountとテスト機器を使う。Safariプロファイル間ではブックマークを共有するため、macOSユーザーを分ける。 [Safariへの書き込み方式](../adr/safari-plist-writer_ja.md) [Safariのプロファイル間共有](https://support.apple.com/ja-jp/105100)
 
-## P3の実データ検証とGo判定
+## 実データでの検証結果
 
-2026-11-20に、作者は普段使いのMacとiPhoneでの実データ検証をもとにP3をGoと判定した。Safari Writerによる追加、更新、移動、並び替え、削除の結果はすべて、MacのSafari再起動後のplistで確認できた。作者はiPhoneのSafariでも各操作の結果を確認した。
+2026-11-20に、作者は普段使いのMacとiPhoneでの実データ検証をもとにSafariへの書き戻しを有効にすると決めた。Safari Writerによる追加、更新、移動、並び替え、削除の結果はすべて、MacのSafari再起動後のplistで確認できた。作者はiPhoneのSafariでも各操作の結果を確認した。
 
 試験では `ade4757` のSafari Writer CLIを使い、「お気に入り」配下の「BookmarkBridge Test」を対象とした。各操作は作業用コピーで差分を確認してから、Safariを終了した状態で原本に適用した。時刻はJST。
 
@@ -20,27 +20,27 @@
 
 試験用フォルダの外では、ブックマークの内容、件数、階層、順序に差分はなかった。観測中に重複、意図しない消失、削除した項目の再出現は見つからなかった。plistの同期メタデータなどの付随フィールドには変化があった。ルートとSafari内部プロキシのUUIDの変化は、Writerを使わずSafariを終了・起動した対照試験でも観測した。
 
-この検証は、手順書の基準である専用環境での実施、100操作以上、最終操作から24時間以上の観測をいずれも満たしていない。作者は上記の観測結果を根拠にGoとした。時間をおいた端末間の収束、同時編集時の競合、アプリ本体の同期フローを経由した実データへの書き戻しは未確認である。
+この検証は手順書の基準である専用環境での実施、100操作以上、最終操作から24時間以上の観測をいずれも満たしていない。時間をおいた端末間の収束、同時編集時の競合、アプリ本体の同期フローを経由した実データへの書き戻しは未確認である。
 
 ## 合成plistのコピーで試す
 
 リポジトリのルートで実行する。Xcodeのツールチェーンを使う。WriterのCLIは対象と基準の両方のファイルを明示して実行する。
 
 ```sh
-mkdir -p .build/p3
+mkdir -p .build/probes
 xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
   Core/AcquisitionError.swift Core/Models.swift Core/Message.swift \
   Core/DiffEngine.swift Core/Parsers.swift Core/SafariWriter.swift \
-  P3/SafariWriterCLI.swift -o .build/p3/SafariWriter
-writer="$PWD/.build/p3/SafariWriter"
+  Probes/SafariWriter/SafariWriterCLI.swift -o .build/probes/SafariWriter
+writer="$PWD/.build/probes/SafariWriter"
 umask 077
-work="$(mktemp -d "${TMPDIR:-/tmp}/bookmarkbridge-p3.XXXXXXXX")"
+work="$(mktemp -d "${TMPDIR:-/tmp}/bookmarkbridge-writer.XXXXXXXX")"
 mkdir "$work/backups"
 cp Tests/Fixtures/safari-sample.plist "$work/before.plist"
 cp "$work/before.plist" "$work/copy.plist"
 cat > "$work/operations.json" <<'JSON'
 [
-  {"create":{"id":"E7AAE761-2E32-4D98-B8D8-6EAE920036C2","parentID":"4","position":0,"title":"P3 test","url":"https://p3.example/item?a=1&b=2#part"}}
+  {"create":{"id":"E7AAE761-2E32-4D98-B8D8-6EAE920036C2","parentID":"4","position":0,"title":"Writer test","url":"https://writer.example/item?a=1&b=2#part"}}
 ]
 JSON
 "$writer" preview "$work/before.plist" 4 "$work/operations.json"
@@ -55,7 +55,7 @@ cmp "$work/before.plist" "$work"/backups/*/Bookmarks.plist
 
 ## 専用Safariでローカル反映を確かめる
 
-1. 専用macOSユーザーでSafariを開き、iCloudのSafariをオフにして始める。試験用フォルダ `BB-P3-<試行ID>` と、その配下の `A`、`B` を作る。両方に同じタイトルとURLを持つリンクを1件ずつ置き、試験用フォルダの外にも比較用の項目を作る。
+1. 専用macOSユーザーでSafariを開き、iCloudのSafariをオフにして始める。試験用フォルダ`BB-Writer-<試行ID>`と、その配下の`A`、`B`を作る。両方に同じタイトルとURLを持つリンクを1件ずつ置き、試験用フォルダの外にも比較用の項目を作る。
 2. SafariのファイルメニューでブックマークをHTMLに書き出す。Safariを終了し、専用ユーザーのターミナルで原本をコピーする。アクセスが拒否された場合は、そのターミナルにフルディスクアクセスを許可して再起動する。
 
    ```sh

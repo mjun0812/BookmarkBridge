@@ -216,14 +216,14 @@
 			path = Tests/Fixtures;
 			sourceTree = "<group>";
 		};
-		99B8FC59E9E24D51EFB80D04 /* P0/fixtures */ = {
+		99B8FC59E9E24D51EFB80D04 /* Probes/BrowserIntegration/fixtures */ = {
 			isa = PBXGroup;
 			children = (
 				1AA2B16E34E7FA2170A31B11 /* chrome-get-tree.json */,
 				8C6B27D6AEF021B5505F3CE3 /* safari-bookmarks.plist */,
 			);
-			name = P0/fixtures;
-			path = P0/fixtures;
+			name = Probes/BrowserIntegration/fixtures;
+			path = Probes/BrowserIntegration/fixtures;
 			sourceTree = "<group>";
 		};
 		F934B1B726109AE880FB5E8A /* Products */ = {
@@ -271,7 +271,7 @@
 				FC021FB2A1F945BEFF404047 /* NativeHost */,
 				2450F28A5009054CA1CD7FE9 /* Tests */,
 				8DB12ED342106CCFF7E055CE /* Tests/Fixtures */,
-				99B8FC59E9E24D51EFB80D04 /* P0/fixtures */,
+				99B8FC59E9E24D51EFB80D04 /* Probes/BrowserIntegration/fixtures */,
 				365A55BB70E648CF8DA2DFBF /* LICENSE */,
 				5869A84D5BC54968B0EBCF7D /* THIRD_PARTY_NOTICES */,
 			);
