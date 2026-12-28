@@ -8,6 +8,8 @@ This page documents how BookmarkBridge reads, pairs, compares, and writes bookma
 
 BookmarkBridge syncs all folders and bookmarks inside two root pairs.
 
+![Synced folder pairs and excluded folders](../assets/folder-pairs.svg)
+
 - Safari Favorites (`BookmarksBar`) and Chrome Bookmarks Bar
 - Safari Bookmarks Menu (`BookmarksMenu`) and Chrome Other Bookmarks
 

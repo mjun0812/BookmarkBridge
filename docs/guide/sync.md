@@ -5,6 +5,10 @@
 After the [first sync](first-sync.md), BookmarkBridge syncs small changes automatically when they do not include deletions or conflicts.
 For example, adding a bookmark in Safari also adds it to Chrome. Deleting a bookmark in Safari leaves it in Chrome until you approve the deletion.
 
+The following diagram shows how detected changes flow through automatic sync, approval, and browser writes.
+
+![Sync flow from change detection through approval and writes](../assets/sync-flow.svg)
+
 ## Check sync status
 
 Click the bookmark icon in the menu bar to check the current status. When the icon shows an attention badge, click the top status item in the menu to open the item that needs action.
@@ -29,6 +33,10 @@ After writing to Safari, BookmarkBridge requests another check from the extensio
 ## Resolve conflicts
 
 When the same bookmark is renamed differently in both browsers, sync pauses until you choose which version to keep. The value you do not choose is overwritten.
+
+When conflicts exist, **Needs Your Attention** lists the count for each conflict type along with **Choose…**.
+
+![Sync view showing conflicts waiting for selection](../assets/screen-sync-conflicts-ja.png)
 
 1. Check the conflict types and counts under **Needs Your Attention** on **Sync**, then click **Choose…**.
 2. Compare the left and right columns and click **Use Safari** or **Use Chrome**. Conflicts appear one after another. Click **Later** to resume from the remaining items next time.

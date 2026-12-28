@@ -5,6 +5,10 @@
 BookmarkBridgeとChrome拡張機能の通信方式、プロファイルの検出、およびデータの保存先をまとめます。
 拡張機能の導入手順は[Chromeと接続する](chrome_ja.md)を、接続できない場合は[同期が進まないとき](troubleshooting_ja.md)を参照してください。
 
+Mac内での各コンポーネントとデータ保存先の構成は次のとおりです。
+
+![Chrome拡張機能、Native Host、BookmarkBridge、Safari、ローカル保存の構成](../assets/architecture.svg#ja)
+
 ## Chromeへの登録
 
 BookmarkBridgeは一度に1つのChromeプロファイルを扱います。拡張機能はChrome 134以降が必要で、拡張IDは`hgimejephbekmgjfehlmgafofnamihog`、Native Messagingのホスト名は`com.mjun0812.bookmarkbridge`です。

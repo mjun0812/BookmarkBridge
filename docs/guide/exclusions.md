@@ -64,6 +64,9 @@ Right-clicking a row labeled **Not synced** shows an option to remove each rule 
 ## The Sync Scope page
 
 Review exclusion rules and item counts on **Sync Scope** (also accessible via **View Scope** on **Sync**).
+
+![Sync Scope view](../assets/screen-scope-ja.png)
+
 The page shows three sections from top to bottom.
 
 | Section | Contents |

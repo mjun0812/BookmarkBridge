@@ -1,0 +1,82 @@
+<svg id="ja" xmlns="http://www.w3.org/2000/svg" width="816" height="176" viewBox="0 0 816 176">
+  <style>
+    :root {
+      --bg: #fafafa; --panel: #fff; --ink: #18181b; --muted: #71717a;
+      --line: #e4e4e7; --line-strong: #a1a1aa; --chip: #18181b; --chip-ink: #fff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f0f11; --panel: #18181b; --ink: #fafafa; --muted: #a1a1aa;
+        --line: #27272a; --line-strong: #52525b; --chip: #fafafa; --chip-ink: #09090b;
+      }
+    }
+    text { fill: var(--ink); font: 500 13px system-ui, -apple-system, sans-serif; dominant-baseline: central; }
+    .bold { font-weight: 650; }
+    .sub { fill: var(--muted); font-size: 11.5px; }
+    .num { fill: var(--chip-ink); font-size: 12px; font-weight: 700; }
+    #ja:not(:target) [lang="ja"], #ja:target [lang="en"] { display: none; }
+  </style>
+
+  <rect width="816" height="176" rx="14" fill="var(--bg)" stroke="var(--line)"/>
+
+  <!-- Step 1 -->
+  <rect x="20" y="28" width="174" height="120" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+  <circle cx="44" cy="52" r="11" fill="var(--chip)"/>
+  <text class="num" text-anchor="middle" x="44" y="52">1</text>
+  <text class="bold" lang="ja" x="62" y="52">同期を止める</text>
+  <text class="bold" lang="en" x="62" y="52">Pause sync</text>
+  <text class="sub" lang="ja" x="34" y="84">一時停止にして</text>
+  <text class="sub" lang="ja" x="34" y="102">バックアップ HTML を</text>
+  <text class="sub" lang="ja" x="34" y="120">書き出す</text>
+  <text class="sub" lang="en" x="34" y="84">Pause sync and</text>
+  <text class="sub" lang="en" x="34" y="102">export the backup</text>
+  <text class="sub" lang="en" x="34" y="120">HTML files</text>
+
+  <!-- Arrow 1->2 -->
+  <path d="M198 88 H216 M211 83 L216 88 L211 93" stroke="var(--line-strong)" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 2 -->
+  <rect x="220" y="28" width="174" height="120" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+  <circle cx="244" cy="52" r="11" fill="var(--chip)"/>
+  <text class="num" text-anchor="middle" x="244" y="52">2</text>
+  <text class="bold" lang="ja" x="262" y="52">取り込む</text>
+  <text class="bold" lang="en" x="262" y="52">Import HTML</text>
+  <text class="sub" lang="ja" x="234" y="84">ブラウザの標準機能で</text>
+  <text class="sub" lang="ja" x="234" y="102">HTML をインポートし</text>
+  <text class="sub" lang="ja" x="234" y="120">重複を整理する</text>
+  <text class="sub" lang="en" x="234" y="84">Import via browser,</text>
+  <text class="sub" lang="en" x="234" y="102">then clean up any</text>
+  <text class="sub" lang="en" x="234" y="120">duplicate items</text>
+
+  <!-- Arrow 2->3 -->
+  <path d="M398 88 H416 M411 83 L416 88 L411 93" stroke="var(--line-strong)" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 3 -->
+  <rect x="420" y="28" width="174" height="120" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+  <circle cx="444" cy="52" r="11" fill="var(--chip)"/>
+  <text class="num" text-anchor="middle" x="444" y="52">3</text>
+  <text class="bold" lang="ja" x="462" y="52">再開前に確認</text>
+  <text class="bold" lang="en" x="462" y="52">Preview diff</text>
+  <text class="sub" lang="ja" x="434" y="84">「再開前に内容を確認」</text>
+  <text class="sub" lang="ja" x="434" y="102">で ID の差と変更予定を</text>
+  <text class="sub" lang="ja" x="434" y="120">チェックする</text>
+  <text class="sub" lang="en" x="434" y="84">Review ID differences</text>
+  <text class="sub" lang="en" x="434" y="102">and planned changes</text>
+  <text class="sub" lang="en" x="434" y="120">before resuming</text>
+
+  <!-- Arrow 3->4 -->
+  <path d="M598 88 H616 M611 83 L616 88 L611 93" stroke="var(--line-strong)" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Step 4 -->
+  <rect x="620" y="28" width="176" height="120" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+  <circle cx="644" cy="52" r="11" fill="var(--chip)"/>
+  <text class="num" text-anchor="middle" x="644" y="52">4</text>
+  <text class="bold" lang="ja" x="662" y="52">同期を再開</text>
+  <text class="bold" lang="en" x="662" y="52">Resume sync</text>
+  <text class="sub" lang="ja" x="634" y="84">問題なければ再開する</text>
+  <text class="sub" lang="ja" x="634" y="102">意図しない削除が出たら</text>
+  <text class="sub" lang="ja" x="634" y="120">承認せず再停止する</text>
+  <text class="sub" lang="en" x="634" y="84">Resume when ready.</text>
+  <text class="sub" lang="en" x="634" y="102">Pause again if any</text>
+  <text class="sub" lang="en" x="634" y="120">deletion is unintended</text>
+</svg>

@@ -9,6 +9,8 @@ You can also save a manual copy at any time and restore bookmarks into your brow
 
 To revert to an earlier state, choose an automatic backup by timestamp and export it.
 
+![Backups tab in History](../assets/screen-backups-ja.png)
+
 1. Open **History**, switch to the **Backups** tab, and open **Automatic Backups Before Sync**.
 2. Check the pre-sync read time and list of changes.
 3. Click **Export Backup** and choose a destination folder.
@@ -27,6 +29,10 @@ BookmarkBridge creates a timestamped folder at the chosen destination and writes
 ## Restore from a backup
 
 Browser import adds items alongside existing bookmarks. Pause sync before importing so duplicates or unintended deletions do not propagate to the other browser.
+
+Follow these four steps to restore from a backup.
+
+![Four-step backup restore workflow](../assets/restore-flow.svg)
 
 ### 1. Pause sync
 

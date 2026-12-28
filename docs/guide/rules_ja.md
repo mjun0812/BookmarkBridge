@@ -8,6 +8,8 @@ BookmarkBridgeがSafariとChromeのブックマークをどのように読み取
 
 同期の対象は次の2組のルートの配下にあるすべてのフォルダとブックマークです。
 
+![同期するフォルダの対応と対象外フォルダ](../assets/folder-pairs.svg#ja)
+
 - Safariのお気に入り(`BookmarksBar`)とChromeのブックマークバー
 - Safariのブックマークメニュー(`BookmarksMenu`)とChromeのその他のブックマーク
 

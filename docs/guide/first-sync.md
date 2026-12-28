@@ -7,7 +7,9 @@ For example, if a bookmark named "Travel" exists only in Safari Favorites, it ap
 
 ## Check the synced folders
 
-BookmarkBridge syncs the following two pairs of folders.
+The following diagram shows the two synced folder pairs and the folders excluded from sync.
+
+![Synced folder pairs and excluded folders](../assets/folder-pairs.svg)
 
 | Safari | Chrome |
 | --- | --- |
@@ -21,6 +23,10 @@ If Chrome shows two folders of the same type, only the Google Account copy is sy
 To include bookmarks saved only on this device without creating duplicates, [save them to your Google Account](rules.md#bookmarks-saved-to-a-google-account) in Chrome first.
 
 ## Review changes before writing
+
+On the first sync, **Sync** shows the planned changes along with synced and unpaired item counts.
+
+![First sync review screen](../assets/screen-first-sync-ja.png)
 
 1. Check the Safari and Chrome item counts on **Sync**. If Chrome counts do not appear, check [Connect Chrome](chrome.md).
 2. To skip a folder, right-click it in **Bookmarks** and choose **Exclude from Sync**. You can also [exclude URLs or domains](exclusions.md).

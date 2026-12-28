@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 
 const read = name => readFileSync('doc_build/' + name, 'utf8')
 const origin = 'https://mjunya.com/BookmarkBridge/'
@@ -19,9 +19,14 @@ for (const lang of ['', 'ja/']) {
     for (const [, href] of markdown.matchAll(/\]\(([^)]+)\)/g)) {
       const [target, hash] = new URL(href, link).href.split('#')
       if (!target.startsWith(origin)) continue
+      const rel = target.slice(origin.length)
+      if (rel.startsWith('assets/')) {
+        assert(existsSync('doc_build/' + rel), file + ' references a missing asset: ' + rel)
+        continue
+      }
       assert(links.includes(target), file + ' links to an unlisted page: ' + target)
       if (hash) {
-        const html = read(target.slice(origin.length).replace(/\.md$/, '.html'))
+        const html = read(rel.replace(/\.md$/, '.html'))
         assert(html.includes('id="' + decodeURIComponent(hash) + '"'), file + ' links to a missing heading: ' + href)
       }
     }

@@ -9,6 +9,8 @@ Use each browser itself to add bookmarks or edit titles and URLs. To keep an ite
 
 Once both browsers have been read after launch, you can turn on **Differences Only** in the toolbar to show only items that differ between Safari and Chrome, along with their parent folders.
 
+![Bookmarks view with Differences Only enabled](../assets/screen-bookmarks-diff-ja.png)
+
 Safari Favorites and Chrome Bookmarks Bar, and Safari Bookmarks Menu and Chrome Other Bookmarks, are compared as matching locations, so root names do not appear as differences. When Chrome has two roots of the same type and the Google Account root can be identified, only that root is compared. Turn off **Differences Only** to see items saved only on this device.
 
 The comparison counts items with the same folder path, title, and URL. Items present on only one side are marked **Safari only** or **Chrome only**, and items with different counts on each side show both counts. Row colors indicate additions or removals relative to the **Base** browser (Safari by default).

@@ -9,6 +9,8 @@ To restore bookmarks to an earlier state, see [Backups and restore](backups.md).
 
 **Sync Log** lists sync rows and event rows together in reverse chronological order under **Today**, **Yesterday**, or date headings. When no records exist, a single line indicates that no sync has run yet.
 
+![History Sync Log view](../assets/screen-history-ja.png)
+
 ### Sync rows
 
 Each sync row represents one approved sync, including small changes that synced automatically. A row shows the time, status, and per-browser change counts.

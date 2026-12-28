@@ -5,6 +5,10 @@
 This page documents how BookmarkBridge communicates with the Chrome extension, detects profiles, and stores local data.
 For setup instructions, see [Connect Chrome](chrome.md). If Chrome does not connect, see [When sync stops](troubleshooting.md).
 
+The following diagram shows how each component and local storage location connects on your Mac.
+
+![Local architecture connecting Chrome extension, Native Host, BookmarkBridge, Safari, and local storage](../assets/architecture.svg)
+
 ## Chrome registration
 
 BookmarkBridge handles one Chrome profile at a time. The extension requires Chrome 134 or later, uses extension ID `hgimejephbekmgjfehlmgafofnamihog`, and connects to Native Messaging host `com.mjun0812.bookmarkbridge`.

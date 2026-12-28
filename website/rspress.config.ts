@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { defineConfig } from '@rspress/core'
 
@@ -7,6 +7,12 @@ const locales = [
   { lang: 'en', label: 'English', description: 'Sync Safari and Chrome bookmarks locally on your Mac.' },
   { lang: 'ja', label: '日本語', description: 'SafariとChromeのブックマークをMacの中で双方向に同期します。' },
 ]
+
+// Copy docs/assets into website/docs/public/assets so both GitHub Markdown and Rspress serve the same files.
+const publicAssets = resolve('docs/public/assets')
+rmSync(publicAssets, { recursive: true, force: true })
+mkdirSync(publicAssets, { recursive: true })
+cpSync(resolve('../docs/assets'), publicAssets, { recursive: true })
 
 function documents(lang: string) {
   const ja = lang === 'ja'
@@ -25,6 +31,9 @@ function documents(lang: string) {
       .replace(/\]\((?!https?:|\/|#)([^)]+)\)/g, (_, href) => {
         const [path, hash] = href.split('#')
         const target = join(dirname(file), path)
+        if (target.startsWith('assets/')) {
+          return '](/' + target + (hash ? '#' + hash : '') + ')'
+        }
         const onGitHub = !target.endsWith('.md') || target.startsWith('verification/') || target.startsWith('adr/')
         const url = onGitHub
           ? repo + '/blob/main/' + join('docs', target)
