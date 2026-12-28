@@ -21,7 +21,7 @@ Turn on Developer mode at `chrome://extensions` in Chrome and load the extension
 | Install script | From your home folder, open `Applications` → `BookmarkBridge` → `ChromeExtension` |
 | Built from source | `chrome/extension/` in the repository |
 
-If BookmarkBridge displays the `ChromeExtension` folder in its setup guide, you can also drag that folder directly onto the Chrome extensions page.
+If BookmarkBridge displays the `ChromeExtension` folder in its setup guide, you can also drag that folder directly onto the Chrome extensions page. Click **Open Chrome and Guide** to copy `chrome://extensions`, bring Chrome to the front, and show a floating callout for each step; the guide closes automatically once the extension is detected.
 
 ## Verify the connection
 

@@ -1301,7 +1301,7 @@ private struct AttentionList: View {
                 Text("Temporary title  \(command.title)")
             }
         case .installExtension:
-            ChromeExtensionSetup()
+            ChromeExtensionSetup(onOpenFloatingGuide: { model.requestChromeExtensionGuide() })
         case .conflicts:
             if let preview = model.applyPlan?.sync?.preview {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 214), spacing: 12)], spacing: 8) {
@@ -1376,9 +1376,15 @@ private extension SyncConflict.Kind {
     }
 }
 
-private struct ChromeExtensionSetup: View {
+struct ChromeExtensionSetup: View {
+    var onOpenFloatingGuide: (() -> Void)? = nil
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let onOpenFloatingGuide {
+                Button("Open Chrome and Guide", action: onOpenFloatingGuide)
+                    .buttonStyle(.borderedProminent)
+            }
             Text("1. Open chrome://extensions in the Chrome profile you want to sync and turn on Developer mode.")
             CopyButton(label: "Copy chrome://extensions", value: "chrome://extensions")
             if let folder = BridgePaths.chromeExtensionFolder() {
@@ -1714,7 +1720,7 @@ private struct SettingsPage: View {
                 case .unreadable(let reason):
                     Label(reason, systemImage: "exclamationmark.circle").foregroundStyle(.red)
                 case .listed(let profiles) where profiles.isEmpty:
-                    ChromeExtensionSetup()
+                    ChromeExtensionSetup(onOpenFloatingGuide: { model.requestChromeExtensionGuide() })
                 case .listed:
                     ChromeProfileList(model: model)
                 }

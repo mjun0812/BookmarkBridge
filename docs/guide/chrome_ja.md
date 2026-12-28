@@ -21,7 +21,7 @@ Chromeの`chrome://extensions`でデベロッパーモードをオンにし、�
 | インストールスクリプト | ホームフォルダから`Applications` → `BookmarkBridge` → `ChromeExtension` |
 | ソースからビルド | リポジトリ内の`chrome/extension/` |
 
-BookmarkBridgeの案内に`ChromeExtension`フォルダが表示されている場合は、そのフォルダをChromeの拡張機能画面へドラッグしても読み込めます。
+BookmarkBridgeの案内に`ChromeExtension`フォルダが表示されている場合は、そのフォルダをChromeの拡張機能画面へドラッグしても読み込めます。「Chromeを開いて案内」を押すと`chrome://extensions`をコピーしてChromeを前面に表示し、操作箇所の近くに吹き出しの案内を表示します。拡張機能の読み込みを検知すると案内は自動で閉じます。
 
 ## 接続を確認する
 
