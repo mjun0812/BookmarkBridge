@@ -29,14 +29,14 @@
 ```sh
 mkdir -p .build
 xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
-  Core/AcquisitionError.swift Core/Models.swift Core/Message.swift \
-  Core/DiffEngine.swift Core/Parsers.swift Core/SafariWriter.swift \
-  scripts/SafariWriterCLI.swift -o .build/SafariWriter
+  macos/Core/AcquisitionError.swift macos/Core/Models.swift macos/Core/Message.swift \
+  macos/Core/DiffEngine.swift macos/Core/Parsers.swift macos/Core/SafariWriter.swift \
+  macos/Tools/SafariWriterCLI.swift -o .build/SafariWriter
 writer="$PWD/.build/SafariWriter"
 umask 077
 work="$(mktemp -d "${TMPDIR:-/tmp}/bookmarkbridge-writer.XXXXXXXX")"
 mkdir "$work/backups"
-cp Tests/Fixtures/safari-sample.plist "$work/before.plist"
+cp macos/Tests/Fixtures/safari-sample.plist "$work/before.plist"
 cp "$work/before.plist" "$work/copy.plist"
 cat > "$work/operations.json" <<'JSON'
 [

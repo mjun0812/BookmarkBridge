@@ -19,7 +19,7 @@ jobs:
       - name: Build and test the app and Native Host
         run: |
           xcodebuild -version
-          xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
+          xcodebuild -project macos/BookmarkBridge.xcodeproj -scheme BookmarkBridge \
             -configuration Debug -destination 'platform=macOS' \
             -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
           codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
@@ -30,14 +30,14 @@ jobs:
       - name: Build the standalone Safari writer
         run: |
           xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
-            Core/AcquisitionError.swift Core/Models.swift Core/Message.swift \
-            Core/DiffEngine.swift Core/Parsers.swift Core/SafariWriter.swift \
-            scripts/SafariWriterCLI.swift -o .build/SafariWriter
+            macos/Core/AcquisitionError.swift macos/Core/Models.swift macos/Core/Message.swift \
+            macos/Core/DiffEngine.swift macos/Core/Parsers.swift macos/Core/SafariWriter.swift \
+            macos/Tools/SafariWriterCLI.swift -o .build/SafariWriter
       - name: Test the Chrome extension
         run: |
-          node --check ChromeExtension/service-worker.js
-          node --check ChromeExtension/popup.js
-          node Tests/ChromeApplyTests.js
+          node --check chrome/extension/service-worker.js
+          node --check chrome/extension/popup.js
+          node chrome/tests/ChromeApplyTests.js
       - name: Check that pages hide no content behind disclosures
         run: |
-          test "$(grep -rnE 'DisclosureGroup|OutlineGroup\(|isExpanded:' App | grep -vc 'DisclosureGroup(isExpanded: \$expanded)')" = 0
+          test "$(grep -rnE 'DisclosureGroup|OutlineGroup\(|isExpanded:' macos/App | grep -vc 'DisclosureGroup(isExpanded: \$expanded)')" = 0

@@ -91,11 +91,11 @@ To run the tests and verify the signature, run the following from the repository
 The Chrome extension tests need Node.js.
 
 ```sh
-xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
+xcodebuild -project macos/BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -configuration Debug -destination 'platform=macOS' \
   -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
 codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
-node Tests/ChromeApplyTests.js
+node chrome/tests/ChromeApplyTests.js
 ```
 
 See [Development and testing](docs/development.md) for building from source, the environment variables for testing, what CI checks, how to make a release, how to check the app window without your real bookmarks, and how to report bugs.

@@ -56,5 +56,5 @@ MV3サービスワーカーが `chrome.runtime.sendNativeMessage()` でSwiftホ�
 
 ## サンプルデータ
 
-- [Safariの合成plist](../../Tests/Fixtures/safari-sample.plist)。実ファイルで観測した階層とフィールドを、架空のタイトル、URL、IDで再現した。空フォルダ、ルート直下のリンク、同一URLの項目、履歴参照、リーディングリストを含む。
-- [Chromeの試験用ツリー](../../Tests/Fixtures/chrome-get-tree.json)。一時プロファイルからMV3拡張で取得したツリーをもとに、英語のタイトルと試験用URLを入れた。Chromeが付与したID、順序、保存先のフラグも含む。
+- [Safariの合成plist](../../macos/Tests/Fixtures/safari-sample.plist)。実ファイルで観測した階層とフィールドを、架空のタイトル、URL、IDで再現した。空フォルダ、ルート直下のリンク、同一URLの項目、履歴参照、リーディングリストを含む。
+- [Chromeの試験用ツリー](../../macos/Tests/Fixtures/chrome-get-tree.json)。一時プロファイルからMV3拡張で取得したツリーをもとに、英語のタイトルと試験用URLを入れた。Chromeが付与したID、順序、保存先のフラグも含む。

@@ -1,9 +1,9 @@
 #!/bin/sh
-# usage: sh Tests/HomebrewCaskTests.sh
+# usage: sh scripts/tests/HomebrewCaskTests.sh
 # Runs the script of the homebrew job in .github/workflows/release.yml against a local tap, with curl and git clone
 # replaced, and checks how it updates the cask. It does not touch the network, your HOME, or your Git settings.
 set -u
-root=$(cd "$(dirname "$0")/.." && pwd)
+root=$(cd "$(dirname "$0")/../.." && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 failed=0

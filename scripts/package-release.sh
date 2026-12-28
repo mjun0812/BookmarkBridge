@@ -11,7 +11,7 @@ fi
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 xcodebuild -version
-xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge -configuration Release \
+xcodebuild -project macos/BookmarkBridge.xcodeproj -scheme BookmarkBridge -configuration Release \
   -destination 'generic/platform=macOS' -derivedDataPath .build/DerivedData \
   -onlyUsePackageVersionsFromResolvedFile MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$version" build
 app=.build/DerivedData/Build/Products/Release/BookmarkBridge.app
@@ -19,8 +19,8 @@ out=.build/release
 rm -rf "$out"
 mkdir -p "$out/BookmarkBridge"
 ditto "$app" "$out/BookmarkBridge/BookmarkBridge.app"
-ditto ChromeExtension "$out/BookmarkBridge/ChromeExtension"
-jq --arg v "$version" '.version = $v' ChromeExtension/manifest.json >"$out/BookmarkBridge/ChromeExtension/manifest.json"
+ditto chrome/extension "$out/BookmarkBridge/ChromeExtension"
+jq --arg v "$version" '.version = $v' chrome/extension/manifest.json >"$out/BookmarkBridge/ChromeExtension/manifest.json"
 staged="$out/BookmarkBridge/BookmarkBridge.app"
 [ "$(plutil -extract CFBundleShortVersionString raw "$staged/Contents/Info.plist")" = "$version" ]
 [ "$(jq -r .version "$out/BookmarkBridge/ChromeExtension/manifest.json")" = "$version" ]

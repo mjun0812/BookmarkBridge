@@ -1,7 +1,10 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const path = require("node:path");
 const vm = require("node:vm");
 const { randomUUID } = require("node:crypto");
+
+const readExtensionFile = (name) => fs.readFileSync(path.join(__dirname, "../extension", name), "utf8");
 
 const event = () => {
   const listeners = [];
@@ -58,7 +61,7 @@ async function main() {
       },
     },
   });
-  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), context);
+  vm.runInContext(readExtensionFile("service-worker.js"), context);
   const tree = [{ id: "0", title: "", children: [
     { id: "1", parentId: "0", folderType: "bookmarks-bar", title: "Bar", children: [
       { id: "leaf", parentId: "1", title: "Before", url: "https://before.test/" },
@@ -149,7 +152,7 @@ function rootWriter() {
       },
     },
   });
-  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), context);
+  vm.runInContext(readExtensionFile("service-worker.js"), context);
   context.tree = [{ id: "0", title: "", children: [
     { id: "1", parentId: "0", folderType: "bookmarks-bar", title: "Bar", children: [
       { id: "bar-folder", parentId: "1", title: "Folder", children: [] },
@@ -224,7 +227,7 @@ async function testManualReadPreservesSnapshotRejection(tree) {
       bookmarks: { async getTree() { if (readFails) throw new Error("Read failed"); return tree; } },
     },
   });
-  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), context);
+  vm.runInContext(readExtensionFile("service-worker.js"), context);
   const read = 'handle({ action: "read" })';
   await assert.rejects(vm.runInContext(read, context), /Review required/);
   assert.deepEqual(messages.splice(0), ["ping", "snapshot"]);
@@ -278,7 +281,7 @@ async function testReceiptSurvivesWorkerRestart() {
   };
   const openWorker = () => {
     const worker = workerContext({ crypto: { randomUUID }, chrome });
-    vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), worker);
+    vm.runInContext(readExtensionFile("service-worker.js"), worker);
     return worker;
   };
   const first = openWorker();
@@ -325,7 +328,7 @@ async function testAutomaticEventsCoalesceIntoOneFollowUpPoll() {
     setTimeout(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
     clearTimeout(id) { timers.delete(id); },
   });
-  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), worker);
+  vm.runInContext(readExtensionFile("service-worker.js"), worker);
   await vm.runInContext("installAlarm()", worker);
   assert.equal(createdAlarms, 0, "existing periodic alarm must not be reset when a worker starts");
   const first = chrome.alarms.onAlarm.fire({ name: "bookmarkbridge-refresh" });
@@ -368,7 +371,7 @@ async function testSyncMonitorReportsConditionsAndKeepsTheVerifiedTime() {
     bookmarks: { async getTree() { return [{ id: "0", title: "Root", children: [] }]; } },
   };
   const worker = workerContext({ crypto: { randomUUID }, chrome });
-  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), worker);
+  vm.runInContext(readExtensionFile("service-worker.js"), worker);
   const refresh = () => chrome.alarms.onAlarm.fire({ name: "bookmarkbridge-refresh" });
   await refresh();
   assert.equal(storage.syncMonitor.phase, "waitingForApproval");
@@ -406,12 +409,12 @@ async function testPopupShowsLastCheckAndLastSyncSeparately() {
     ["en", /Writes to Safari when you quit it/, "Last sync: No record", "Last check", "Last sync"],
     ["ja", /Safariを終了したら書き込みます/, "最終同期: 記録なし", "最終確認", "最終同期"],
   ]) {
-    const messages = JSON.parse(fs.readFileSync(`ChromeExtension/_locales/${lang}/messages.json`, "utf8"));
+    const messages = JSON.parse(readExtensionFile(`_locales/${lang}/messages.json`));
     const elements = new Map(["#send", "#apply", "#status", "#sync-status", "#sync-time", "#check-time"]
       .map(id => [id, { dataset: {}, addEventListener() {} }]));
     const onChanged = event();
     const document = { documentElement: {}, querySelector: id => elements.get(id), querySelectorAll: () => [] };
-    vm.runInNewContext(fs.readFileSync("ChromeExtension/popup.js", "utf8"), {
+    vm.runInNewContext(readExtensionFile("popup.js"), {
       document,
       chrome: {
         i18n: {
@@ -437,10 +440,10 @@ async function testPopupShowsLastCheckAndLastSyncSeparately() {
 
 async function testPairingPageSendsTheTokenAndClosesItsTab() {
   for (const [lang, result, closes] of [["en", { paired: true }, true], ["ja", { paired: false, error: "Reason from the app." }, false]]) {
-    const messages = JSON.parse(fs.readFileSync(`ChromeExtension/_locales/${lang}/messages.json`, "utf8"));
+    const messages = JSON.parse(readExtensionFile(`_locales/${lang}/messages.json`));
     const status = { dataset: {} };
     const sent = [], removed = [], timers = [];
-    vm.runInNewContext(fs.readFileSync("ChromeExtension/pair.js", "utf8"), {
+    vm.runInNewContext(readExtensionFile("pair.js"), {
       document: { documentElement: {}, querySelector: id => id === "#status" ? status : undefined, querySelectorAll: () => [] },
       location: { search: "?token=TOKEN-1" }, URLSearchParams,
       setTimeout(callback, delay) { timers.push({ callback, delay }); },
@@ -483,7 +486,7 @@ async function testPairingPageSendsTheTokenAndClosesItsTab() {
     };
     const worker = workerContext({ crypto: { randomUUID }, chrome,
       setTimeout(callback) { timers.push(callback); return timers.length; }, clearTimeout() {} });
-    vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), worker);
+    vm.runInContext(readExtensionFile("service-worker.js"), worker);
     const reply = await new Promise(resolve => chrome.runtime.onMessage.fire({ action: "pair", token: "TOKEN-2" }, { id: "bookmarkbridge" }, resolve));
     assert.deepEqual(JSON.parse(JSON.stringify(reply)), accepted ? { paired: true } : { paired: false, error: "Kept by the app." });
     assert.equal(native.length, 1);
@@ -513,7 +516,7 @@ async function testUnselectedProfileShowsItIsNotSelected() {
     bookmarks: { async getTree() { return [{ id: "0", title: "Root", children: [] }]; } },
   };
   const worker = workerContext({ crypto: { randomUUID }, chrome });
-  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), worker);
+  vm.runInContext(readExtensionFile("service-worker.js"), worker);
   await chrome.alarms.onAlarm.fire({ name: "bookmarkbridge-refresh" });
   assert.equal(storage.syncMonitor.phase, "notSelected");
   const applied = await vm.runInContext('run({ action: "apply" })', worker);
@@ -523,12 +526,12 @@ async function testUnselectedProfileShowsItIsNotSelected() {
   assert.deepEqual(types, ["applyPoll", "applyPoll", "ping"], "an unselected profile sends no bookmarks with a manual read");
 
   for (const lang of ["en", "ja"]) {
-    const messages = JSON.parse(fs.readFileSync(`ChromeExtension/_locales/${lang}/messages.json`, "utf8"));
+    const messages = JSON.parse(readExtensionFile(`_locales/${lang}/messages.json`));
     const listeners = new Map();
     const elements = new Map(["#send", "#apply", "#status", "#sync-status", "#sync-time", "#check-time"].map(id => [id, {
       dataset: {}, addEventListener(type, listener) { listeners.set(id, listener); },
     }]));
-    vm.runInNewContext(fs.readFileSync("ChromeExtension/popup.js", "utf8"), {
+    vm.runInNewContext(readExtensionFile("popup.js"), {
       document: { documentElement: {}, querySelector: id => elements.get(id), querySelectorAll: () => [] },
       chrome: {
         i18n: { getUILanguage: () => lang, getMessage: (key, value) => messages[key]?.message.replace("$value$", value) ?? "" },
@@ -578,7 +581,7 @@ function profileWorker(state) {
     setTimeout(callback) { const id = ++nextTimer; timers.set(id, callback); return id; },
     clearTimeout(id) { timers.delete(id); },
   });
-  vm.runInContext(fs.readFileSync("ChromeExtension/service-worker.js", "utf8"), worker);
+  vm.runInContext(readExtensionFile("service-worker.js"), worker);
   return {
     chrome, timers,
     async runTimers() { const callbacks = [...timers.values()]; timers.clear(); await Promise.all(callbacks.map(callback => callback())); },

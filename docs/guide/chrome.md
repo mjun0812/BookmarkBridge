@@ -8,10 +8,11 @@ BookmarkBridge syncs one Chrome profile at a time. First [grant access to Safari
 
 1. Open Chrome in the profile you want to use and paste `chrome://extensions` in the address bar.
 2. Turn on **Developer mode**.
-3. Click **Load unpacked** and select the `ChromeExtension` folder for your installation method.
+3. Click **Load unpacked** and select the folder for your installation method.
 
 - **Homebrew** — Run `brew --prefix` in Terminal. Starting in the directory it prints, open `share` → `bookmarkbridge` → `ChromeExtension`.
 - **install.sh** — Starting in your home folder, open `Applications` → `BookmarkBridge` → `ChromeExtension`.
+- **Source build** — Select `chrome/extension/` in the repository.
 
 If BookmarkBridge shows the `ChromeExtension` folder, you can also drag it from there onto the Extensions page in Chrome.
 

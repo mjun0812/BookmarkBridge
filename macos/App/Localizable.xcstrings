@@ -91,12 +91,12 @@
         }
       }
     },
-    "2. Click Load unpacked and choose the ChromeExtension folder.": {
+    "2. Click Load unpacked and choose the extension folder.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "2. 「パッケージ化されていない拡張機能を読み込む」を押し、ChromeExtensionフォルダを選びます。"
+            "value": "2. 「パッケージ化されていない拡張機能を読み込む」を押し、拡張機能のフォルダを選びます。"
           }
         }
       }
@@ -4361,12 +4361,12 @@
         }
       }
     },
-    "The extension folder was not found. For Homebrew, look under share/bookmarkbridge in your Homebrew prefix. For install.sh, look beside the app. For a source build, look in the project folder.": {
+    "The extension folder was not found. For Homebrew, look for share/bookmarkbridge/ChromeExtension under your Homebrew prefix. For install.sh, look for ChromeExtension beside the app. For a source build, choose chrome/extension in the repository.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "拡張のフォルダが見つかりません。Homebrewで入れた場合はインストール先のshare/bookmarkbridge、install.shの場合はアプリと同じ場所、ソースからビルドした場合はプロジェクトの中を確認してください。"
+            "value": "拡張機能のフォルダが見つかりません。Homebrewの場合はインストール先のshare/bookmarkbridge/ChromeExtension、install.shの場合はアプリと同じ場所のChromeExtension、ソースからビルドした場合はリポジトリのchrome/extensionを選んでください。"
           }
         }
       }

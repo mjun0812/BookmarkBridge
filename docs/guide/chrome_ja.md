@@ -8,10 +8,11 @@
 
 1. 同期したいプロファイルでChromeを開き、アドレスバーに`chrome://extensions`を貼り付けます。
 2. 「デベロッパーモード」をオンにします。
-3. 「パッケージ化されていない拡張機能を読み込む」を押し、次の場所で`ChromeExtension`フォルダを選びます。
+3. 「パッケージ化されていない拡張機能を読み込む」を押し、インストール方法に応じて次のフォルダを選びます。
 
 - **Homebrew**の場合はターミナルで`brew --prefix`を実行します。表示された場所から`share` → `bookmarkbridge` → `ChromeExtension`の順に開きます。
 - **install.sh**の場合はホームフォルダから`Applications` → `BookmarkBridge` → `ChromeExtension`の順に開きます。
+- **ソースからビルドした場合**はリポジトリの`chrome/extension/`を選びます。
 
 BookmarkBridgeに`ChromeExtension`フォルダが表示されている場合は、そこからChromeの拡張機能の画面にドラッグしても読み込めます。
 
