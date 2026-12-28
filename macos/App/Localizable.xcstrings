@@ -2251,6 +2251,16 @@
         }
       }
     },
+    "Extension detected.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拡張機能の読み込みを確認しました。"
+          }
+        }
+      }
+    },
     "Favorites": {
       "localizations": {
         "ja": {
@@ -2957,6 +2967,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "拡張機能を有効にしてChromeを開いてください。"
+          }
+        }
+      }
+    },
+    "Open Floating Guide": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フローティング案内を開く"
           }
         }
       }
@@ -4987,6 +5007,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "確認待ち"
+          }
+        }
+      }
+    },
+    "Waiting for the extension in Chrome…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeでの読み込みを待っています…"
           }
         }
       }

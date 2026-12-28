@@ -10,12 +10,14 @@ struct BookmarkBridgeApp: App {
     @StateObject private var model: PreviewModel
     @AppStorage("appearance", store: BridgePaths.defaults) private var appearance = AppAppearance.system
     private let accessGuide: AccessGuideWindowController
+    private let chromeExtensionGuide: ChromeExtensionGuideWindowController
 
     // The guide must open from model state alone: a menu bar app has no view on screen at launch to call openWindow.
     init() {
         let model = PreviewModel(chromeUserData: BridgePaths.chromeUserData, openChrome: ChromeLauncher.open)
         _model = StateObject(wrappedValue: model)
         accessGuide = AccessGuideWindowController(model: model)
+        chromeExtensionGuide = ChromeExtensionGuideWindowController(model: model)
     }
 
     var body: some Scene {
@@ -125,6 +127,81 @@ private final class AccessGuideWindowController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         window = nil
         if model.showsAccessGuide { model.showsAccessGuide = false }
+    }
+}
+
+@MainActor
+private final class ChromeExtensionGuideWindowController: NSObject, NSWindowDelegate {
+    private let model: PreviewModel
+    private var panel: NSPanel?
+    private var subscription: AnyCancellable?
+
+    init(model: PreviewModel) {
+        self.model = model
+        super.init()
+        subscription = model.$showsChromeExtensionGuide.receive(on: DispatchQueue.main).sink { [weak self] shows in
+            MainActor.assumeIsolated { self?.update(shows) }
+        }
+    }
+
+    private func update(_ shows: Bool) {
+        guard shows else { panel?.close(); return }
+        let panel = panel ?? makePanel()
+        self.panel = panel
+        panel.orderFrontRegardless()
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func makePanel() -> NSPanel {
+        // Stays above Chrome while the person drags the ChromeExtension folder onto chrome://extensions.
+        let panel = NSPanel(contentViewController: NSHostingController(rootView: ChromeExtensionGuideView(model: model)))
+        panel.title = String(localized: "Add the extension to Chrome")
+        panel.styleMask = [.titled, .closable]
+        panel.level = .floating
+        panel.isFloatingPanel = true
+        panel.hidesOnDeactivate = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.isReleasedWhenClosed = false
+        panel.delegate = self
+        panel.center()
+        return panel
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        panel = nil
+        if model.showsChromeExtensionGuide { model.showsChromeExtensionGuide = false }
+    }
+}
+
+private struct ChromeExtensionGuideView: View {
+    @ObservedObject var model: PreviewModel
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Label("Add the extension to Chrome", systemImage: "puzzlepiece.extension")
+                .font(.title2.weight(.semibold))
+            ChromeExtensionSetup()
+            Divider()
+            if model.hasChromeExtensionInstalled {
+                Label("Extension detected.", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Waiting for the extension in Chrome…")
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 480, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .task {
+            while !model.hasChromeExtensionInstalled {
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                await model.refreshChromeProfiles()
+            }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            model.showsChromeExtensionGuide = false
+        }
     }
 }
 

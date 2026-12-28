@@ -733,6 +733,28 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    func testChromeExtensionGuideOpensWhenMissingAndDetectsInstall() async throws {
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        await model.refreshChromeProfiles()
+        XCTAssertTrue(model.canShowChromeExtensionGuide)
+        XCTAssertFalse(model.hasChromeExtensionInstalled)
+        XCTAssertFalse(model.showsChromeExtensionGuide)
+
+        model.requestChromeExtensionGuide()
+        XCTAssertTrue(model.showsChromeExtensionGuide)
+
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1")])
+        await model.refreshChromeProfiles()
+        XCTAssertTrue(model.hasChromeExtensionInstalled)
+        XCTAssertFalse(model.canShowChromeExtensionGuide)
+
+        model.showsChromeExtensionGuide = false
+        model.requestChromeExtensionGuide()
+        XCTAssertFalse(model.showsChromeExtensionGuide)
+    }
+
+    @MainActor
     func testSingleChromeProfileConnectsThroughThePairingPage() async throws {
         let (model, input, defaults) = try syncModel(safari: safariSample())
         await model.refreshChromeProfiles()

@@ -14,7 +14,7 @@
 - **install.sh**の場合はホームフォルダから`Applications` → `BookmarkBridge` → `ChromeExtension`の順に開きます。
 - **ソースからビルドした場合**はリポジトリの`chrome/extension/`を選びます。
 
-BookmarkBridgeに`ChromeExtension`フォルダが表示されている場合は、そこからChromeの拡張機能の画面にドラッグしても読み込めます。
+BookmarkBridgeに`ChromeExtension`フォルダが表示されている場合は、そこからChromeの拡張機能の画面にドラッグしても読み込めます。「フローティング案内を開く」を押すとChromeの手前に案内ウィンドウを表示でき、拡張機能の読み込みを検知すると自動で閉じます。
 
 ## 接続を確認する
 

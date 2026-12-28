@@ -511,6 +511,7 @@ final class PreviewModel: ObservableObject {
     @Published var loginError: String?
     /// The access guide window is open while this is true; closing the window sets it back to false.
     @Published var showsAccessGuide = false
+    @Published var showsChromeExtensionGuide = false
     /// True once the Safari bookmarks file could be opened, regardless of whether the following read succeeded.
     @Published private(set) var accessGranted = false
     @Published private(set) var relaunchError: String?
@@ -1162,6 +1163,19 @@ final class PreviewModel: ObservableObject {
     func openLoginSettings() { SMAppService.openSystemSettingsLoginItems() }
 
     var canShowAccessGuide: Bool { safari.needsFullDiskAccess }
+
+    var hasChromeExtensionInstalled: Bool {
+        if case .listed(let profiles) = chromeProfiles { !profiles.isEmpty } else { false }
+    }
+
+    var canShowChromeExtensionGuide: Bool {
+        if case .listed(let profiles) = chromeProfiles { profiles.isEmpty } else { false }
+    }
+
+    func requestChromeExtensionGuide() {
+        guard canShowChromeExtensionGuide else { return }
+        showsChromeExtensionGuide = true
+    }
 
     /// Keep the instructions chosen when the guide opened, even after the first successful read.
     private(set) var restoringSafariAccess = false

@@ -14,7 +14,7 @@ BookmarkBridge syncs one Chrome profile at a time. First [grant access to Safari
 - **install.sh** — Starting in your home folder, open `Applications` → `BookmarkBridge` → `ChromeExtension`.
 - **Source build** — Select `chrome/extension/` in the repository.
 
-If BookmarkBridge shows the `ChromeExtension` folder, you can also drag it from there onto the Extensions page in Chrome.
+If BookmarkBridge shows the `ChromeExtension` folder, you can also drag it from there onto the Extensions page in Chrome. Click **Open Floating Guide** to keep the guide above Chrome while dragging; the window closes automatically once the extension is detected.
 
 ## Check the connection
 
