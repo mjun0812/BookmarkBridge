@@ -8,7 +8,6 @@
 
 アプリはChromeのプロファイルを一度に1つだけ扱います。
 拡張はChrome 134以降が必要で、拡張IDは`hgimejephbekmgjfehlmgafofnamihog`、Native Messagingのホスト名は`com.mjun0812.bookmarkbridge`です。
-P0の検証用の拡張も同じIDなので、同じプロファイルへ同時に読み込まないでください。
 
 アプリは`~/Applications`か`/Applications`の下から起動するたびに、Chromeへ自分を登録します。
 登録のファイルは通常版のGoogle Chromeのユーザー単位の場所`~/Library/Application Support/Google/Chrome/NativeMessagingHosts/`に置く`com.mjun0812.bookmarkbridge.json`です。

@@ -27,9 +27,14 @@ jobs:
           resources=.build/DerivedData/Build/Products/Debug/BookmarkBridge.app/Contents/Resources
           cmp LICENSE "$resources/LICENSE"
           cmp THIRD_PARTY_NOTICES "$resources/THIRD_PARTY_NOTICES"
-      - name: Test the Safari reader and Chrome extension with fixtures
+      - name: Build the standalone Safari writer
         run: |
-          scripts/check-safari.sh
+          xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
+            Core/AcquisitionError.swift Core/Models.swift Core/Message.swift \
+            Core/DiffEngine.swift Core/Parsers.swift Core/SafariWriter.swift \
+            scripts/SafariWriterCLI.swift -o .build/SafariWriter
+      - name: Test the Chrome extension
+        run: |
           node --check ChromeExtension/service-worker.js
           node --check ChromeExtension/popup.js
           node Tests/ChromeApplyTests.js

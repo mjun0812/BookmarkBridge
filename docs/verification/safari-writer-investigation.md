@@ -1,12 +1,12 @@
-# P3 Preliminary Safari Writer Investigation
+# Preliminary Safari Writer Investigation
 
-[Japanese](p3-safari-writer_ja.md)
+[Japanese](safari-writer-investigation_ja.md)
 
-This record compares the approaches considered on November 19, 2026. See the separate records for the adopted approach, verification procedure, and decision the following day. [ADR-006](adr/006-safari-plist-writer.md), [Plist writeback verification procedure](p3-safari-plist-verification.md), [P3 verification with real data and Go decision](p3-safari-plist-verification.md#p3-verification-with-real-data-and-go-decision)
+This record compares the approaches considered on November 19, 2026. See the separate records for the adopted approach, verification procedure, and decision the following day. [Safari writeback design](../adr/safari-plist-writer.md), [Plist writeback verification procedure](safari-plist-writeback.md), [Verification with real bookmarks](safari-plist-writeback.md#verification-with-real-bookmarks)
 
 The first approach planned for isolated testing was to automate Safari's standard UI through the Accessibility API. A separate process successfully changed and read back a text field in an AppKit window with synthetic data. Safari's HTML import was another option for manual changes, and BookmarkBridge's existing backup export already produced HTML in that format. The Go or No-Go decision was deferred pending tests in Safari and verification of iCloud propagation.
 
-The investigation used Apple Silicon, macOS 27.2.1 (26B131), Safari 27.2 (22625.2.8.11.9), and Xcode 27.2 (27B52). The investigation checked Safari's version and scripting dictionary, and used only synthetic data for the preliminary tests. [Issue #15](https://github.com/mjun0812/note/issues/15), [Technical design §§7.3 and 15.3](https://github.com/mjun0812/note/blob/main/sources/dev/2026-11-16_bookmarkbridge-technical-design.md)
+The investigation used Apple Silicon, macOS 27.2.1 (26B131), Safari 27.2 (22625.2.8.11.9), and Xcode 27.2 (27B52). The investigation checked Safari's version and scripting dictionary, and used only synthetic data for the preliminary tests.
 
 ## Writeback approaches
 
@@ -19,40 +19,28 @@ The investigation used Apple Silicon, macOS 27.2.1 (26B131), Safari 27.2 (22625.
 | Standard Safari HTML import                               | Apple documents importing HTML bookmarks from other browsers. Safari also exports the Netscape Bookmarks format, which BookmarkBridge can export from pre-apply backups. Existing items remain on import. Updating, moving, or deleting individual items requires work in Safari. [Safari import guide](https://support.apple.com/en-lamr/guide/safari/ibrw1015/mac), [Safari 27 menu instructions](https://support.apple.com/en-tm/guide/safari/ibrw9ffa6d10/27.0/mac/27), [Apple's file format documentation](https://developer.apple.com/documentation/safariservices/importing-data-exported-from-safari)                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Candidate for manual bulk additions and recovery. Observe the destination, hierarchy, order, duplicates, empty folders, and repeated imports.   |
 | WebDriver or Safari MCP                                   | The public interfaces cover web content in test windows, tabs, and developer information. The documented operations offered no way to write to the bookmark editor or personal bookmarks. [WebDriver](https://developer.apple.com/documentation/webkit/about-webdriver-for-safari), [Safari MCP tools](https://webkit.org/blog/18136/introducing-the-safari-mcp-server-for-web-developers/)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | Excluded from bookmark operation tests.                                                                                                         |
 | Device management or BrowserKit                           | The `com.apple.configuration.safari.bookmarks` declaration distributes managed bookmarks to supervised devices. BrowserKit supports user-initiated migration through a sheet in supported browsers on iOS and iPadOS. [SafariBookmarks](https://developer.apple.com/documentation/devicemanagement/safaribookmarks), [BrowserKit data transfer](https://developer.apple.com/documentation/browserkit/transferring-browsing-data-to-another-browser), [Supported OS versions](https://developer.apple.com/documentation/browserkit/bebrowserdataexportmanager.md)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Outside the scope of incremental updates to personal bookmarks on macOS.                                                                        |
-| Private APIs or direct edits to the live file             | `Bookmarks.plist` is a private format. The investigation had yet to verify how Safari processed direct edits or replacements and whether they propagated through iCloud. The original ADR-006 prohibited this approach in production. [P0 verification notes](p0.md), [Original technical design ADR-006](https://github.com/mjun0812/note/blob/main/sources/dev/2026-11-16_bookmarkbridge-technical-design.md#3-%E4%B8%BB%E8%A6%81%E3%81%AA%E6%8A%80%E8%A1%93%E5%88%A4%E6%96%AD)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Direct edits, replacements, and restores were outside the preliminary test plan.                                                                |
+| Private APIs or direct edits to the live file             | `Bookmarks.plist` is a private format. The investigation had yet to verify how Safari processed direct edits or replacements and whether they propagated through iCloud. The original design prohibited direct edits in production. [Browser integration checks](browser-integration.md) | Direct edits, replacements, and restores were outside the preliminary test plan.                                                                |
 
 ## Local verification with synthetic data
 
-The [probe](../P3/SafariWriterProbe.swift) loads a local synthetic extension into a nonpersistent WebKit host. For the Accessibility check, the same executable launches a synthetic window in a child process and operates only on its text field. The probe attempts a write when Accessibility permission is already granted and skips that check without prompting otherwise. It requires a desktop session on macOS 15.4 or later and an SDK with `WKWebExtension`. [Nonpersistent WebKit extension configuration](https://developer.apple.com/documentation/webkit/wkwebextensioncontroller/configuration-swift.class/nonpersistent%28%29), [Checking Accessibility permission](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions)
-
-```sh
-mkdir -p .build/p3
-swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
-  P3/SafariWriterProbe.swift -o .build/p3/SafariWriterProbe
-.build/p3/SafariWriterProbe
-sdef /Applications/Safari.app | rg -i 'bookmark|reading list'
-scripts/check-safari.sh
-xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
-  -configuration Debug -destination 'platform=macOS' \
-  -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile -quiet test
-```
+The test loaded a local extension into a nonpersistent WebKit host. The Accessibility check operated only on a test field in a child process. [Nonpersistent WebKit extension configuration](https://developer.apple.com/documentation/webkit/wkwebextensioncontroller/configuration-swift.class/nonpersistent%28%29), [Checking Accessibility permission](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions)
 
 | Check                            | Result                                                                                                                                                                                                                                                                                                                                |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Web Extension API exposure       | On the synthetic extension page, `browser.runtime.getManifest` was a `function`. Both `browser.bookmarks` and `chrome.bookmarks` were `undefined`. WebKit recognized the requested `storage` permission and omitted `bookmarks`.                                                                                                      |
 | Cross-process Accessibility      | With existing permission, the probe retrieved the synthetic text field from the child process PID and changed `AXValue` from `Sample title` to `Updated sample title`. The next read returned the updated value. This verified the AppKit text field. Committing edits, moving items, and deleting items in Safari remained untested. |
-| Synthetic plist for observations | The P0 script ran without arguments. The XML and binary inputs produced identical trees. The check verified hierarchy, order, duplicate URLs with distinct IDs, and rejection of invalid input.                                                                                                                                       |
-| HTML backup export               | The shared Xcode scheme passed 41 tests. The export test passed synthetic snapshots through the actual exporter and checked the Netscape-format header, folder headings, escaped titles and URLs, JSON, and file permissions. Import into Safari remained untested. [Export test](../Tests/BookmarkTests.swift)                       |
+| Synthetic plist for observations | The XML and binary inputs produced identical trees. The check verified hierarchy, order, duplicate URLs with distinct IDs, and rejection of invalid input.                                                                                                                                       |
+| HTML backup export               | The shared Xcode scheme passed 41 tests. The export test passed synthetic snapshots through the actual exporter and checked the Netscape-format header, folder headings, escaped titles and URLs, JSON, and file permissions. Import into Safari remained untested. [Export test](../../Tests/BookmarkTests.swift)                       |
 
-The technical design proposed including a copy of the original plist in each Safari observation. The backup implementation at the time stored normalized snapshots and operation history in SQLite and exported JSON and HTML. Use Safari's standard export to compare results in an isolated environment. If you also use SafariReader, record its read permissions and the time of the read. [Technical design §10](https://github.com/mjun0812/note/blob/main/sources/dev/2026-11-16_bookmarkbridge-technical-design.md#10-%E5%90%8C%E6%9C%9F%E5%87%A6%E7%90%86%E3%82%B7%E3%83%BC%E3%82%B1%E3%83%B3%E3%82%B9), [Export implementation](../Core/ChromeApply.swift)
+The technical design proposed including a copy of the original plist in each Safari observation. The backup implementation at the time stored normalized snapshots and operation history in SQLite and exported JSON and HTML. Use Safari's standard export to compare results in an isolated environment. Record the read permissions and the time of the read. [Export implementation](../../Core/ChromeApply.swift)
 
-## Test procedure for an isolated environment
+## Original test plan for an isolated environment
 
 ### Environment and test data
 
 1. Set up a dedicated macOS user, a dedicated Apple Account, and test iPhones and iPads with synthetic data only. Safari profiles share bookmarks within a macOS user, so use a separate macOS user to isolate the test from everyday accounts and bookmarks. [Sharing across Safari profiles](https://support.apple.com/en-ie/105100)
 2. Record the macOS, Safari, and iOS or iPadOS versions and the display language. Record the probe build and signature along with granted permissions. Start with Safari in iCloud turned off on the dedicated Mac. Verify the sequence in the standard UI manually, then try the same steps with the automation under test. Check permissions in the dedicated user's settings.
-3. Create `BB-P3-<run-id>/A` and `BB-P3-<run-id>/B`. Place one bookmark with the same title and URL in each. Create folders and bookmarks outside the managed folder to detect changes outside scope. For pages used in add operations, serve synthetic HTML on the Mac's loopback interface. Use a URL such as `https://p3.example/item?a=1&b=2#part` for edits. On other devices, verify the stored title and URL without opening the page.
+3. Create `BB-Writer-<run-id>/A` and `BB-Writer-<run-id>/B`. Place one bookmark with the same title and URL in each. Create folders and bookmarks outside the managed folder to detect changes outside scope. For pages used in add operations, serve synthetic HTML on the Mac's loopback interface. Use a URL such as `https://writer.example/item?a=1&b=2#part` for edits. On other devices, verify the stored title and URL without opening the page.
 4. Before each batch, export bookmarks as HTML through Safari. Record folder paths, names, and URLs. Include sibling order and duplicate counts so you can compare the complete trees before and after.
 
 ### Safari operations and stop conditions
@@ -73,30 +61,30 @@ If you observe an unexpected diff, the wrong item, or a timeout with an unknown 
 1. Sign in to the same dedicated Apple Account on the Mac and test iPhones and iPads. Turn on Safari in iCloud. Confirm the starting trees match and allow one manual change to propagate as a control. [Apple's iCloud setup instructions](https://support.apple.com/en-ie/guide/icloud/mm5400ef10c4/icloud)
 2. Run at least 100 automated operations in total across additions, updates, moves, and deletions. For example, use 10 distinct run IDs and prepare A and B before each run. Add two links per run. Edit a title and a URL in separate operations. Move an item to another folder, reorder an item, and delete an item. Also create, rename, move, and delete an empty folder. That yields 110 operations. Count automated operations only, excluding setup and manual controls.
 3. After each operation, read the tree again on the Mac and compare the result with the expected diff. Check contents, hierarchy, and order on the iPhone and iPad. Verify intermediate states before another operation replaces them. If the observation window expires, record the result as unobserved and leave the operation alone. Also check contents and order after a device returns online, Safari restarts, and the Mac wakes from sleep.
-4. Observe the final state for at least 24 hours after the last operation. Check all three devices for losses and duplicates as well as deleted items reappearing and repeating changes. For each operation type, record whether changes reached both test devices and whether any unintended changes occurred. Record whether the probe stopped safely and left writes to Safari's live file to Safari itself. Use the results for the decision in technical design §15.3.
+4. Observe the final state for at least 24 hours after the last operation. Check all three devices for losses and duplicates as well as deleted items reappearing and repeating changes. For each operation type, record whether changes reached both test devices and whether any unintended changes occurred. Record whether the probe stopped safely and left writes to Safari's live file to Safari itself. Use the results to decide whether to adopt this approach.
 
 Record one row per operation. Include the run ID, operation ID, permission state, and target path. Record the expected diff and the result and time on the Mac. Include the verification time and diff on each mobile device and the count of changes outside scope. Record results after restart and after 24 hours. Explain skipped or unobserved checks.
 
 ### Manual changes through HTML
 
-Place existing test bookmarks on the dedicated Mac and save the following as UTF-8 in `p3-import.html`. In Safari's **File** menu, choose the option to import browsing data from a file or folder and select only that HTML file. Check the imported folder's name and location. Verify nesting and empty folders as well as strings, duplicate counts, and order. Import it again and record where and how many entries are added. Compare Safari exports from before and after to check existing items. To check compatibility with BookmarkBridge exports, repeat the procedure with `chrome.html` exported from a backup containing only synthetic data. With iCloud enabled in the isolated environment, also check that the imported items appear on the other devices. [Safari 27 import instructions](https://support.apple.com/en-tm/guide/safari/ibrw9ffa6d10/27.0/mac/27)
+Place existing test bookmarks on the dedicated Mac and save the following as UTF-8 in `safari-import.html`. In Safari's **File** menu, choose the option to import browsing data from a file or folder and select only that HTML file. Check the imported folder's name and location. Verify nesting and empty folders as well as strings, duplicate counts, and order. Import it again and record where and how many entries are added. Compare Safari exports from before and after to check existing items. To check compatibility with BookmarkBridge exports, repeat the procedure with `chrome.html` exported from a backup containing only synthetic data. With iCloud enabled in the isolated environment, also check that the imported items appear on the other devices. [Safari 27 import instructions](https://support.apple.com/en-tm/guide/safari/ibrw9ffa6d10/27.0/mac/27)
 
 ```html
 <!DOCTYPE NETSCAPE-Bookmark-file-1>
 <META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">
-<TITLE>BookmarkBridge P3</TITLE>
-<H1>BookmarkBridge P3</H1>
+<TITLE>BookmarkBridge Import Test</TITLE>
+<H1>BookmarkBridge Import Test</H1>
 <DL><p>
-  <DT><H3>BB-P3-Import</H3>
+  <DT><H3>BB-Writer-Import</H3>
   <DL><p>
-    <DT><A HREF="https://p3.example/item?a=1&amp;b=2#part">Test &lt;&amp;&gt; A</A>
+    <DT><A HREF="https://writer.example/item?a=1&amp;b=2#part">Test &lt;&amp;&gt; A</A>
     <DT><H3>Subfolder</H3>
     <DL><p>
-      <DT><A HREF="https://p3.example/item?a=1&amp;b=2#part">Copy of Test A</A>
+      <DT><A HREF="https://writer.example/item?a=1&amp;b=2#part">Copy of Test A</A>
     </DL><p>
     <DT><H3>Empty Folder</H3>
     <DL><p></DL><p>
-    <DT><A HREF="https://p3.example/other">Test B</A>
+    <DT><A HREF="https://writer.example/other">Test B</A>
   </DL><p>
 </DL><p>
 ```

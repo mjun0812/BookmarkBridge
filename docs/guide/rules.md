@@ -64,7 +64,7 @@ In Chrome, it creates an item with a temporary title and sets the final title on
 If the connection drops, it compares the attempt record saved by the extension with a freshly read tree before continuing.
 If it cannot confirm that an item was created, it stops resending to avoid duplicates. A mismatch between a browser's URL format and the plan also puts sync on hold.
 
-The app can write below Safari Favorites and the Bookmarks Menu. The decision to enable writing is recorded in the [P3 verification results and go decision](../p3-safari-plist-verification.md#p3-verification-with-real-data-and-go-decision).
+The app can write below Safari Favorites and the Bookmarks Menu. Safari’s file format is private and may change with macOS or Safari updates.
 
 When writing, the app copies the original plist to `~/Library/Application Support/BookmarkBridge/Safari Backups/`, then replaces the plist, saving the bookmarks and `Sync.Changes` in one step.
-The **History** page shows the results on the Mac, confirmed by reading both browsers again. Check iPhone and iPad on each device.
+The **History** page shows the results on the Mac after the app reads both browsers again. BookmarkBridge cannot guarantee when iCloud will deliver changes or how simultaneous edits on different devices will resolve. Check the results on each iPhone or iPad.
