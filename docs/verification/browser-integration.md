@@ -42,5 +42,5 @@ The test seeded bookmarks only in a temporary Chrome for Testing profile. The ex
 
 ## Sample data
 
-- [Synthetic Safari plist](../../Tests/Fixtures/safari-sample.plist) uses fictional titles, URLs, and IDs to reproduce the observed hierarchy and fields. It includes an empty folder, a link directly under the root, duplicate URLs, a history proxy, and the Reading List.
-- [Chrome test tree](../../Tests/Fixtures/chrome-get-tree.json) uses English titles and test URLs in a tree captured by the MV3 extension from a temporary profile. It includes Chrome's IDs, order, and storage flags.
+- [Synthetic Safari plist](../../macos/Tests/Fixtures/safari-sample.plist) uses fictional titles, URLs, and IDs to reproduce the observed hierarchy and fields. It includes an empty folder, a link directly under the root, duplicate URLs, a history proxy, and the Reading List.
+- [Chrome test tree](../../macos/Tests/Fixtures/chrome-get-tree.json) uses English titles and test URLs in a tree captured by the MV3 extension from a temporary profile. It includes Chrome's IDs, order, and storage flags.

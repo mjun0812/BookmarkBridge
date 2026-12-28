@@ -1,13 +1,13 @@
 #!/bin/sh
 # Runs scripts/install.sh against a release zip in a temporary HOME, with curl, pgrep, osascript, open, and sleep
 # replaced, so it never quits or opens the real app and never touches the real ~/Applications.
-# usage: sh Tests/InstallTests.sh <directory with BookmarkBridge.zip and BookmarkBridge.zip.sha256>
+# usage: sh scripts/tests/InstallTests.sh <directory with BookmarkBridge.zip and BookmarkBridge.zip.sha256>
 set -eu
 [ $# -eq 1 ] && [ -f "$1/BookmarkBridge.zip" ] || { echo "usage: InstallTests.sh <directory with BookmarkBridge.zip>" >&2; exit 2; }
 assets=$(cd "$1" && pwd)
 version=$(unzip -p "$assets/BookmarkBridge.zip" BookmarkBridge/ChromeExtension/manifest.json | jq -er .version)
 release_url="https://github.com/mjun0812/BookmarkBridge/releases/download/v$version"
-script="$(cd "$(dirname "$0")/.." && pwd)/scripts/install.sh"
+script="$(cd "$(dirname "$0")/.." && pwd)/install.sh"
 status=0
 
 ok() { echo "ok: $*"; }

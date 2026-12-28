@@ -1402,8 +1402,8 @@ private struct ChromeExtensionSetup: View {
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
                 }
             } else {
-                Text("2. Click Load unpacked and choose the ChromeExtension folder.")
-                Text("The extension folder was not found. For Homebrew, look under share/bookmarkbridge in your Homebrew prefix. For install.sh, look beside the app. For a source build, look in the project folder.")
+                Text("2. Click Load unpacked and choose the extension folder.")
+                Text("The extension folder was not found. For Homebrew, look for share/bookmarkbridge/ChromeExtension under your Homebrew prefix. For install.sh, look for ChromeExtension beside the app. For a source build, choose chrome/extension in the repository.")
             }
         }
         .textSelection(.enabled)

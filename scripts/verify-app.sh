@@ -150,7 +150,7 @@ if command == 'start':
     home.mkdir(mode=0o700)
     state = {'app': str(app), 'executable': str(executable)}
     try:
-        shutil.copyfile(repository / 'Tests/Fixtures/verify-safari-baseline.plist', safari_file)
+        shutil.copyfile(repository / 'macos/Tests/Fixtures/verify-safari-baseline.plist', safari_file)
         write_chrome_profile()
         subprocess.run(['defaults', 'delete', defaults_suite], capture_output=True)
         state['startedAt'] = int(time.time())
@@ -166,7 +166,7 @@ if command == 'start':
                 raise RuntimeError('BookmarkBridge did not open its socket within 10 seconds.')
             time.sleep(0.05)
         pair(app)
-        response = send_chrome(app, repository / 'Tests/Fixtures/verify-chrome-baseline.json', 'snapshot')
+        response = send_chrome(app, repository / 'macos/Tests/Fixtures/verify-chrome-baseline.json', 'snapshot')
         if not response['accepted']:
             raise RuntimeError(f'BookmarkBridge rejected the baseline Chrome tree: {response.get("error")}')
         resender = subprocess.Popen([script, 'resend'], start_new_session=True, stdin=subprocess.DEVNULL,

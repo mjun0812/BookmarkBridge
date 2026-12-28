@@ -91,11 +91,11 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 Chrome拡張のテストにはNode.jsが要ります。
 
 ```sh
-xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
+xcodebuild -project macos/BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -configuration Debug -destination 'platform=macOS' \
   -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
 codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
-node Tests/ChromeApplyTests.js
+node chrome/tests/ChromeApplyTests.js
 ```
 
 ソースからのビルド、検証用の環境変数、CIで実行する確認、リリースの手順、実際のブックマークを使わずに画面を確かめる手順、不具合の報告の仕方は、[開発と検証](docs/development_ja.md)にまとめています。
