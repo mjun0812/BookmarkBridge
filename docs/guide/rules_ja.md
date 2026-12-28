@@ -64,7 +64,7 @@ Chromeでは項目を一時タイトルで作り、再取得で作った項目�
 通信が途切れたときは、拡張に保存した試行の記録を、読み直したツリーと比べてから再開します。
 作成の結果を確かめられないときは、重複を防ぐため送り直しを止めます。ブラウザのURLの表記が計画と合わないときも保留します。
 
-アプリはSafariのお気に入りとブックマークメニューの配下に書き込めます。Safariの保存形式は非公開で、macOSやSafariの更新で変わることがあります。
+Safariのお気に入りやブックマークメニューの配下を変更する前に、アプリは元のplistを`~/Library/Application Support/BookmarkBridge/Safari Backups/`にコピーします。
+その後、plistを置き換えて、ブックマークと`Sync.Changes`を一度に保存します。
 
-書き込むときは元のplistを`~/Library/Application Support/BookmarkBridge/Safari Backups/`へコピーし、plistを置き換えて、ブックマークと`Sync.Changes`を一度に保存します。
-「履歴」に表示するのは、両ブラウザを読み直して確かめたMac上の結果です。iCloudで別の端末に反映されるまでの時間や、複数の端末で同時に編集したときの結果は保証できません。iPhoneやiPadへの反映は、それぞれの端末で確かめてください。
+アプリは両ブラウザを読み直し、Mac上の同期結果を「履歴」に表示します。iPhoneやiPadへの反映は各端末で確認できます。

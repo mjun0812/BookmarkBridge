@@ -14,7 +14,6 @@ The registration is `com.mjun0812.bookmarkbridge.json`, placed in the per-user l
 The file points to the Native Host inside the app that started, `BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost`, and its `allowed_origins` lists only the extension with that ID.
 The app leaves the file alone when its contents already match, and replaces it when they differ.
 Chrome reads the registration each time the extension contacts the app, so the extension connects at its next contact without restarting Chrome.
-The app does not register with browsers other than standard Google Chrome, such as Beta, Canary, or Chromium.
 
 ## Reads and messaging
 

@@ -35,7 +35,7 @@ It compares, syncs, and backs up your bookmarks on your Mac.
 
 ## Requirements
 
-- macOS 14 or later. Tested on macOS 27.2.1 on Apple Silicon
+- macOS 14 or later
 - Google Chrome 134 or later
 
 ## Installation
@@ -46,7 +46,6 @@ Run the following command in Terminal to install the latest version with Homebre
 brew install --cask mjun0812/tap/bookmarkbridge
 ```
 
-The app is not notarized by Apple, so install it with Homebrew or with install.sh below instead of downloading the release zip in a browser and opening it.
 See [Development and testing](docs/development.md#building-from-source) to build the app from source.
 
 ### Without Homebrew

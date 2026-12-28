@@ -14,7 +14,6 @@
 このファイルは起動したアプリの中のNative Host `BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost`を指し、`allowed_origins`にはこのIDの拡張だけを入れます。
 同じ内容がすでにあれば書き直さず、内容が違えば置き換えます。
 Chromeは拡張が連絡するたびに登録を読むので、Chromeを再起動しなくても、拡張の次の連絡でつながります。
-Beta、Canary、Chromiumなど、通常版のGoogle Chrome以外のブラウザには登録しません。
 
 ## 読み取りと通信
 

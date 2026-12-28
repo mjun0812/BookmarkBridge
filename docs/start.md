@@ -6,8 +6,6 @@ To sync Safari and Chrome bookmarks on your Mac, use macOS 14 or later and Googl
 
 If the app is already installed, [grant Safari access](#allow-access-to-safari-bookmarks), [connect Chrome](guide/chrome.md) or [update the app](guide/update.md).
 
-The app is not notarized by Apple. Use Homebrew or the install script instead of opening a release zip downloaded in a browser.
-
 ## With Homebrew
 
 Run this command in Terminal.
