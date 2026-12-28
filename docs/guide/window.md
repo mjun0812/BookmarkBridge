@@ -1,101 +1,93 @@
-# Menus and settings
+# Menus and windows
 
 [日本語](window_ja.md)
 
-Find common tasks in the [user guide](../guide.md). This reference describes the development build. In v0.8.0, look under **Needs Your Attention** for approvals and **Show Details…** in **History** for backup exports.
+This page describes BookmarkBridge’s menu bar items and main window views. For everyday sync operations, see [Daily sync and approvals](sync.md).
 
 ## Menu bar
 
-The menu shows the status line, **Open BookmarkBridge**, **Sync Now** and **Quit**. Depending on the sync status, it also offers **Quit Safari…** and options to pause or resume sync.
-The status line shows only the most urgent matter.
-When something needs you, it shows that. Otherwise it shows whichever applies of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, **Will write to Safari when you quit it**, and **Synced · Last sync** with the time.
-**Last sync** is the last time the app confirmed that the items in scope matched. This time advances even when nothing changed. If some items could not be matched, the status line shows both the synced and unmatched counts.
+The menu bar menu lists a status line along with **Open BookmarkBridge**, **Sync Now**, and **Quit**. Depending on the current state, it also shows **Quit Safari…** and **Pause Sync** or **Resume Sync**.
 
-When something needs you, the menu bar icon changes from bookmarks to a warning sign. This includes the first sync awaiting approval and a change to Chrome’s sync folders that stopped sync.
-Clicking the status line then opens the **Sync** page, or the access guide window when Safari needs access.
-The icon does not change in these cases.
+The status line displays only the highest-priority item. When action is needed, it shows that notice; otherwise it shows one of **Paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, **Will write to Safari when you quit it**, or **Synced · Last synced time**. **Last synced** advances whenever both browsers are confirmed to match, even if no changes were needed. When items are waiting to be paired, the synced and waiting counts are also shown.
 
-- While the app waits for Chrome, and while a write waits for Safari to quit
-- While BookmarkBridge is not registered with Chrome
-- While sync is paused or off and nothing else needs your attention
-- While the synced profile's extension has not reported
-- When the only matter is items that can’t be matched
+When user action is required—including approving the first sync or when Chrome’s synced folder changes—the menu bar icon switches from a bookmark to an attention badge. Clicking the status line opens **Sync**, or opens the Full Disk Access guide if Safari permission is needed.
 
-**Open BookmarkBridge** opens the **Sync** page.
-**Sync Now** reads Safari again and, when the extension is connected, starts a Chrome check right away. When it is not connected, syncing with Chrome waits for the extension's next check, within about 2 minutes. **Sync Now** is available only while sync is on.
-After the first sync starts, **Pause Sync** appears and changes to **Resume Sync** while paused. It controls the same switch as the **Sync** page.
+The icon does not change in the following states.
 
-## The Sync page
+- Waiting for Chrome to connect or waiting for Safari to quit
+- BookmarkBridge is not registered with Chrome
+- Sync is paused or off with no other action required
+- No response from the synced profile’s extension
+- Only unpaired items are present
 
-The heading and icon show the current sync status. The read status for Safari and Chrome appears below the heading.
+**Open BookmarkBridge** opens **Sync**. **Sync Now** is enabled while sync is on; it refreshes Safari and immediately requests a check from the connected Chrome extension. After the first sync starts, **Pause Sync** appears and toggles to **Resume Sync** while paused.
 
-Once you start syncing, the **Automatic Sync** switch appears in the toolbar. While sync is paused, choose **Check Current Contents** next to the switch to see what would sync when you resume. Choose **Cancel Approved Sync** to cancel an approved sync. [Restrictions apply while a write awaits verification](update.md).
+## The Sync view
 
-- **Needs Your Attention** lists connection issues, conflicts, and other matters that need a decision. It disappears when empty.
-- **Changes to Review** shows one row per browser once you resolve all conflicts and fix any issues holding up sync. If you have made a choice for every conflict, you can revisit those choices even while sync is on hold. Deletions appear in red and need separate approval before you can approve the full set of changes with **Start Sync** or **Approve and Sync**.
-- While paused, **Check Current Contents** shows **Contents to Sync When Resumed**. You cannot approve changes while paused.
-- **Sync Scope** lists items in scope, excluded by rules, and unmatched. Click **Show Scope** to see folder pairs and exclusion rules.
+**Sync** displays the current status heading and icon, followed by the read status of Safari and Chrome.
 
-When one of your actions fails, such as adding an exclusion rule or approving changes, the reason appears at the top of the window. It disappears after your next successful action or when you close it. Successful actions show no message.
+After the first sync starts, an **Auto Sync** switch appears in the toolbar. While paused, **Check Current Contents** next to the switch previews changes on resume. Approved syncs can be canceled with **Cancel Approved Sync** (except while [waiting to verify writes](update.md#updating-from-older-versions)).
 
-## Needs Your Attention
+The sections on **Sync** serve the following roles.
 
-**Needs Your Attention** lists the matters that need you, one line each, in the following order of priority.
-When the page heading already names the issue, the row goes straight to the details. Some rows have an action or a button to open more information.
+| Section | Contents |
+| --- | --- |
+| Needs Your Attention | Connection issues, conflicts, and other items requiring action; hidden when empty |
+| Changes to Review | Planned changes for Safari and Chrome once conflicts and holds are resolved; deletions are marked in red, followed by **Start Sync** or **Approve and Sync** |
+| Changes on Resume | Shown when clicking **Check Current Contents** while paused; read-only preview |
+| Sync Scope | Counts for **Synced**, **Excluded by Rules**, and **Waiting to Pair**, with **View Scope** to open details |
 
-1. BookmarkBridge could not start
-2. Safari needs access, or Safari can’t be read
-3. The Chrome connection
-   - Chrome profiles can’t be read
-   - A sync from the previous connection remains
-   - The app could not connect
-   - The extension needs adding, or a profile needs choosing
-   - The synced profile's extension has not reported
-4. The Chrome extension needs checking (a failed read or a needed reload)
-5. BookmarkBridge is not registered with Chrome (the app was opened from outside `Applications`, or the registration file could not be written)
-6. A read in which many bookmarks disappeared
-7. An item creation in Chrome that could not be verified
-8. A failure that stops sync, such as a synced item moved outside sync scope
-9. The root folders cannot be identified
-10. The Chrome folders to sync changed
-11. Conflicts to choose and changes to fix before sync
+If a user action such as adding an exclusion rule or approving a sync fails, a banner at the top of the window explains why. It clears on the next successful action or when dismissed.
 
-Waiting for Safari to quit needs nothing from you, so it is not listed.
-When a read fails, the app drops guidance left from earlier sync checks and shows the read failure first.
+## Priority order in Needs Your Attention
 
-Click **Choose…** to resolve conflicts or **Check…** to verify an item created in Chrome. **Details…** under **Changes to Review** and **Show Items…** under **Sync Scope** also open detail sheets.
+**Needs Your Attention** lists actionable items one per row in the following priority order, omitting text that duplicates the status heading.
 
-A long sheet scrolls inside itself. The profile list stays below its item, because choosing a profile is the action itself.
-If the contents change while a sheet is open and the app makes them again, the sheet stays open and shows **Updating the contents…**, then shows the new contents if they still hold what the sheet is about.
-The sheet closes when the app does not make the contents again, such as after a pause, a stale Chrome read, or a failed read, and when the new contents no longer hold what the sheet is about.
+1. BookmarkBridge cannot start
+2. Safari access permission required or Safari cannot be read
+3. Chrome connection (profile unreadable, previous connection’s sync still open, connection failed, extension setup or profile selection, no response from synced extension)
+4. Chrome extension check (unreadable, reload required)
+5. BookmarkBridge is not registered with Chrome
+6. Large bookmark drop confirmation
+7. Unverified Chrome item creation
+8. Failure stopping sync (such as a synced item moved outside synced roots)
+9. Root folders cannot be determined
+10. Synced Chrome folders changed
+11. Conflict choices and items that must be fixed before syncing
 
-## Other pages
+Waiting for Safari to quit does not appear here because it requires no action. If a read fails, earlier sync review notices are cleared so the read error appears first.
 
-Select one of the five pages in the sidebar to see its name at the top of the window. The window opens on **Sync**.
-On **Bookmarks**, turn on **Differences Only** in the toolbar to reveal the **Base** picker next to it. On **History**, use the toolbar to switch tabs.
+Clicking **Choose…**, **Verify…**, **Details…**, or **View Items…** opens a detail sheet. If the plan rebuilds while a sheet is open, it shows **Updating…** and refreshes in place if the item still exists; otherwise, or on a read failure, the sheet closes.
 
-| Page       | What it shows                                                                                                                              |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Sync       | The status heading, the read status of both browsers, the main actions, **Needs Your Attention**, **Changes to Review**, and **Sync Scope**              |
-| Sync Scope | Item counts, the folder pairs that sync, the number of Chrome items saved only on this device, and **Exclusions** and the **URL or Domain** field |
-| Bookmarks  | The last successful read from each browser, with the original order and duplicates. **Differences Only** narrows it to the items that differ. You can delete, reorder, and move items, and make new folders |
-| History    | **Sync Log**, **Browser Changes** and **Backups**                                                                                          |
-| Settings   | **Appearance**, **Chrome Connection**, and **Open at Login**                                                                               |
+## Sidebar views
 
-Under **Settings** → **Appearance**, select **Light** or **Dark** to change how BookmarkBridge looks immediately. The default, **System**, follows the macOS appearance. BookmarkBridge remembers your choice the next time it starts.
+Switch between five views in the sidebar. **Sync** opens by default.
 
-Values useful for troubleshooting appear in these places.
+| View | Contents and actions |
+| --- | --- |
+| Sync | Current status, browser read statuses, primary actions, **Needs Your Attention**, **Changes to Review**, **Sync Scope** |
+| Sync Scope | Count breakdown, synced folder pairs, Chrome device-only count, **Exclusion Rules**, and **URL or domain** input |
+| Bookmarks | Side-by-side browser trees, **Differences Only** and **Base** controls, delete, move, create folder, and exclude |
+| History | **Sync Log**, **Browser Changes**, and **Backups** tabs |
+| Settings | **Appearance**, **Chrome Connection**, and **Launch at Login** |
 
-- Plan IDs and operation IDs: **Details** in the sheet that **Show Details…** opens from a sync row on the **History** page
-- The extension installation ID: **Chrome Connection** on the **Settings** page
-- The operation ID for checking a creation: the sheet for checking a creation in Chrome, on the **Sync** page
-- The share of items a change affects: the contents sheet on the **Sync** page
-- Once an automatic backup exists, **History** → **Backups** shows the retention limits.
-- ID differences from the baseline: the contents sheet for the contents made by **Check Current Contents** while paused
+### Settings and display language
 
-## Display language
+Choose **Light** or **Dark** under **Appearance** in **Settings** to change only BookmarkBridge’s theme. The default **System** follows macOS appearance.
 
-The app and the extension appear in English or Japanese.
-The Mac app follows the app language in macOS and the Chrome extension follows the Chrome display language, with English for any other language.
-After changing the language, restart the app or Chrome.
-Bookmark titles and folder names appear as they were read.
+**Launch at Login** is off by default. Place the app in a permanent location before enabling it. This switch reflects `SMAppService.mainApp` registration; a note and **Login Items…** button appear below it only when OS approval is needed, the app cannot be found, or registration fails.
+
+The app and Chrome extension support Japanese and English. The macOS app follows macOS per-app language settings, the Chrome extension follows Chrome’s display language, and other languages fall back to English. Restart the app or Chrome after changing language. Bookmark titles and folder names appear as stored.
+
+## Where to find diagnostic IDs and values
+
+Use the following locations when inspecting sync details or reporting issues.
+
+| Value | Where to find it |
+| --- | --- |
+| Plan ID and operation ID | Open **Show Details…** on a sync row in **History**, then check **Details** |
+| Extension installation ID | **Chrome Connection** on **Settings** |
+| Creation verification operation ID | Creation verification sheet on **Sync** |
+| Change scope percentage | **Details…** under **Changes to Review** on **Sync** |
+| Backup retention limit | **Backups** tab on **History** |
+| ID differences from sync baseline | **Details…** after clicking **Check Current Contents** while paused |

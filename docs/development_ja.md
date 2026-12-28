@@ -2,21 +2,18 @@
 
 [English](development.md)
 
-この文書はBookmarkBridgeを開発する人に向けて、ソースからのビルド、テストの実行、検証用の環境の作り方、リリースの手順、ドキュメントの更新の約束をまとめます。
-配布版を使う場合は[インストール](start_ja.md)、日常の操作は[利用者ガイド](guide_ja.md)を参照してください。
+BookmarkBridgeを開発する方向けに、ソースからのビルド、テスト、検証用環境の作り方、リリース手順、ドキュメントの更新ルールをまとめます。
+配布版を使う場合は[インストール](start_ja.md)を、日常の操作は[日常の同期と承認](guide/sync_ja.md)を参照してください。
 
-## 構成
+## リポジトリ構成
 
-`macos/`にはMacアプリ、同期処理、Native HostとSwiftのテストを置いています。`macos/BookmarkBridge.xcodeproj`の共有スキーム`BookmarkBridge`でアプリとNative Hostを一緒にビルドすると、Native Hostが`BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost`に入ります。
-依存ライブラリはGRDBだけで、Swift Package Managerが`-onlyUsePackageVersionsFromResolvedFile`で固定したバージョンを取得します。
+`macos/`にMacアプリ、同期処理、Native Host、Swiftのテストを置いています。`macos/BookmarkBridge.xcodeproj`の共有スキーム`BookmarkBridge`でアプリとNative Hostを一緒にビルドすると、Native Hostが`BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost`に入ります。依存ライブラリはGRDBだけで、Swift Package Managerが`-onlyUsePackageVersionsFromResolvedFile`で固定したバージョンを取得します。
 
-Chromeは`chrome/extension/`をビルドせずに読み込みます。拡張のテストは`chrome/tests/`にあります。
-リリース用のzipには`chrome/extension/`の中身を`ChromeExtension/`として同梱します。配布や検証用のスクリプトは`scripts/`に、そのテストは`scripts/tests/`にあります。
+Chromeは`chrome/extension/`をビルドせずに読み込みます。拡張機能のテストは`chrome/tests/`にあります。リリース用のzipには`chrome/extension/`の中身を`ChromeExtension/`として同梱します。配布や検証用のスクリプトは`scripts/`に、そのテストは`scripts/tests/`にあります。
 
 ## ソースからビルドする
 
-ビルドにはXcode(27.2で確認)が要ります。初回ビルドではSwift Package ManagerがGRDB 6.29.3を取得するため、インターネット接続が要ります。
-Chromeはリポジトリの`chrome/extension/`から拡張を読み込むため、リポジトリは動かさない場所に置きます。
+ビルドにはXcode(27.2で確認)が必要です。初回ビルドではSwift Package ManagerがGRDB 6.29.3を取得するため、インターネット接続が必要です。Chromeはリポジトリの`chrome/extension/`から拡張機能を読み込むため、リポジトリは移動しない場所へ置きます。
 
 ```sh
 git clone https://github.com/mjun0812/BookmarkBridge.git
@@ -26,15 +23,15 @@ xcodebuild -project macos/BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile build
 ```
 
-ビルドしたアプリは `~/Applications` か `/Applications` の下へコピーしてから開きます。
-アプリはこの場所から開いたときだけ、中に入っているNative HostをChromeに登録します。
-Homebrewで入れたBookmarkBridgeがあれば、同じバンドルIDのアプリを1つにするため、確認用のビルドを置く前にcaskを外します。
+ビルドしたアプリは`~/Applications`か`/Applications`の下へコピーしてから開きます。アプリはこの場所から起動したときだけ、内蔵のNative HostをChromeへ登録します。
+
+Homebrewで入れたBookmarkBridgeがある場合は、同じバンドルIDのアプリを1つにするため、確認用ビルドを置く前にcaskを外します。
 
 ```sh
 brew uninstall --cask mjun0812/tap/bookmarkbridge
 ```
 
-起動中のBookmarkBridgeがあれば終了し、リポジトリのルートで次のコマンドを実行すると、`~/Applications/BookmarkBridge/` に置けます。
+起動中のBookmarkBridgeがあれば終了し、リポジトリのルートで次のコマンドを実行して`~/Applications/BookmarkBridge/`へ置きます。
 
 ```sh
 products="$PWD/.build/DerivedData/Build/Products/Debug"
@@ -43,47 +40,37 @@ mkdir -p "$install_dir"
 ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
 ```
 
-確認が終わったら、BookmarkBridgeを終了し、確認用のビルドを消してから、caskを入れ直します。
+確認が終わったらBookmarkBridgeを終了し、確認用ビルドを削除してからcaskを入れ直します。
 
 ```sh
 rm -rf "$HOME/Applications/BookmarkBridge/BookmarkBridge.app"
 brew install --cask mjun0812/tap/bookmarkbridge
 ```
 
-Homebrewはアプリを開かないので、`/Applications/BookmarkBridge.app` を一度開きます。開くまで、Chromeの登録は消した確認用のビルドを指したままです。
+Homebrewはアプリを自動で開かないため、`/Applications/BookmarkBridge.app`を一度起動します。起動するまでChromeの登録は削除した確認用ビルドを指したままです。
 
-ローカル開発用のアドホック署名でビルドし、アプリにバージョンは入りません。
-Xcodeで`macos/BookmarkBridge.xcodeproj`を開き、共有スキーム`BookmarkBridge`を実行してもビルドできます。ただし、上のコマンドは`xcodebuild`の出力先を前提にしています。
-初期設定は[Safariの読み取りを許可する](start_ja.md#safariの読み取りを許可する)から始めます。[Chromeとの接続](guide/chrome_ja.md)ではリポジトリの`chrome/extension/`を読み込みます。
+ローカル開発用のアドホック署名でビルドされ、アプリにバージョン番号は入りません。Xcodeで`macos/BookmarkBridge.xcodeproj`を開いて共有スキーム`BookmarkBridge`を実行してもビルドできます。初期設定は[Safariの読み取りを許可する](start_ja.md#safariの読み取りを許可する)から始め、[Chromeと接続する](guide/chrome_ja.md)ではリポジトリの`chrome/extension/`を読み込みます。
 
-## 開発用のビルドとChromeの登録
+## 開発用ビルドとChromeの登録
 
-`~/Applications` と `/Applications` の外から起動した開発用のビルドは、Chromeに登録しません。Xcodeの実行や `xcodebuild` の出力先から起動したビルドが当たります。
-このとき拡張は、すでにある登録が指す別のビルドのNative Hostを通してつながります。そのため、Native Hostが解読するメッセージの形を変えたビルドでは、つながらないことがあります。
-登録を新しいビルドへ向けるには、そのビルドを `~/Applications/BookmarkBridge/` などの `Applications` の下へ置いて起動します。
+`~/Applications`と`/Applications`の外から起動した開発用ビルド(Xcodeからの実行や`xcodebuild`出力先からの起動)はChromeへ登録しません。このとき拡張機能は既存の登録が指す別ビルドのNative Hostを通して接続します。Native Hostのメッセージ形式を変えたビルドでは接続できない場合があるため、新しいビルドを`~/Applications/BookmarkBridge/`など`Applications`の下へ置いて起動し、登録を更新します。
 
-## 保存先を分ける
+## 試験用に保存先を分ける
 
-試験用に保存先を分けるときは、アプリとNative Hostの両方で、環境変数 `BOOKMARKBRIDGE_HOME` に同じ絶対パスを指定します。
-UNIXソケットの制限があるので、保存先と `/bridge.sock` を合わせて103バイト以内のパスを使います。
-通常のChromeの登録では環境変数を渡せないので、試験ではNative Hostを起動するラッパーが要ります。
+試験用に保存先を分けるときは、アプリとNative Hostの両方で環境変数`BOOKMARKBRIDGE_HOME`に同じ絶対パスを指定します。UNIXソケットの制限により、保存先と`/bridge.sock`を合わせて103バイト以内のパスを使います。通常のChrome登録では環境変数を渡せないため、試験ではNative Hostを起動するラッパーが必要です。
 
-`BOOKMARKBRIDGE_HOME` を指定したアプリは普段の環境と次の点で分かれます。
+`BOOKMARKBRIDGE_HOME`を指定したアプリは普段の環境と次の点で分離されます。
 
-- 置き場所にかかわらずChromeへ登録せず、「確認が必要なこと」にも登録の項目を出しません
-- 設定(同期の一時停止の状態とChromeとの接続)を、普段とは別の領域 `com.mjun0812.BookmarkBridge.isolated.<識別子>` に保存します。識別子は `BOOKMARKBRIDGE_HOME` の値のSHA-256を16進で表した先頭16文字なので、保存先ごとに領域が分かれます
-- Chromeのプロファイルを `$BOOKMARKBRIDGE_HOME/Chrome` から読みます
-- 結び付けではChromeを開かず、開くはずのプロファイルのディレクトリ名と結び付けのページのURLを `$BOOKMARKBRIDGE_HOME/chrome-launch.json` に書きます
+- 置き場所にかかわらずChromeへ登録せず、「確認が必要なこと」にも登録の項目を出しません。
+- 設定(一時停止の状態とChromeとの接続)を普段とは別の領域`com.mjun0812.BookmarkBridge.isolated.<識別子>`に保存します。識別子は`BOOKMARKBRIDGE_HOME`のSHA-256を16進で表した先頭16文字です。
+- Chromeのプロファイルを`$BOOKMARKBRIDGE_HOME/Chrome`から読みます。
+- 関連付けではChromeを開かず、開くはずのプロファイルのディレクトリ名とURLを`$BOOKMARKBRIDGE_HOME/chrome-launch.json`へ書き出します。
 
-Safariのファイルも差し替えられます。
-`BOOKMARKBRIDGE_SAFARI_BOOKMARKS` に絶対パスを指定すると、アプリは `~/Library/Safari/Bookmarks.plist` の代わりにそのファイルをSafariのブックマークとして読み書きします。
-`BOOKMARKBRIDGE_HOME`、`BOOKMARKBRIDGE_SAFARI_BOOKMARKS`、`BOOKMARKBRIDGE_SAFARI_APP` の3つを指定したときだけ、`BOOKMARKBRIDGE_SAFARI_APP` に書いたバンドルIDのアプリをSafariの代わりとします。このときアプリは、`BOOKMARKBRIDGE_SAFARI_BOOKMARKS` のファイルへ、そのアプリの起動中は書き込まず、その終了を検知して書き込みます。
-`~/Library/Safari/Bookmarks.plist` への書き込みは環境変数にかかわらず、常にSafariの起動を確かめます。
+Safariのファイルも環境変数で差し替えられます。`BOOKMARKBRIDGE_SAFARI_BOOKMARKS`に絶対パスを指定すると、`~/Library/Safari/Bookmarks.plist`の代わりにそのファイルを読み書きします。`BOOKMARKBRIDGE_HOME`、`BOOKMARKBRIDGE_SAFARI_BOOKMARKS`、`BOOKMARKBRIDGE_SAFARI_APP`の3つを指定した場合に限り、`BOOKMARKBRIDGE_SAFARI_APP`のバンドルIDのアプリをSafariの代わりとして扱い、そのアプリの起動中は書き込まず終了を検知して書き込みます。`~/Library/Safari/Bookmarks.plist`への書き込みは環境変数にかかわらず常にSafariの起動を確認します。
 
 ## テスト
 
-テストはリポジトリのルートで次のコマンドを実行します。
-手元で実行するにはXcodeとNode.jsが要ります。
+テストはリポジトリのルートで次のコマンドを実行します。手元で実行するにはXcodeとNode.jsが必要です。
 
 ```sh
 xcodebuild -project macos/BookmarkBridge.xcodeproj -scheme BookmarkBridge \
@@ -96,26 +83,22 @@ node --check chrome/extension/popup.js
 node chrome/tests/ChromeApplyTests.js
 ```
 
-共有スキームのテストは、階層、重複、差分、失敗の後の観測の保持、プロファイルの分離、WAL、Safariの権限の拒否を確かめます。
-合成したツリーと一時的なplistを使い、同期が中断した後の再開、競合と削除の承認、両方向への反映も確かめます。
-Chromeへの反映のテストは実際の処理で計画を作ってSQLiteに保存し、再起動した後に比べます。
-統合テストはアプリの中のNative Hostを子プロセスとして起動し、長さ付きのメッセージがUNIXソケットを通ってアプリに届くまでを確かめます。
-`chrome/tests/ChromeApplyTests.js`ではChrome APIを差し替え、拡張が書き込む範囲と保護の条件を確かめます。
-テストはChromeの場所とChromeを開く処理を差し替えて渡すので、普段のChromeを開かず、そのファイルも読みません。
+共有スキームのテストは、階層、重複、差分、失敗後の観測保持、プロファイル分離、WAL、Safari権限拒否を検証します。合成ツリーと一時plistを使い、中断後の再開、競合と削除の承認、双方向反映も検証します。Chrome反映のテストは実処理で計画を作ってSQLiteに保存し、再起動後に検証します。統合テストはアプリ内蔵のNative Hostを子プロセス起動し、長さ付きメッセージがUNIXソケット経由でアプリに届くまでを検証します。`chrome/tests/ChromeApplyTests.js`はChrome APIを差し替え、拡張機能の書き込み範囲と保護条件を検証します。
 
-## CIで確かめること
+テストはChromeのパスと起動処理を差し替えるため、普段のChromeを開かずそのファイルも読みません。
 
-GitHub Actions(`.github/workflows/ci.yml`)は、mainへのpushとpull requestのたびに次のものを確かめます。
+## CIで確認する項目
+
+GitHub Actions(`.github/workflows/ci.yml`)はmainへのpushとPRごとに次の項目を検証します。
 
 - 共有スキームのテスト
-- アプリと、アプリの中のNative Hostの署名
-- `LICENSE` と `THIRD_PARTY_NOTICES` がアプリの `Contents/Resources/` に同梱されていること(`cmp` で比べる)
+- アプリと内蔵Native Hostの署名
+- `LICENSE`と`THIRD_PARTY_NOTICES`がアプリの`Contents/Resources/`に同梱されていること(`cmp`で比較)
 - Safari WriterのCLIを単独でビルドできること
-- Chrome拡張の構文と書き込み処理
-- 画面が `DisclosureGroup` などの開閉で情報を隠していないこと
+- Chrome拡張機能の構文と書き込み処理
+- 画面が`DisclosureGroup`などの開閉で情報を隠していないこと
 
-最後の項目は画面の詳しい内容を常に表示するか、ボタンで開くシートか別のページに表示するという約束を守るためにあります。
-「ブックマーク」のページの階層のフォルダの開閉は対象外なので、`macos/App`の中で`DisclosureGroup`、`OutlineGroup(`、`isExpanded:`を探し、`DisclosureGroup(isExpanded: $expanded)`を除いた数が0であることを確かめます。
+最後の項目は、詳細内容を常時表示するかシートまたは別ページで表示する方針を守るためのチェックです。「ブックマーク」のフォルダ開閉は対象外とし、`macos/App`内で`DisclosureGroup`、`OutlineGroup(`、`isExpanded:`を探して`DisclosureGroup(isExpanded: $expanded)`を除いた件数が0であることを確認します。
 
 ```sh
 test "$(grep -rnE 'DisclosureGroup|OutlineGroup\(|isExpanded:' macos/App | grep -vc 'DisclosureGroup(isExpanded: \$expanded)')" = 0
@@ -123,117 +106,96 @@ test "$(grep -rnE 'DisclosureGroup|OutlineGroup\(|isExpanded:' macos/App | grep 
 
 ## リリース
 
-リリースは、mainのCIが通ったコミットに `vX.Y.Z` の形のタグを付けてpushすると作られます。
+リリースはmainのCIが通ったコミットに`vX.Y.Z`形式のタグを付けてpushすると作成されます。
 
 ```sh
-git tag v0.8.0
-git push origin v0.8.0
+git tag v0.9.0
+git push origin v0.9.0
 ```
 
-タグのpushで、GitHub Actions(`.github/workflows/release.yml`)が `macos-26` のランナーで次の順に進みます。
+タグをpushするとGitHub Actions(`.github/workflows/release.yml`)が`macos-26`ランナーで次の手順を実行します。
 
-1. `scripts/package-release.sh` が、Releaseの構成でApple SiliconとIntelの両方のコードを持つアプリをビルドし、アプリとChrome拡張を `BookmarkBridge.zip` にまとめ、そのSHA-256を `BookmarkBridge.zip.sha256` に書きます。
-2. `scripts/tests/InstallTests.sh`が、そのzipをinstall.shで一時のHOMEへ入れて確かめます。
-3. 2つのファイルを添付したリリースを、自動生成のリリースノートで作ります。
+1. `scripts/package-release.sh`がRelease構成でApple SiliconとIntelの両対応アプリをビルドし、アプリとChrome拡張機能を`BookmarkBridge.zip`へまとめ、SHA-256を`BookmarkBridge.zip.sha256`へ出力します。
+2. `scripts/tests/InstallTests.sh`がそのzipを`install.sh`で一時HOMEへインストールして検証します。
+3. 2つのファイルを添付したリリースを、自動生成リリースノート付きで作成します。
 
-タグの `v` の後が0から65535の整数3つを点でつないだ形でなければ、ビルドせずに失敗し、リリースは作られません。01のように0で始まる整数も受け付けません。これはChromeが拡張のバージョンとして受け付ける形です。
-配るアプリはランナーの既定のXcodeでビルドします。Xcodeのバージョンは固定せず、使ったバージョンはビルドのステップの記録に出ます。
+タグの`v`の後ろが0〜65535の整数3つをドットでつないだ形(先頭ゼロ不可)でない場合はビルドせず失敗します。これはChrome拡張機能のバージョン仕様に合わせた制約です。ランナー既定のXcodeでビルドし、使ったバージョンはビルドログに出力されます。
 
-リリースを作った後に、別のジョブ `homebrew` が `ubuntu-latest` のランナーで、tap `mjun0812/homebrew-tap` のcask `Casks/bookmarkbridge.rb` を更新します。
-ジョブは公開された `BookmarkBridge.zip.sha256` をダウンロードし、caskの `version` と `sha256` の行をタグのバージョンとそのSHA-256に書き換え、`chore: bump bookmarkbridge to <バージョン>` のコミットをtapのmainへpushします。
-caskがすでにそのバージョンとSHA-256なら、何もpushせずに終わります。
-tapへのpushでtapのCIが動き、新しいcaskを入れて確かめます。
+リリース作成後、`homebrew`ジョブが`ubuntu-latest`ランナーでtap `mjun0812/homebrew-tap`の`Casks/bookmarkbridge.rb`を更新します。`BookmarkBridge.zip.sha256`を取得して`version`と`sha256`を書き換え、`chore: bump bookmarkbridge to <バージョン>`のコミットをtapのmainへpushします。すでに同じ値なら何もpushしません。
 
-tapへの書き込みには、このリポジトリのenvironment `homebrew-tap` のsecret `HOMEBREW_TAP_TOKEN` に、`mjun0812/homebrew-tap` の内容を書き込めるトークンを登録しておきます。
-`homebrew` ジョブはこのトークンだけを持ち、このリポジトリを取り出しません。
-SHA-256が16進の64文字でないとき、caskの `version` か `sha256` の行がちょうど1つでないとき、ダウンロードできないときは、tapへpushせずに失敗します。
-ジョブが失敗しても、作ったリリースは残ります。
-原因を直してから `gh run rerun <実行のID> --failed` でジョブを再実行するか、tapのcaskを手で直します。
+tapの更新にはリポジトリのenvironment `homebrew-tap`のsecret `HOMEBREW_TAP_TOKEN`を使います。ジョブが失敗しても作成したリリースは残るため、原因を直してから`gh run rerun <実行のID> --failed`で再実行するかtapのcaskを手動更新します。
 
-アプリと拡張のバージョンはタグから決まります。`package-release.sh`はバージョンをビルドの引数とzipの中の拡張の`manifest.json`にだけ入れ、リポジトリの`chrome/extension/manifest.json`とXcodeプロジェクトは書き換えません。
-そのため次のリリースからは、リポジトリのmanifestの `version` と配ったバージョンが合わなくなります。この違いは開発用に読み込んだ拡張のバージョンの表示にだけ出ます。
+アプリと拡張機能のバージョンはタグから決まります。`package-release.sh`はビルド引数とzip内の`manifest.json`にだけバージョンを入れ、リポジトリ内の`chrome/extension/manifest.json`とXcodeプロジェクトは書き換えません。
 
-リリースノートでは、前のリリースからのPRをラベルごとに次の見出しへ分けます(`.github/release.yml`)。
-このリポジトリのブランチからPRを開くと、タイトルの先頭の種類に応じて`.github/workflows/label-pr.yml`がラベルを付けます。PRを編集したときや開き直したとき、ブランチにプッシュしたときにも実行します。
-フォークからのPRやDependabotがワークフローを起動した場合は、書き込み権限がないため、ラベルを手で付けてください。
+### リリースノートの自動分類
 
-| PRのタイトルの種類 | ラベル          | リリースノートの見出し |
-| ------------------ | --------------- | ---------------------- |
-| `feat`             | `enhancement`   | New Features           |
-| `fix`              | `bug`           | Bug Fixes              |
-| `docs`             | `documentation` | Documentation          |
-| ほかの種類         | なし            | Other Changes          |
+リリースノートではPRのラベルごとに見出しを分けます(`.github/release.yml`)。リポジトリ内のブランチからPRを開くと、タイトル先頭の種類に応じて`.github/workflows/label-pr.yml`が自動でラベルを付けます。フォークからのPRやDependabotのPRは手動でラベルを付けてください。
 
-タイトルを変えても、前に付いたラベルは外れません。種類を変えたときは、ラベルを手で直します。
+| PRタイトルの種類 | ラベル | リリースノートの見出し |
+| --- | --- | --- |
+| `feat` | `enhancement` | New Features |
+| `fix` | `bug` | Bug Fixes |
+| `docs` | `documentation` | Documentation |
+| そのほか | なし | Other Changes |
 
-タグを付ける前に、手元で同じzipを作り、install.shの試験を通せます。
-試験は一時のHOMEで、`curl`、`pgrep`、`osascript`、`open`、`sleep` を差し替えて動くので、手元のアプリとデータに触れません。
+タイトルを変えても既存のラベルは外れないため、種類を変えたときは手動で直します。
+
+### リリース前のローカル検証
+
+タグを付ける前に手元で同じzipの作成と`install.sh`・cask更新のテストを実行できます。テストは外部コマンドを差し替えて一時環境で動くため、手元のアプリや設定に触れません。
 
 ```sh
-scripts/package-release.sh 0.8.0
+scripts/package-release.sh 0.9.0
 sh scripts/tests/InstallTests.sh .build/release
-```
-
-caskの更新も手元で試せます。
-試験は `homebrew` ジョブのスクリプトをworkflowから取り出し、`curl` と `git clone` を差し替えて、一時の場所に作ったtapに対して実行するので、ネットワーク、HOME、Gitの設定に触れません。
-
-```sh
 sh scripts/tests/HomebrewCaskTests.sh
 ```
 
-リリースを作る前にworkflowが失敗したときは、原因を直したコミットをmainに入れ、`git push --delete origin v0.8.0` と `git tag -d v0.8.0` でタグを消してから、付け直します。
+リリース作成前にワークフローが失敗した場合は、修正コミットをmainへ入れた後に`git push --delete origin v0.9.0`と`git tag -d v0.9.0`でタグを削除してから付け直します。
 
-## 実際のブラウザで確かめる
+## 実ブラウザでの検証と設計記録
 
-実際のChromeとの接続と画面の操作は、テスト用のChromeプロファイルと、隔離した環境のSafariを使って手で確かめます。
-同期を始めると、そのブラウザのブックマーク全体が同期の対象になるので、普段使うプロファイルやSafariでは試さないでください。
-アプリはログインしているmacOSユーザーのSafariのブックマークを読み書きするので、Safariは専用のmacOSユーザーで試してください。
+実際のChrome接続と画面操作は、テスト用Chromeプロファイルと専用のmacOSユーザー(Safari用)で手動確認します。同期を始めるとブラウザのブックマーク全体が対象になるため、普段使うプロファイルやSafariでは試さないでください。
 
-### 検証記録と設計判断
+過去の検証記録と設計判断は次の資料にあります。
 
 - [Safariの読み取りとChromeのNative Messagingの検証](verification/browser-integration_ja.md)
 - [Safariへの書き込み方式の比較](verification/safari-writer-investigation_ja.md)
 - [plistに書き戻す方式を選んだ理由](adr/safari-plist-writer_ja.md)
 - [Safari Writerでplistへの書き戻しを検証する手順](verification/safari-plist-writeback_ja.md)
 
-## 検証用のインスタンスで画面を確かめる
+## 検証用インスタンスで画面を確認する
 
-`scripts/verify-app.sh` を使うと、実際のブックマークを使わずに、同期の内容と競合を画面で確かめられます。
-このスクリプトは検証用の木(`macos/Tests/Fixtures/verify-*`)を読む検証用のインスタンスを起動します。
-実行にはPython 3が要り、各サブコマンドは結果を1行のJSONで出すので、`jq` で確かめられます。
+`scripts/verify-app.sh`を使うと、実際のブックマークを操作せず同期計画や競合の画面を確認できます。このスクリプトは検証用ツリー(`macos/Tests/Fixtures/verify-*`)を使う隔離インスタンスを起動します。実行にはPython 3が必要で、各サブコマンドの結果は1行のJSONで出力されます。
 
-検証用のインスタンスは普段のデータとChromeに触れません。
+検証用インスタンスの動作は次のとおりです。
 
-- 保存先を `/tmp/bookmarkbridge-verify` に、Safariのファイルをそこへコピーした基準の木に、必ず差し替えます
-- `BOOKMARKBRIDGE_HOME` を指定して起動するので、Chromeの登録に触れません
-- 起動するときに、見本のChromeのプロファイル(`Chrome/Local State` と `Chrome/Default/Secure Preferences`)を置きます。アプリが `chrome-launch.json` に書いた合図を、ビルドしたアプリの中のNative Hostを通して送り、結び付けを済ませるので、普段のChromeは開きません
-- Chromeの木は同じNative Hostを通して拡張と同じ形のメッセージで送り、起動中は最後に送った木を60秒ごとに送り直します
-- 計算機(`com.apple.calculator`)をSafariの代わりにします。計算機を起動するとSafariが起動中、終了するとSafariが終了したものとして、Safariの終了を待つ画面を確かめられます。普段のSafariを開いていても、検証用のインスタンスの書き込みは止まりません
+- 保存先を`/tmp/bookmarkbridge-verify`、Safariファイルをコピーした基準ツリーに差し替えます。
+- `BOOKMARKBRIDGE_HOME`を指定するためChrome登録に触れません。
+- 見本のChromeプロファイルを配置し、`chrome-launch.json`のトークンをビルド済みアプリのNative Host経由で返して関連付けを済ませます。
+- ChromeツリーもNative Host経由で送信し、起動中は最後に送ったツリーを60秒ごとに再送します。
+- 計算機(`com.apple.calculator`)をSafariの代わりとして扱い、起動・終了でSafari終了待ち画面を確認できます。
 
-検証用のインスタンスは普段のBookmarkBridgeと同時には動かせません。
-`start` は、BookmarkBridgeのプロセスが動いているときと、前回の `stop` が済んでいないときは、何も変えずに止まります。
-検証の前に普段のBookmarkBridgeをメニューの「終了」で終了し、検証の後に起動し直してください。
-ログイン時の起動の登録は検証用のインスタンスと分かれていないので、検証中は「ログイン時に起動」を切り替えないでください。
+検証用インスタンスは普段のBookmarkBridgeと同時起動できません。検証前に普段のBookmarkBridgeをメニューの「終了」で終了し、検証後に起動し直してください。ログイン時起動の登録は分離されないため、検証中は「ログイン時に起動」を切り替えないでください。
 
-検証は次の順で行い、この順で進める間は、どちらのブラウザのブックマークにも書き込みません。
+検証手順は次のとおりです。
 
-1. 検証用のインスタンスを起動します。出力の `observations` に、Safariの67件とChromeの66件がそろいます。
+1. 検証用インスタンスを起動します。出力の`observations`にSafariの67件とChromeの66件がそろいます。
 
    ```sh
    scripts/verify-app.sh start .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
    ```
 
-2. メニューバーの注意の印から「BookmarkBridgeを開く」を選びます。「同期」のページで「今回の変更」の「詳細…」を開きます。「同期の範囲」で同期対象62件、ルールで除外0件、対応付け待ち3件を確認し、「項目を見る…」で3件の内訳を確認します。「範囲を見る」でフォルダの組を確認し、「同期」のページに戻って「同期を開始」を押すと「自動同期」のスイッチが出ます。
-3. `scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-baseline.json --poll`を実行します。応答の`syncPhase`が`synced`になり、最初の同期が完了します。
-4. `scripts/verify-app.sh safari macos/Tests/Fixtures/verify-safari-changed.plist`と`scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-changed.json --poll`を実行します。「確認が必要なこと」に、6種類の競合が各1件と表示されます。
-5. 競合の「選ぶ…」でシートを開き、すべて「Chromeを採用」を選びます。「今回の変更」でSafariから3件、Chromeから1件の削除を確認します。「削除する4件を確認…」でチェックを入れて「完了」を押し、「承認して同期」を押すと、「同期しています…」になります。承認した同期は拡張の確認(`--poll`)で進むので、この後は`--poll`を付けて送りません。
-6. 「履歴」のページに、承認して待っている同期と、完了した最初の同期の2行が出ます。
-7. `scripts/verify-app.sh status` の `safariSHA256` が、手順4の `safari` の出力と同じことを確かめます。
-8. `scripts/verify-app.sh stop` で終了します。一時的な場所と、その保存先の設定の領域を消します。
+2. メニューバーから「BookmarkBridgeを開く」を選び、「同期」の「今回の変更」で「詳細…」を開きます。「同期の範囲」で同期対象62件、ルールで除外0件、対応付け待ち3件を確認し、「同期」に戻って「同期を開始」を押します。
+3. `scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-baseline.json --poll`を実行します。応答の`syncPhase`が`synced`になり最初の同期が完了します。
+4. `scripts/verify-app.sh safari macos/Tests/Fixtures/verify-safari-changed.plist`と`scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-changed.json --poll`を実行します。「確認が必要なこと」に6種類の競合が各1件表示されます。
+5. 競合の「選ぶ…」ですべて「Chromeを採用」を選びます。「今回の変更」の「削除する4件を確認…」で承認して「完了」を押し、「承認して同期」を押します(承認後は`--poll`を付けて送りません)。
+6. 「履歴」に承認待ちの同期と完了した最初の同期の2行が表示されることを確認します。
+7. `scripts/verify-app.sh status`の`safariSHA256`が手順4の`safari`出力と一致することを確認します。
+8. `scripts/verify-app.sh stop`で終了し、一時ディレクトリと設定領域を削除します。
 
 ## 診断ログ
 
-開発中にApple Loggerの診断ログを見るには、次のコマンドを使います。
+開発中にApple Loggerの診断ログを確認するには次のコマンドを実行します。
 
 ```sh
 log stream --info --predicate 'subsystem == "com.mjun0812.BookmarkBridge"'
@@ -241,24 +203,18 @@ log stream --info --predicate 'subsystem == "com.mjun0812.BookmarkBridge"'
 
 ## 不具合の報告
 
-不具合は[GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues)に報告してください。
-macOS、Safari、Chromeのバージョンと、再現の手順、期待した動作、実際の動作を書いてください。
-ブックマークのタイトルやURLが入ったデータベース、バックアップ、スクリーンショットを添えるときは、共有できる合成データで再現してください。
+不具合は[GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues)へ報告してください。
+macOS、Safari、Chromeのバージョン、再現手順、期待した動作、実際の動作を記載します。データベースやバックアップ、スクリーンショットを添付する場合は、ブックマークのタイトルやURLを含まない共有可能な合成データで再現してください。
 
 ## ドキュメントの更新
 
-文書の内容は `README_ja.md` と `docs/` の `*_ja.md` を基準にします。
-文書を変えるときは日本語版を先に編集し、同じ変更で対応する英語版の `README.md` か `docs/` の文書を更新します。
-英語版は日本語版の翻訳として、見出し、段落、箇条書き、表を1対1で対応させます。
-アプリとChrome拡張の表示の文言を変えるときは、英語と日本語の両方を更新します。
+ドキュメントは`README_ja.md`と`docs/`の`*_ja.md`を基準とします。変更時は日本語版を先に編集し、同じ変更で対応する英語版(`README.md`や`docs/*.md`)を見出し・段落・箇条書き・表まで1対1で更新します。アプリとChrome拡張機能のUI文言を変える場合も日英両方を更新します。
 
-### ドキュメントサイトを確認する
+### ドキュメントサイトのビルドと確認
 
-Rspressは`docs/`のMarkdownから日英のサイトを生成します。`docs/verification/`の検証記録と`docs/adr/`の設計判断はGitHubで管理し、サイトからは原稿に直接リンクします。
+Rspressは`docs/`のMarkdownから日英のサイトを生成します。`docs/verification/`と`docs/adr/`はGitHub上で管理し、サイトからは原稿へ直接リンクします。
 
-利用者向けの記事は1ページずつ、同じ名前の`*_ja.md`と`*.md`に書き、先頭の見出しをページ名にします。ページを追加したら`website/rspress.config.ts`で表示するグループと順序を指定します。別のページへはGitHubでも開ける相対リンクを使います。
-
-Node.js 24とnpmを使い、リポジトリ直下から次のコマンドを実行します。
+ページを追加・変更した場合は`website/rspress.config.ts`のグループと順序を更新します。ページ間のリンクにはGitHub上でも開ける相対リンクを使います。Node.js 24とnpmで次のコマンドを実行してサイトを確認します。
 
 ```sh
 cd website
@@ -267,4 +223,4 @@ npm run build
 npm run preview
 ```
 
-表示されたURLの`/BookmarkBridge/`で英語版、`/BookmarkBridge/ja/`で日本語版を確認できます。各言語の`llms.txt`はページ別のMarkdownへの索引で、`llms-full.txt`には全文が入ります。原稿やサイトの設定を変えたら再ビルドします。PRではビルドと生成物を検証し、mainへの反映後にGitHub Actionsが公開します。
+表示されたURLの`/BookmarkBridge/`で英語版、`/BookmarkBridge/ja/`で日本語版を確認できます。ビルド時に`check-build.mjs`が日英の`llms.txt`、`llms-full.txt`、および全内部リンクとアンカーを検証します。PRでビルドと検証が通り、mainへマージされるとGitHub Actionsが公開します。

@@ -1,0 +1,76 @@
+<svg id="ja" xmlns="http://www.w3.org/2000/svg" width="816" height="272" viewBox="0 0 816 272">
+  <style>
+    :root {
+      --bg: #fafafa; --panel: #fff; --ink: #18181b; --muted: #71717a;
+      --line: #e4e4e7; --line-strong: #a1a1aa; --chip: #f4f4f5; --accent: #18181b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f0f11; --panel: #18181b; --ink: #fafafa; --muted: #a1a1aa;
+        --line: #27272a; --line-strong: #52525b; --chip: #27272a; --accent: #fafafa;
+      }
+    }
+    text { fill: var(--ink); font: 500 13.5px system-ui, -apple-system, sans-serif; dominant-baseline: central; }
+    .bold { font-weight: 650; }
+    .sub { fill: var(--muted); font-size: 12px; }
+    #ja:not(:target) [lang="ja"], #ja:target [lang="en"] { display: none; }
+  </style>
+
+  <rect width="816" height="272" rx="14" fill="var(--bg)" stroke="var(--line)"/>
+
+  <!-- Step 1: Change detected -->
+  <rect x="24" y="88" width="156" height="84" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+  <text class="bold" text-anchor="middle" lang="ja" x="102" y="118">変更を検出</text>
+  <text class="bold" text-anchor="middle" lang="en" x="102" y="118">Change detected</text>
+  <text class="sub" text-anchor="middle" lang="ja" x="102" y="142">Safari / Chrome</text>
+  <text class="sub" text-anchor="middle" lang="en" x="102" y="142">Safari / Chrome</text>
+
+  <!-- Connectors from Step 1 -->
+  <g stroke="var(--line-strong)" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M180 112 H214 V64 H238"/>
+    <path d="M232 59 L238 64 L232 69"/>
+    <path d="M180 148 H214 V196 H238"/>
+    <path d="M232 191 L238 196 L232 201"/>
+  </g>
+
+  <!-- Upper branch: Automatic -->
+  <rect x="242" y="28" width="236" height="72" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+  <text class="bold" lang="ja" x="260" y="52">少数の追加・編集・移動</text>
+  <text class="bold" lang="en" x="260" y="52">Small add / edit / move</text>
+  <text class="sub" lang="ja" x="260" y="76">削除・競合なし → 自動で承認</text>
+  <text class="sub" lang="en" x="260" y="76">No deletions/conflicts → auto</text>
+
+  <!-- Lower branch: Approval -->
+  <rect x="242" y="160" width="236" height="84" rx="10" fill="var(--panel)" stroke="var(--line-strong)"/>
+  <text class="bold" lang="ja" x="260" y="184">初回・削除・競合・大量変更</text>
+  <text class="bold" lang="en" x="260" y="184">First / delete / conflict / large</text>
+  <text class="sub" lang="ja" x="260" y="208">確認画面で選択し「承認して同期」</text>
+  <text class="sub" lang="en" x="260" y="208">Review and click Approve and Sync</text>
+  <text class="sub" lang="ja" x="260" y="226">（承認前は書き込みなし）</text>
+  <text class="sub" lang="en" x="260" y="226">(No writes before approval)</text>
+
+  <!-- Connectors to Step 3 -->
+  <g stroke="var(--line-strong)" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M478 64 H514 V112 H540"/>
+    <path d="M534 107 L540 112 L534 117"/>
+    <path d="M478 202 H514 V148 H540"/>
+    <path d="M534 143 L540 148 L534 153"/>
+  </g>
+
+  <!-- Step 3: Write -->
+  <rect x="544" y="40" width="248" height="88" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+  <text class="bold" lang="ja" x="562" y="66">Chrome へ書き込み</text>
+  <text class="bold" lang="en" x="562" y="66">Write to Chrome</text>
+  <text class="sub" lang="ja" x="562" y="90">拡張機能の確認で反映（数秒〜約2分）</text>
+  <text class="sub" lang="en" x="562" y="90">Via extension check (seconds–2 min)</text>
+  <text class="sub" lang="ja" x="562" y="108">※ バックアップ保存後に実行</text>
+  <text class="sub" lang="en" x="562" y="108">Pre-sync backup saved first</text>
+
+  <rect x="544" y="144" width="248" height="92" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+  <text class="bold" lang="ja" x="562" y="170">Safari へ書き込み</text>
+  <text class="bold" lang="en" x="562" y="170">Write to Safari</text>
+  <text class="sub" lang="ja" x="562" y="194">Safari 起動中は終了まで待機</text>
+  <text class="sub" lang="en" x="562" y="194">Waits while Safari is running</text>
+  <text class="sub" lang="ja" x="562" y="212">終了を検知して plist を更新</text>
+  <text class="sub" lang="en" x="562" y="212">Updates plist once Safari quits</text>
+</svg>

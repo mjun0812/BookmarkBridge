@@ -35,8 +35,8 @@ BookmarkBridgeはSafariとChromeのブックマークを双方向に同期する
 
 ## 動作環境
 
-- macOS 14以降。動作はApple SiliconのmacOS 27.2.1で確かめています
-- Google Chrome 134以降の通常版。Beta、Canary、Chromiumなどほかのチャンネルやブラウザには対応しません
+- macOS 14以降
+- Google Chrome 134以降
 
 ## インストール
 
@@ -46,7 +46,6 @@ BookmarkBridgeはSafariとChromeのブックマークを双方向に同期する
 brew install --cask mjun0812/tap/bookmarkbridge
 ```
 
-アプリはAppleの公証を受けていないので、ブラウザでリリースのzipをダウンロードして開くのではなく、Homebrewか下のinstall.shで入れてください。
 ソースからビルドする手順は[開発と検証](docs/development_ja.md#ソースからビルドする)にあります。
 
 ### Homebrewを使わない場合
@@ -79,7 +78,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 | 履歴         | 同期ログ、ブラウザの変化、バックアップの保存と復旧手順                                                       |
 | 設定         | 外観の切り替え、Chromeとの接続(プロファイルの選び直し)、「ログイン時に起動」                                 |
 
-[利用者ガイド](docs/guide_ja.md) · [同期が進まないとき](docs/guide/troubleshooting_ja.md) · [バックアップの保存](docs/guide/backups_ja.md) · [復旧の手順](docs/guide/restore_ja.md)
+[日常の同期と承認](docs/guide/sync_ja.md) · [同期が進まないとき](docs/guide/troubleshooting_ja.md) · [バックアップと復旧](docs/guide/backups_ja.md)
 
 ## 更新
 
