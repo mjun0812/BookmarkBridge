@@ -2286,7 +2286,9 @@ enum ChromeLauncher {
 
     @MainActor
     static func activateChrome() async {
-        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        // Keep isolated storage runs and tests from activating the person's Chrome.
+        guard ProcessInfo.processInfo.environment["BOOKMARKBRIDGE_HOME"] == nil,
+              ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else { return }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true

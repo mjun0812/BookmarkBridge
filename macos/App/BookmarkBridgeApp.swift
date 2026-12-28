@@ -136,6 +136,7 @@ private final class ChromeExtensionGuideWindowController: NSObject, NSWindowDele
     private var panel: NSPanel?
     private var subscription: AnyCancellable?
     private var stepSubscription: AnyCancellable?
+    private var showTask: Task<Void, Never>?
     private var trackingTask: Task<Void, Never>?
     private let state = ChromeGuideStepState()
 
@@ -151,6 +152,8 @@ private final class ChromeExtensionGuideWindowController: NSObject, NSWindowDele
     }
 
     private func update(_ shows: Bool) {
+        showTask?.cancel()
+        showTask = nil
         guard shows else {
             trackingTask?.cancel()
             trackingTask = nil
@@ -163,10 +166,12 @@ private final class ChromeExtensionGuideWindowController: NSObject, NSWindowDele
         pasteboard.setString("chrome://extensions", forType: .string)
         let panel = panel ?? makePanel()
         self.panel = panel
-        Task {
+        showTask = Task { [weak self, weak panel] in
             await ChromeLauncher.activateChrome()
-            try? await Task.sleep(for: .milliseconds(300))
-            reposition(animated: false)
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            guard let self, let panel, !Task.isCancelled,
+                  self.model.showsChromeExtensionGuide, self.panel === panel else { return }
+            self.reposition(animated: false)
             panel.orderFrontRegardless()
         }
         startTracking()
@@ -246,6 +251,8 @@ private final class ChromeExtensionGuideWindowController: NSObject, NSWindowDele
     }
 
     func windowWillClose(_ notification: Notification) {
+        showTask?.cancel()
+        showTask = nil
         trackingTask?.cancel()
         trackingTask = nil
         panel = nil
