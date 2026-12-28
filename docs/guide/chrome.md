@@ -7,6 +7,10 @@ Complete [Allow Safari access](../start.md#allow-safari-access) before starting 
 
 ## Load the extension
 
+Turn on Developer mode at `chrome://extensions` in Chrome and load the extension folder.
+
+![Turning on Developer mode and loading ChromeExtension on chrome://extensions](../assets/chrome-extensions.svg)
+
 1. Open the Chrome profile you want to sync and navigate to `chrome://extensions`.
 2. Turn on **Developer mode**.
 3. Click **Load unpacked** and choose the folder for your installation method.

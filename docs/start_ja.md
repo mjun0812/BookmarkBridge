@@ -31,6 +31,10 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 Safariのブックマークを読み取るには、BookmarkBridgeにフルディスクアクセスを許可します。
 すでにSafariの項目数が表示されている場合は、[Chromeと接続する](guide/chrome_ja.md)へ進みます。
 
+システム設定の「フルディスクアクセス」でBookmarkBridgeをオンにする流れは次のとおりです。
+
+![システム設定のフルディスクアクセスでBookmarkBridgeを許可する手順](assets/full-disk-access.svg#ja)
+
 1. BookmarkBridgeの案内で「フルディスクアクセスの設定を開く」を押します。
 2. 一覧で「BookmarkBridge」をオンにします。
    一覧にない場合は「＋」から起動した`BookmarkBridge.app`を追加します。アプリの場所が分からないときは、案内の「アプリのパスをコピー」を押してから「＋」を開き、Command-Shift-Gでパスを貼り付けます。「Finderで表示」でも場所を確認できます。

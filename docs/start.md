@@ -31,6 +31,10 @@ To review the script before running it or install a specific version, see [Insta
 Grant BookmarkBridge Full Disk Access so it can read Safari bookmarks.
 If the Safari item count already appears, continue to [Connect Chrome](guide/chrome.md).
 
+The following diagram shows how to turn on BookmarkBridge under Full Disk Access in System Settings.
+
+![Enabling BookmarkBridge under Full Disk Access in System Settings](assets/full-disk-access.svg)
+
 1. Click **Open Full Disk Access Settings** in the BookmarkBridge prompt.
 2. Turn on **BookmarkBridge** in the list.
    If it is not listed, click **+** and add the `BookmarkBridge.app` you launched. If you are not sure where the app is located, click **Copy App Path** in the prompt, click **+**, press Command-Shift-G, and paste the path. You can also click **Show in Finder** to locate it.

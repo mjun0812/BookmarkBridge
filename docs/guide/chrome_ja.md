@@ -7,6 +7,10 @@ BookmarkBridgeが同期できるChromeプロファイルは一度に1つです�
 
 ## 拡張機能を読み込む
 
+Chromeの`chrome://extensions`でデベロッパーモードをオンにし、拡張機能フォルダを読み込みます。
+
+![Chromeの拡張機能画面でデベロッパーモードをオンにしてChromeExtensionを読み込む手順](../assets/chrome-extensions.svg#ja)
+
 1. 同期したいプロファイルでChromeを開き、アドレスバーに`chrome://extensions`を貼り付けて開きます。
 2. 「デベロッパーモード」をオンにします。
 3. 「パッケージ化されていない拡張機能を読み込む」を押し、インストール方法に応じた次のフォルダを選びます。

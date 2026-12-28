@@ -1,0 +1,95 @@
+<svg id="ja" xmlns="http://www.w3.org/2000/svg" width="816" height="316" viewBox="0 0 816 316">
+  <style>
+    :root {
+      --bg: #fafafa; --window: #fff; --bar: #f4f4f5; --ink: #18181b;
+      --muted: #71717a; --line: #e4e4e7; --accent: #1a73e8; --accent-soft: #eff6ff;
+      --badge: #18181b; --badge-ink: #fff;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f0f11; --window: #18181b; --bar: #1f1f23; --ink: #fafafa;
+        --muted: #a1a1aa; --line: #2e2e33; --accent: #60a5fa; --accent-soft: #1e293b;
+        --badge: #fafafa; --badge-ink: #09090b;
+      }
+    }
+    text { fill: var(--ink); font: 500 13px system-ui, -apple-system, sans-serif; dominant-baseline: central; }
+    .title { font-size: 14px; font-weight: 650; }
+    .sub { fill: var(--muted); font-size: 11.5px; }
+    .num { fill: var(--badge-ink); font-size: 11.5px; font-weight: 700; }
+    .note { fill: var(--ink); font-size: 12px; font-weight: 600; }
+    #ja:not(:target) [lang="ja"], #ja:target [lang="en"] { display: none; }
+  </style>
+
+  <rect width="816" height="316" rx="14" fill="var(--bg)" stroke="var(--line)"/>
+
+  <!-- Chrome window mockup -->
+  <rect x="28" y="24" width="520" height="268" rx="12" fill="var(--window)" stroke="var(--line)"/>
+
+  <!-- Address bar area -->
+  <path d="M40 24 H536 Q548 24 548 36 V64 H28 V36 Q28 24 40 24 Z" fill="var(--bar)"/>
+  <circle cx="48" cy="44" r="5" fill="#ff5f57"/>
+  <circle cx="64" cy="44" r="5" fill="#febc2e"/>
+  <circle cx="80" cy="44" r="5" fill="#28c840"/>
+  <rect x="104" y="32" width="424" height="24" rx="12" fill="var(--window)" stroke="var(--line)"/>
+  <text x="120" y="44" style="font-family:ui-monospace,SFMono-Regular,monospace;font-size:12px">chrome://extensions</text>
+  <line x1="28" y1="64" x2="548" y2="64" stroke="var(--line)"/>
+
+  <!-- Extensions header with Developer mode toggle -->
+  <text class="title" lang="ja" x="48" y="90">拡張機能</text>
+  <text class="title" lang="en" x="48" y="90">Extensions</text>
+  <text lang="ja" x="358" y="90" style="font-size:12px">デベロッパーモード</text>
+  <text lang="en" x="382" y="90" style="font-size:12px">Developer mode</text>
+  <rect x="486" y="80" width="36" height="20" rx="10" fill="var(--accent)"/>
+  <circle cx="512" cy="90" r="8" fill="#fff"/>
+  <line x1="28" y1="112" x2="548" y2="112" stroke="var(--line)"/>
+
+  <!-- Action bar: Load unpacked -->
+  <rect x="48" y="124" width="236" height="30" rx="6" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="1.4"/>
+  <text lang="ja" x="60" y="139" style="fill:var(--accent);font-size:11.5px;font-weight:600">パッケージ化されていない拡張機能を読み込む</text>
+  <text lang="en" x="60" y="139" style="fill:var(--accent);font-size:12px;font-weight:600">Load unpacked</text>
+
+  <rect x="296" y="124" width="94" height="30" rx="6" fill="var(--bg)" stroke="var(--line)"/>
+  <rect x="312" y="135" width="62" height="8" rx="4" fill="var(--line)"/>
+
+  <!-- Extension card -->
+  <rect x="48" y="174" width="320" height="96" rx="10" fill="var(--bg)" stroke="var(--line)"/>
+  <rect x="64" y="190" width="28" height="28" rx="7" fill="var(--ink)"/>
+  <path d="M74 197 H82 V211 L78 207.5 L74 211 Z" fill="var(--window)"/>
+  <text class="title" x="104" y="198">BookmarkBridge</text>
+  <text class="sub" lang="ja" x="104" y="216">Safari とブックマークを同期</text>
+  <text class="sub" lang="en" x="104" y="216">Sync bookmarks with Safari</text>
+  <!-- Card bottom row -->
+  <rect x="64" y="236" width="52" height="20" rx="5" fill="var(--window)" stroke="var(--line)"/>
+  <text class="sub" text-anchor="middle" lang="ja" x="90" y="246">詳細</text>
+  <text class="sub" text-anchor="middle" lang="en" x="90" y="246">Details</text>
+  <!-- Enabled toggle on card -->
+  <rect x="316" y="236" width="36" height="20" rx="10" fill="var(--accent)"/>
+  <circle cx="342" cy="246" r="8" fill="#fff"/>
+
+  <!-- Callout 1: Developer mode -->
+  <path d="M528 90 H576" stroke="var(--accent)" stroke-width="1.8" stroke-dasharray="3 3" fill="none"/>
+  <circle cx="592" cy="90" r="11" fill="var(--badge)"/>
+  <text class="num" text-anchor="middle" x="592" y="90">1</text>
+  <text class="note" lang="ja" x="610" y="82">デベロッパーモードをオン</text>
+  <text class="note" lang="en" x="610" y="82">Turn on Developer mode</text>
+  <text class="sub" lang="ja" x="610" y="102">同期したいプロファイルで開く</text>
+  <text class="sub" lang="en" x="610" y="102">Open in the profile to sync</text>
+
+  <!-- Callout 2: Load unpacked -->
+  <path d="M286 139 H576 V174" stroke="var(--accent)" stroke-width="1.8" stroke-dasharray="3 3" fill="none"/>
+  <circle cx="592" cy="174" r="11" fill="var(--badge)"/>
+  <text class="num" text-anchor="middle" x="592" y="174">2</text>
+  <text class="note" lang="ja" x="610" y="166">ChromeExtension を選ぶ</text>
+  <text class="note" lang="en" x="610" y="166">Select ChromeExtension</text>
+  <text class="sub" lang="ja" x="610" y="186">フォルダをドラッグしても読み込み可</text>
+  <text class="sub" lang="en" x="610" y="186">Or drag the folder onto this page</text>
+
+  <!-- Callout 3: Enabled -->
+  <path d="M368 246 H576" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="3 3" fill="none"/>
+  <circle cx="592" cy="246" r="11" fill="var(--badge)"/>
+  <text class="num" text-anchor="middle" x="592" y="246">3</text>
+  <text class="note" lang="ja" x="610" y="238">有効化を確認</text>
+  <text class="note" lang="en" x="610" y="238">Confirm it is enabled</text>
+  <text class="sub" lang="ja" x="610" y="258">アプリ側で自動で接続</text>
+  <text class="sub" lang="en" x="610" y="258">The app connects automatically</text>
+</svg>

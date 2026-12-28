@@ -1,0 +1,98 @@
+<svg id="ja" xmlns="http://www.w3.org/2000/svg" width="816" height="316" viewBox="0 0 816 316">
+  <style>
+    :root {
+      --bg: #fafafa; --window: #fff; --sidebar: #f4f4f5; --ink: #18181b;
+      --muted: #71717a; --line: #e4e4e7; --accent: #007aff; --accent-soft: #eff6ff;
+      --badge: #18181b; --badge-ink: #fff; --toggle-off: #d4d4d8;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f0f11; --window: #18181b; --sidebar: #1f1f23; --ink: #fafafa;
+        --muted: #a1a1aa; --line: #2e2e33; --accent: #3b82f6; --accent-soft: #1e293b;
+        --badge: #fafafa; --badge-ink: #09090b; --toggle-off: #3f3f46;
+      }
+    }
+    text { fill: var(--ink); font: 500 13px system-ui, -apple-system, sans-serif; dominant-baseline: central; }
+    .title { font-size: 14px; font-weight: 650; }
+    .sub { fill: var(--muted); font-size: 11.5px; }
+    .num { fill: var(--badge-ink); font-size: 11.5px; font-weight: 700; }
+    .note { fill: var(--ink); font-size: 12px; font-weight: 600; }
+    #ja:not(:target) [lang="ja"], #ja:target [lang="en"] { display: none; }
+  </style>
+
+  <rect width="816" height="316" rx="14" fill="var(--bg)" stroke="var(--line)"/>
+
+  <!-- macOS System Settings window mockup -->
+  <rect x="28" y="24" width="520" height="268" rx="12" fill="var(--window)" stroke="var(--line)"/>
+  <!-- Sidebar -->
+  <path d="M40 24 H188 V292 H40 Q28 292 28 280 V36 Q28 24 40 24 Z" fill="var(--sidebar)"/>
+  <line x1="188" y1="24" x2="188" y2="292" stroke="var(--line)"/>
+
+  <!-- Traffic lights -->
+  <circle cx="48" cy="44" r="5" fill="#ff5f57"/>
+  <circle cx="64" cy="44" r="5" fill="#febc2e"/>
+  <circle cx="80" cy="44" r="5" fill="#28c840"/>
+
+  <!-- Sidebar items -->
+  <rect x="40" y="76" width="136" height="28" rx="6" fill="var(--accent)" opacity="0.14"/>
+  <text lang="ja" x="50" y="90" style="fill:var(--accent);font-weight:600;font-size:12px">プライバシーとセキュリティ</text>
+  <text lang="en" x="50" y="90" style="fill:var(--accent);font-weight:600;font-size:12px">Privacy &amp; Security</text>
+  <rect x="40" y="114" width="108" height="10" rx="5" fill="var(--line)"/>
+  <rect x="40" y="136" width="92" height="10" rx="5" fill="var(--line)"/>
+  <rect x="40" y="158" width="118" height="10" rx="5" fill="var(--line)"/>
+
+  <!-- Main pane header -->
+  <text class="title" lang="ja" x="208" y="46">フルディスクアクセス</text>
+  <text class="title" lang="en" x="208" y="46">Full Disk Access</text>
+  <line x1="188" y1="68" x2="548" y2="68" stroke="var(--line)"/>
+
+  <!-- App list card -->
+  <rect x="208" y="86" width="320" height="156" rx="8" fill="var(--bg)" stroke="var(--line)"/>
+
+  <!-- Row 1 (other app placeholder) -->
+  <rect x="222" y="102" width="20" height="20" rx="5" fill="var(--line)"/>
+  <rect x="252" y="107" width="104" height="10" rx="5" fill="var(--line)"/>
+  <rect x="476" y="102" width="36" height="20" rx="10" fill="var(--toggle-off)"/>
+  <circle cx="486" cy="112" r="8" fill="#fff"/>
+  <line x1="208" y1="136" x2="528" y2="136" stroke="var(--line)"/>
+
+  <!-- Row 2: BookmarkBridge highlighted -->
+  <rect x="209" y="137" width="318" height="52" fill="var(--accent-soft)"/>
+  <rect x="222" y="151" width="24" height="24" rx="6" fill="var(--ink)"/>
+  <path d="M230 157 H238 V169 L234 166 L230 169 Z" fill="var(--window)"/>
+  <text class="title" x="256" y="163">BookmarkBridge</text>
+  <!-- ON toggle -->
+  <rect x="476" y="153" width="36" height="20" rx="10" fill="var(--accent)"/>
+  <circle cx="502" cy="163" r="8" fill="#fff"/>
+  <line x1="208" y1="189" x2="528" y2="189" stroke="var(--line)"/>
+
+  <!-- Row 3 (other app placeholder) -->
+  <rect x="222" y="205" width="20" height="20" rx="5" fill="var(--line)"/>
+  <rect x="252" y="210" width="86" height="10" rx="5" fill="var(--line)"/>
+  <rect x="476" y="205" width="36" height="20" rx="10" fill="var(--toggle-off)"/>
+  <circle cx="486" cy="215" r="8" fill="#fff"/>
+
+  <!-- Bottom +/- buttons -->
+  <rect x="208" y="252" width="56" height="24" rx="6" fill="var(--bg)" stroke="var(--line)"/>
+  <line x1="236" y1="252" x2="236" y2="276" stroke="var(--line)"/>
+  <text text-anchor="middle" x="222" y="264" style="font-size:15px;font-weight:700;fill:var(--accent)">+</text>
+  <text text-anchor="middle" x="250" y="264" style="font-size:15px;fill:var(--muted)">−</text>
+
+  <!-- Callout 1: Turn ON -->
+  <path d="M518 163 H576" stroke="var(--accent)" stroke-width="1.8" stroke-dasharray="3 3" fill="none"/>
+  <circle cx="592" cy="163" r="11" fill="var(--badge)"/>
+  <text class="num" text-anchor="middle" x="592" y="163">1</text>
+  <text class="note" lang="ja" x="610" y="155">BookmarkBridge をオン</text>
+  <text class="note" lang="en" x="610" y="155">Turn on BookmarkBridge</text>
+  <text class="sub" lang="ja" x="610" y="175">更新後はオフ → オンで再許可</text>
+  <text class="sub" lang="en" x="610" y="175">Toggle off/on after updates</text>
+
+  <!-- Callout 2: + button -->
+  <path d="M222 278 V298 H576 V256" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="3 3" fill="none"/>
+  <circle cx="592" cy="244" r="11" fill="var(--badge)"/>
+  <text class="num" text-anchor="middle" x="592" y="244">2</text>
+  <text class="note" lang="ja" x="610" y="236">一覧にない場合は「＋」</text>
+  <text class="note" lang="en" x="610" y="236">Not listed? Click +</text>
+  <text class="sub" lang="ja" x="610" y="256">BookmarkBridge.app を追加</text>
+  <text class="sub" lang="en" x="610" y="256">Add BookmarkBridge.app</text>
+</svg>
