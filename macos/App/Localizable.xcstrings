@@ -611,6 +611,16 @@
         }
       }
     },
+    "Back": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戻る"
+          }
+        }
+      }
+    },
     "Backups": {
       "localizations": {
         "ja": {
@@ -1361,6 +1371,16 @@
         }
       }
     },
+    "Close": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "閉じる"
+          }
+        }
+      }
+    },
     "Collapse": {
       "localizations": {
         "ja": {
@@ -1567,6 +1587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "パスをコピー"
+          }
+        }
+      }
+    },
+    "Copy URL": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "URLをコピー"
           }
         }
       }
@@ -2157,6 +2187,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期しないようにする"
+          }
+        }
+      }
+    },
+    "Drag onto the Extensions page": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このまま拡張機能ページへドラッグ"
+          }
+        }
+      }
+    },
+    "Drag the folder onto Chrome": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "フォルダをChromeへドラッグする"
           }
         }
       }
@@ -2821,6 +2871,16 @@
         }
       }
     },
+    "Next": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次へ"
+          }
+        }
+      }
+    },
     "No automatic backups yet.": {
       "localizations": {
         "ja": {
@@ -2961,22 +3021,22 @@
         }
       }
     },
+    "Open Chrome and Guide": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeを開いて案内"
+          }
+        }
+      }
+    },
     "Open Chrome with the extension enabled to reconnect.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "拡張機能を有効にしてChromeを開いてください。"
-          }
-        }
-      }
-    },
-    "Open Floating Guide": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "フローティング案内を開く"
           }
         }
       }
@@ -3867,6 +3927,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Safariへの書き込みを始めました"
+          }
+        }
+      }
+    },
+    "Step 1 of 2": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステップ 1 / 2"
+          }
+        }
+      }
+    },
+    "Step 2 of 2": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ステップ 2 / 2"
           }
         }
       }
@@ -4767,6 +4847,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "前回の読み取りから最上位のフォルダが消えました(%@)。"
+          }
+        }
+      }
+    },
+    "Turn on Developer mode": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "デベロッパーモードをオンにする"
+          }
+        }
+      }
+    },
+    "Turn on the Developer mode switch at the top right of the Chrome Extensions page.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chromeの拡張機能ページの右上にある「デベロッパーモード」をオンにしてください。"
           }
         }
       }

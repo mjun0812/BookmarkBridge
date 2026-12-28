@@ -1382,7 +1382,7 @@ struct ChromeExtensionSetup: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let onOpenFloatingGuide {
-                Button("Open Floating Guide", action: onOpenFloatingGuide)
+                Button("Open Chrome and Guide", action: onOpenFloatingGuide)
                     .buttonStyle(.borderedProminent)
             }
             Text("1. Open chrome://extensions in the Chrome profile you want to sync and turn on Developer mode.")

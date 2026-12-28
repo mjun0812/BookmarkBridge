@@ -2283,6 +2283,16 @@ enum ChromeLauncher {
         do { _ = try await NSWorkspace.shared.openApplication(at: app, configuration: configuration) }
         catch { throw ChromeLaunchError.couldNotOpen(error.localizedDescription) }
     }
+
+    @MainActor
+    static func openExtensionsPage() async {
+        guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.arguments = ["chrome://extensions"]
+        _ = try? await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
+    }
 }
 
 /// One visible row of a browser's tree on the Bookmarks page. The tree is drawn as one flat list, because SwiftUI reorders
