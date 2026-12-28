@@ -36,7 +36,7 @@ It compares, syncs, and backs up your bookmarks on your Mac.
 ## Requirements
 
 - macOS 14 or later. Tested on macOS 27.2.1 on Apple Silicon
-- Google Chrome 134 or later, standard channel. Other channels and browsers, such as Beta, Canary, or Chromium, are not supported
+- Google Chrome 134 or later
 
 ## Installation
 

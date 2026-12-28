@@ -2,7 +2,7 @@
 
 [日本語](start_ja.md)
 
-To sync Safari and Chrome bookmarks on your Mac, use macOS 14 or later and the stable release of Google Chrome 134 or later. Chrome Beta, Canary and Chromium are not supported.
+To sync Safari and Chrome bookmarks on your Mac, use macOS 14 or later and Google Chrome 134 or later.
 
 If the app is already installed, [grant Safari access](#allow-access-to-safari-bookmarks), [connect Chrome](guide/chrome.md) or [update the app](guide/update.md).
 

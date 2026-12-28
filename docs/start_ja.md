@@ -2,7 +2,7 @@
 
 [English](start.md)
 
-MacでSafariとChromeのブックマークを同期するには、macOS 14以降とGoogle Chrome 134以降の通常版が必要です。Beta、Canary、Chromiumには対応していません。
+MacでSafariとChromeのブックマークを同期するには、macOS 14以降とGoogle Chrome 134以降が必要です。
 
 すでにアプリを入れた方は、[Safariの権限の設定](#safariの読み取りを許可する)、[Chromeとの接続](guide/chrome_ja.md)、[更新](guide/update_ja.md)のうち必要な手順に進みます。
 

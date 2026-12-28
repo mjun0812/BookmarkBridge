@@ -36,7 +36,7 @@ BookmarkBridgeはSafariとChromeのブックマークを双方向に同期する
 ## 動作環境
 
 - macOS 14以降。動作はApple SiliconのmacOS 27.2.1で確かめています
-- Google Chrome 134以降の通常版。Beta、Canary、Chromiumなどほかのチャンネルやブラウザには対応しません
+- Google Chrome 134以降
 
 ## インストール
 
