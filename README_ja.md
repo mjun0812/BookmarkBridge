@@ -78,7 +78,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 | 履歴         | 同期ログ、ブラウザの変化、バックアップの保存と復旧手順                                                       |
 | 設定         | 外観の切り替え、Chromeとの接続(プロファイルの選び直し)、「ログイン時に起動」                                 |
 
-[利用者ガイド](docs/guide_ja.md) · [同期が進まないとき](docs/guide/troubleshooting_ja.md) · [バックアップの保存](docs/guide/backups_ja.md) · [復旧の手順](docs/guide/restore_ja.md)
+[日常の同期と承認](docs/guide/sync_ja.md) · [同期が進まないとき](docs/guide/troubleshooting_ja.md) · [バックアップと復旧](docs/guide/backups_ja.md)
 
 ## 更新
 

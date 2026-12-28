@@ -1,14 +1,13 @@
-# Installation
+# Install
 
 [日本語](start_ja.md)
 
-To sync Safari and Chrome bookmarks on your Mac, use macOS 14 or later and Google Chrome 134 or later.
+BookmarkBridge requires macOS 14 or later and Google Chrome 134 or later.
+If you have already installed the app, jump to [Allow Safari access](#allow-safari-access), [Connect Chrome](guide/chrome.md), or [Update and uninstall](guide/update.md).
 
-If the app is already installed, [grant Safari access](#allow-access-to-safari-bookmarks), [connect Chrome](guide/chrome.md) or [update the app](guide/update.md).
+## Install with Homebrew
 
-## With Homebrew
-
-Run this command in Terminal.
+Run the following command in Terminal.
 
 ```sh
 brew install --cask mjun0812/tap/bookmarkbridge
@@ -16,39 +15,41 @@ brew install --cask mjun0812/tap/bookmarkbridge
 
 Open **Applications** in Finder and launch `BookmarkBridge.app`.
 
-## Without Homebrew
+## Install with the install script
 
-Run the following command in Terminal. You can also [inspect the script or specify a version](#install-script-options).
+If you do not use Homebrew, run the following command in Terminal.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | sh
 ```
 
-The script installs the app and extension in `~/Applications/BookmarkBridge/` and opens the app.
+The script installs the app and Chrome extension into `~/Applications/BookmarkBridge/` and opens the app.
+To review the script before running it or install a specific version, see [Install script options](#install-script-options).
 
-## Allow access to Safari bookmarks
+## Allow Safari access
 
-BookmarkBridge needs Full Disk Access to read Safari bookmarks. If you already see a Safari item count, go to [Connect Chrome](guide/chrome.md).
+Grant BookmarkBridge Full Disk Access so it can read Safari bookmarks.
+If the Safari item count already appears, continue to [Connect Chrome](guide/chrome.md).
 
-1. In the BookmarkBridge access guide, click **Open Full Disk Access Settings**.
-2. Turn on **BookmarkBridge**. If it is missing from the list, click **+** and add the copy of `BookmarkBridge.app` you launched.
-3. Return to BookmarkBridge. Once the guide closes, choose **Open BookmarkBridge** in the menu bar and check the Safari read on **Sync**.
+1. Click **Open Full Disk Access Settings** in the BookmarkBridge prompt.
+2. Turn on **BookmarkBridge** in the list.
+   If it is not listed, click **+** and add the `BookmarkBridge.app` you launched. If you are not sure where the app is located, click **Copy App Path** in the prompt, click **+**, press Command-Shift-G, and paste the path. You can also click **Show in Finder** to locate it.
+3. Return to BookmarkBridge. When the prompt closes automatically, open **BookmarkBridge** from the menu bar and check the Safari read status on **Sync**.
 
-**If you cannot find the app**, click **Show in Finder** in the v0.8.0 guide. If the guide offers **Copy App Path**, copy it, click **+**, press Command-Shift-G and paste the path.
+If the prompt does not close after granting access, click **Relaunch BookmarkBridge**.
+If Safari cannot be read after updating the app, [grant Full Disk Access again](guide/update.md#re-grant-access-and-reload-the-extension).
 
-If the guide stays open, click **Restart BookmarkBridge**. If access stopped working after an update, [grant access again](guide/update.md).
-
-Next, [load the Chrome extension and choose a profile](guide/chrome.md).
+Once Safari is readable, continue to [Connect Chrome](guide/chrome.md).
 
 ## Install script options
 
-To pick a version, set `BOOKMARKBRIDGE_VERSION` to the release tag.
+To install a specific version, set `BOOKMARKBRIDGE_VERSION` to the release tag.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | BOOKMARKBRIDGE_VERSION=v0.8.0 sh
+curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | BOOKMARKBRIDGE_VERSION=v0.9.0 sh
 ```
 
-To read the script before running it, download it to a file, read it, and run it with `sh`.
+To inspect the script before running it, download it to a file, review it, and run `sh`.
 
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh

@@ -7,7 +7,7 @@ for (const lang of ['', 'ja/']) {
   const index = read(lang + 'llms.txt')
   const full = read(lang + 'llms-full.txt')
   const links = [...index.matchAll(/^- \[.+?\]\((.+?)\)/gm)].map(match => match[1])
-  for (const page of ['start', 'guide/first-sync', 'guide/troubleshooting', 'guide/restore', 'development']) {
+  for (const page of ['start', 'guide/first-sync', 'guide/sync', 'guide/troubleshooting', 'guide/backups', 'development']) {
     assert(links.includes(origin + lang + page + '.md'), 'Missing page in ' + lang + 'llms.txt: ' + page)
   }
   for (const link of links) {

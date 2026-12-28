@@ -2,11 +2,10 @@
 
 [English](start.md)
 
-MacでSafariとChromeのブックマークを同期するには、macOS 14以降とGoogle Chrome 134以降が必要です。
+BookmarkBridgeを使うには、macOS 14以降とGoogle Chrome 134以降が必要です。
+アプリをすでに入れている場合は、[Safariの読み取りを許可する](#safariの読み取りを許可する)、[Chromeと接続する](guide/chrome_ja.md)、[更新とアンインストール](guide/update_ja.md)のうち必要な手順へ進みます。
 
-すでにアプリを入れた方は、[Safariの権限の設定](#safariの読み取りを許可する)、[Chromeとの接続](guide/chrome_ja.md)、[更新](guide/update_ja.md)のうち必要な手順に進みます。
-
-## Homebrewを使う
+## Homebrewでインストールする
 
 ターミナルで次のコマンドを実行します。
 
@@ -16,39 +15,41 @@ brew install --cask mjun0812/tap/bookmarkbridge
 
 Finderで「アプリケーション」を開き、`BookmarkBridge.app`を起動します。
 
-## Homebrewを使わない場合
+## インストールスクリプトでインストールする
 
-ターミナルで次のコマンドを実行します。[スクリプトの確認やバージョンの指定](#インストールスクリプトのオプション)もできます。
+Homebrewを使わない場合は、ターミナルで次のコマンドを実行します。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | sh
 ```
 
-スクリプトが`~/Applications/BookmarkBridge/`にアプリと拡張機能を入れ、アプリを開きます。
+スクリプトが`~/Applications/BookmarkBridge/`にアプリとChrome拡張機能を入れ、アプリを開きます。
+スクリプトの内容を確認してから実行する方法や、バージョンを指定する方法は[インストールスクリプトのオプション](#インストールスクリプトのオプション)にあります。
 
 ## Safariの読み取りを許可する
 
-Safariのブックマークを読み取るには、BookmarkBridgeにフルディスクアクセスを許可します。すでにSafariの項目数が表示されている場合は、[Chromeとの接続](guide/chrome_ja.md)に進めます。
+Safariのブックマークを読み取るには、BookmarkBridgeにフルディスクアクセスを許可します。
+すでにSafariの項目数が表示されている場合は、[Chromeと接続する](guide/chrome_ja.md)へ進みます。
 
 1. BookmarkBridgeの案内で「フルディスクアクセスの設定を開く」を押します。
-2. 一覧で「BookmarkBridge」をオンにします。一覧にない場合は「＋」から、起動した`BookmarkBridge.app`を追加します。
+2. 一覧で「BookmarkBridge」をオンにします。
+   一覧にない場合は「＋」から起動した`BookmarkBridge.app`を追加します。アプリの場所が分からないときは、案内の「アプリのパスをコピー」を押してから「＋」を開き、Command-Shift-Gでパスを貼り付けます。「Finderで表示」でも場所を確認できます。
 3. BookmarkBridgeに戻ります。案内が自動で閉じたら、メニューバーから「BookmarkBridgeを開く」を選び、「同期」でSafariの読み取りを確認します。
 
-**アプリが見つからない場合**はv0.8.0の案内で「Finderで表示」を押すと場所が分かります。「アプリのパスをコピー」がある場合は、コピーしてから「＋」を押し、Command-Shift-Gでパスを貼り付けます。
+許可しても案内が閉じない場合は「BookmarkBridgeを再起動」を押します。
+アプリを更新した後にSafariを読めなくなった場合は、[フルディスクアクセスを許可し直します](guide/update_ja.md#権限を許可し直し拡張機能を更新する)。
 
-案内が閉じない場合は「BookmarkBridgeを再起動」を押します。更新後に読めなくなった場合は[権限を許可し直します](guide/update_ja.md)。
-
-続いて[Chrome拡張を読み込み、同期するプロファイルを選びます](guide/chrome_ja.md)。
+Safariの読み取りができたら、[Chromeと接続する](guide/chrome_ja.md)へ進みます。
 
 ## インストールスクリプトのオプション
 
-バージョンを指定するときは、リリースのタグを`BOOKMARKBRIDGE_VERSION`に付けます。
+バージョンを指定してインストールするときは、リリースのタグを`BOOKMARKBRIDGE_VERSION`に設定します。
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | BOOKMARKBRIDGE_VERSION=v0.8.0 sh
+curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh | BOOKMARKBRIDGE_VERSION=v0.9.0 sh
 ```
 
-スクリプトの中身を読んでから実行するときは、ファイルにダウンロードして読み、`sh`で実行します。
+スクリプトの中身を読んでから実行するときは、ファイルに保存して内容を確認したうえで`sh`を実行します。
 
 ```sh
 curl -fsSL -o install.sh https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/scripts/install.sh

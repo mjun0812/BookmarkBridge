@@ -9,7 +9,7 @@ hero:
       link: ./start
       theme: brand
     - text: User guide
-      link: ./guide/overview
+      link: ./guide/sync
       theme: alt
 diagram:
   alt: Safari Favorites and the Chrome bookmarks bar showing the same bookmarks
@@ -18,10 +18,10 @@ features:
   - title: Connect Chrome
     details: Load the extension and choose a Chrome profile to sync.
     link: ./guide/chrome
-  - title: Choose what to sync
-    details: Leave out specific folders, URLs, or domains.
+  - title: Exclude from sync
+    details: Leave out specific folders, URLs, or domains from sync.
     link: ./guide/exclusions
-  - title: Restore a backup
-    details: Pause sync and import saved bookmarks into your browser.
-    link: ./guide/restore
+  - title: Backups and restore
+    details: Export a pre-sync backup and import it back into your browser.
+    link: ./guide/backups
 ---
