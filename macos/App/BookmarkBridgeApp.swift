@@ -157,12 +157,15 @@ private final class ChromeExtensionGuideWindowController: NSObject, NSWindowDele
             panel?.close()
             return
         }
-        state.step = .developerMode
+        state.step = .openExtensions
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString("chrome://extensions", forType: .string)
         let panel = panel ?? makePanel()
         self.panel = panel
         Task {
-            await ChromeLauncher.openExtensionsPage()
-            try? await Task.sleep(for: .milliseconds(350))
+            await ChromeLauncher.activateChrome()
+            try? await Task.sleep(for: .milliseconds(300))
             reposition(animated: false)
             panel.orderFrontRegardless()
         }
@@ -214,12 +217,15 @@ private final class ChromeExtensionGuideWindowController: NSObject, NSWindowDele
         if let chrome = ChromeWindowLocator.frontWindowFrame() {
             let origin: CGPoint
             switch state.step {
+            case .openExtensions:
+                // Directly below Chrome's address bar.
+                origin = CGPoint(x: chrome.minX + min(260, max(40, chrome.width * 0.25)), y: chrome.maxY - 58 - size.height)
             case .developerMode:
-                // Right below Chrome's top-right Developer mode switch.
-                origin = CGPoint(x: chrome.maxX - size.width - 12, y: chrome.maxY - 124 - size.height)
+                // Below Chrome's top-right Developer mode switch (accounting for optional bookmarks bar).
+                origin = CGPoint(x: chrome.maxX - size.width - 12, y: chrome.maxY - 152 - size.height)
             case .loadFolder:
                 // Near Chrome's top-left Load unpacked button and drop zone.
-                origin = CGPoint(x: chrome.minX + 36, y: chrome.maxY - 168 - size.height)
+                origin = CGPoint(x: chrome.minX + 36, y: chrome.maxY - 188 - size.height)
             }
             target = clamped(CGRect(origin: origin, size: size), near: chrome)
         } else {
@@ -248,13 +254,22 @@ private final class ChromeExtensionGuideWindowController: NSObject, NSWindowDele
 }
 
 private enum ChromeGuideStep {
+    case openExtensions
     case developerMode
     case loadFolder
+
+    var label: LocalizedStringKey {
+        switch self {
+        case .openExtensions: "Step 1 of 3"
+        case .developerMode: "Step 2 of 3"
+        case .loadFolder: "Step 3 of 3"
+        }
+    }
 }
 
 @MainActor
 private final class ChromeGuideStepState: ObservableObject {
-    @Published var step: ChromeGuideStep = .developerMode
+    @Published var step: ChromeGuideStep = .openExtensions
 }
 
 private enum ChromeWindowLocator {
@@ -300,11 +315,11 @@ private struct ChromeExtensionGuideView: View {
                     .fill(Color(nsColor: .windowBackgroundColor))
                     .frame(width: 18, height: 10)
                     .padding(.horizontal, 36)
-                if state.step == .loadFolder { Spacer() }
+                if state.step != .developerMode { Spacer() }
             }
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
-                    Text(state.step == .developerMode ? "Step 1 of 2" : "Step 2 of 2")
+                    Text(state.step.label)
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -321,6 +336,17 @@ private struct ChromeExtensionGuideView: View {
                     Label("Extension detected.", systemImage: "checkmark.circle.fill")
                         .font(.headline)
                         .foregroundStyle(.green)
+                } else if state.step == .openExtensions {
+                    Text("Open chrome://extensions")
+                        .font(.headline)
+                    Text("chrome://extensions has been copied. Press ⌘L, ⌘V, then Return in Chrome.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        Button("Next") { state.step = .developerMode }
+                            .buttonStyle(.borderedProminent)
+                        CopyButton(label: "Copy URL", value: "chrome://extensions")
+                    }
                 } else if state.step == .developerMode {
                     Text("Turn on Developer mode")
                         .font(.headline)
@@ -330,7 +356,8 @@ private struct ChromeExtensionGuideView: View {
                     HStack {
                         Button("Next") { state.step = .loadFolder }
                             .buttonStyle(.borderedProminent)
-                        CopyButton(label: "Copy URL", value: "chrome://extensions")
+                        Button("Back") { state.step = .openExtensions }
+                            .buttonStyle(.borderless)
                     }
                 } else {
                     Text("Drag the folder onto Chrome")

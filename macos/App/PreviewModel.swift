@@ -2285,12 +2285,11 @@ enum ChromeLauncher {
     }
 
     @MainActor
-    static func openExtensionsPage() async {
+    static func activateChrome() async {
         guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else { return }
         let configuration = NSWorkspace.OpenConfiguration()
-        configuration.createsNewApplicationInstance = true
-        configuration.arguments = ["chrome://extensions"]
+        configuration.activates = true
         _ = try? await NSWorkspace.shared.openApplication(at: app, configuration: configuration)
     }
 }
