@@ -1,11 +1,11 @@
-# SafariとChromeの連携を検証する
+# Safari・Chrome連携の初期検証
 
 [English](browser-integration.md)
 
 検証日は2026年11月19日(JST)。
 
 最初の技術検証では、Safariの読み取りと権限、およびChromeのMV3拡張からSwift製Native Messagingホストまでの通信を確認した。
-このページの手順は`Probes/BrowserIntegration/`の検証用コードを使う。現行アプリの導入と使い方は[インストール](../start_ja.md)を参照。
+現行アプリの検証方法は[開発と検証](../development_ja.md#テスト)を参照。
 
 | 項目   | 検証環境                                                               |
 | ------ | ---------------------------------------------------------------------- |
@@ -54,34 +54,7 @@ MV3サービスワーカーが `chrome.runtime.sendNativeMessage()` でSwiftホ�
 拡張自体は読み取り専用で、永続するホスト登録は行っていない。
 この時点の検証対象はChrome for Testingの一時プロファイルだった。
 
-## 再現手順
-
-XcodeまたはCommand Line Toolsと `jq` を使う。
-Safariのサンプルを検証するには、次を実行する。
-XMLとバイナリplistの読取結果が一致すること、階層と並び順、同一URLの保持、特殊項目の除外、不正な入力で失敗することを確認する。
-
-```sh
-scripts/check-safari.sh
-```
-
-同じMacで権限を比較するには、GUIにログインしている状態で次を実行する。
-CLIと2種類の検証アプリの結果を出力する。
-実ファイルについては集計だけを出力し、フルディスクアクセスの有無に応じて成功または読取エラーを表示する。
-
-```sh
-scripts/check-safari.sh --permissions
-```
-
-Chromeの検証には `agent-browser` と [Chrome for Testing](https://developer.chrome.com/docs/automation-and-testing/download-test-binaries) を使う。
-引数にはChrome for Testingの実行ファイルの絶対パスを指定する。
-標準出力にサンプルツリー、標準エラーに検証の進捗が出る。
-実行のたびに一時プロファイルを作るため、ツリー内の日時は変わる。
-
-```sh
-scripts/check-chrome.sh "/path/to/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
-```
-
 ## サンプルデータ
 
-- [Safariの合成plist](../../Probes/BrowserIntegration/fixtures/safari-bookmarks.plist)。実ファイルで観測した階層とフィールドを、架空のタイトル、URL、IDで再現した。空フォルダ、ルート直下のリンク、同一URL、除外対象に加え、未知の項目も含めた。
-- [Chromeの試験用ツリー](../../Probes/BrowserIntegration/fixtures/chrome-get-tree.json)。一時プロファイルからMV3拡張で取得したツリーをもとに、英語のタイトルと試験用URLを入れた。Chromeが付与したID、順序、保存先のフラグも含む。
+- [Safariの合成plist](../../Tests/Fixtures/safari-sample.plist)。実ファイルで観測した階層とフィールドを、架空のタイトル、URL、IDで再現した。空フォルダ、ルート直下のリンク、同一URLの項目、履歴参照、リーディングリストを含む。
+- [Chromeの試験用ツリー](../../Tests/Fixtures/chrome-get-tree.json)。一時プロファイルからMV3拡張で取得したツリーをもとに、英語のタイトルと試験用URLを入れた。Chromeが付与したID、順序、保存先のフラグも含む。

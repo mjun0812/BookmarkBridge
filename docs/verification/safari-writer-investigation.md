@@ -23,30 +23,18 @@ The investigation used Apple Silicon, macOS 27.2.1 (26B131), Safari 27.2 (22625.
 
 ## Local verification with synthetic data
 
-The [probe](../../Probes/SafariWriter/SafariWriterProbe.swift) loads a local synthetic extension into a nonpersistent WebKit host. For the Accessibility check, the same executable launches a synthetic window in a child process and operates only on its text field. The probe attempts a write when Accessibility permission is already granted and skips that check without prompting otherwise. It requires a desktop session on macOS 15.4 or later and an SDK with `WKWebExtension`. [Nonpersistent WebKit extension configuration](https://developer.apple.com/documentation/webkit/wkwebextensioncontroller/configuration-swift.class/nonpersistent%28%29), [Checking Accessibility permission](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions)
-
-```sh
-mkdir -p .build/probes
-swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
-  Probes/SafariWriter/SafariWriterProbe.swift -o .build/probes/SafariWriterProbe
-.build/probes/SafariWriterProbe
-sdef /Applications/Safari.app | rg -i 'bookmark|reading list'
-scripts/check-safari.sh
-xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
-  -configuration Debug -destination 'platform=macOS' \
-  -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile -quiet test
-```
+The test loaded a local extension into a nonpersistent WebKit host. The Accessibility check operated only on a test field in a child process. [Nonpersistent WebKit extension configuration](https://developer.apple.com/documentation/webkit/wkwebextensioncontroller/configuration-swift.class/nonpersistent%28%29), [Checking Accessibility permission](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions)
 
 | Check                            | Result                                                                                                                                                                                                                                                                                                                                |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Web Extension API exposure       | On the synthetic extension page, `browser.runtime.getManifest` was a `function`. Both `browser.bookmarks` and `chrome.bookmarks` were `undefined`. WebKit recognized the requested `storage` permission and omitted `bookmarks`.                                                                                                      |
 | Cross-process Accessibility      | With existing permission, the probe retrieved the synthetic text field from the child process PID and changed `AXValue` from `Sample title` to `Updated sample title`. The next read returned the updated value. This verified the AppKit text field. Committing edits, moving items, and deleting items in Safari remained untested. |
-| Synthetic plist for observations | The `scripts/check-safari.sh` script ran without arguments. The XML and binary inputs produced identical trees. The check verified hierarchy, order, duplicate URLs with distinct IDs, and rejection of invalid input.                                                                                                                                       |
+| Synthetic plist for observations | The XML and binary inputs produced identical trees. The check verified hierarchy, order, duplicate URLs with distinct IDs, and rejection of invalid input.                                                                                                                                       |
 | HTML backup export               | The shared Xcode scheme passed 41 tests. The export test passed synthetic snapshots through the actual exporter and checked the Netscape-format header, folder headings, escaped titles and URLs, JSON, and file permissions. Import into Safari remained untested. [Export test](../../Tests/BookmarkTests.swift)                       |
 
-The technical design proposed including a copy of the original plist in each Safari observation. The backup implementation at the time stored normalized snapshots and operation history in SQLite and exported JSON and HTML. Use Safari's standard export to compare results in an isolated environment. If you also use SafariReader, record its read permissions and the time of the read. [Export implementation](../../Core/ChromeApply.swift)
+The technical design proposed including a copy of the original plist in each Safari observation. The backup implementation at the time stored normalized snapshots and operation history in SQLite and exported JSON and HTML. Use Safari's standard export to compare results in an isolated environment. Record the read permissions and the time of the read. [Export implementation](../../Core/ChromeApply.swift)
 
-## Test procedure for an isolated environment
+## Original test plan for an isolated environment
 
 ### Environment and test data
 

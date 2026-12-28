@@ -95,7 +95,6 @@ xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -configuration Debug -destination 'platform=macOS' \
   -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
 codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
-scripts/check-safari.sh
 node Tests/ChromeApplyTests.js
 ```
 

@@ -103,15 +103,23 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(chrome.map(\.externalID), ["0", "1", "5", "6", "7", "8", "9", "2"])
         XCTAssertEqual(chrome.first { $0.externalID == "8" }?.parentID, "7")
         XCTAssertEqual(chrome.filter { $0.url == "https://bookmarkbridge.example/guide?lang=en" }.count, 2)
-        let xml = try fixture("safari-bookmarks", "plist")
+        let xml = try fixture("safari-sample", "plist")
         let safari = try SafariReader.parse(xml)
         let plist = try PropertyListSerialization.propertyList(from: xml, format: nil)
         let binary = try PropertyListSerialization.data(fromPropertyList: plist, format: .binary, options: 0)
         XCTAssertEqual(safari.nodes, try SafariReader.parse(binary).nodes)
         XCTAssertEqual(safari.nodes.map(\.externalID), ["1", "3", "4", "5", "6", "7", "8", "9", "12"])
-        XCTAssertEqual(safari.warnings.count, 1)
+        XCTAssertTrue(safari.warnings.isEmpty)
         XCTAssertEqual(safari.nodes.filter { $0.url != nil }.count, 4)
+        XCTAssertEqual(safari.nodes.filter { $0.parentID == "4" }.map(\.externalID), ["5", "6", "8"])
+        XCTAssertEqual(safari.nodes.filter { $0.url == "https://bookmarkbridge.example/guide?lang=en" }.map(\.externalID), ["5", "7"])
         XCTAssertEqual(safari.nodes.first { $0.externalID == "7" }?.parentID, "6")
+    }
+
+    func testSafariParserSkipsUnknownItemsWithAWarning() throws {
+        let safari = try SafariReader.parse(safariSample(menu: [["WebBookmarkType": "UnknownBookmarkType"]]))
+        XCTAssertEqual(safari.warnings.count, 1)
+        XCTAssertEqual(safari.nodes, try SafariReader.parse(fixture("safari-sample", "plist")).nodes)
     }
 
     func testObservedChangesIncludeEditAndMoveAndReorderAndDeletion() throws {

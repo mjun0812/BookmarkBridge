@@ -82,7 +82,7 @@ Safariのファイルも差し替えられます。
 ## テスト
 
 テストはリポジトリのルートで次のコマンドを実行します。
-手元で実行するにはXcode、`jq`、Node.jsが要ります。
+手元で実行するにはXcodeとNode.jsが要ります。
 
 ```sh
 xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
@@ -90,7 +90,6 @@ xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
 codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
 codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost
-scripts/check-safari.sh
 node --check ChromeExtension/service-worker.js
 node --check ChromeExtension/popup.js
 node Tests/ChromeApplyTests.js
@@ -110,7 +109,8 @@ GitHub Actions(`.github/workflows/ci.yml`)は、mainへのpushとpull requestの
 - 共有スキームのテスト
 - アプリと、アプリの中のNative Hostの署名
 - `LICENSE` と `THIRD_PARTY_NOTICES` がアプリの `Contents/Resources/` に同梱されていること(`cmp` で比べる)
-- Safariのパーサーの検証(`scripts/check-safari.sh`)と、Chrome拡張のテスト
+- Safari WriterのCLIを単独でビルドできること
+- Chrome拡張の構文と書き込み処理
 - 画面が `DisclosureGroup` などの開閉で情報を隠していないこと
 
 最後の項目は画面の詳しい内容を常に表示するか、ボタンで開くシートか別のページに表示するという約束を守るためにあります。

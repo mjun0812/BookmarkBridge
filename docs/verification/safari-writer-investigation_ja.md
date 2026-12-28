@@ -23,30 +23,18 @@
 
 ## 合成データによるローカル検証
 
-[検証プログラム](../../Probes/SafariWriter/SafariWriterProbe.swift)は非永続のWebKitホストにローカルの合成拡張だけを読み込む。Accessibility側では同じ実行ファイルから合成ウインドウを起動し、その子プロセスの入力欄だけを操作する。アクセシビリティ権限が既にあれば書き込みを試し、権限が無ければプロンプトを出さずにスキップする。実行にはGUIログイン中のmacOSと、`WKWebExtension`を含むSDKとmacOS 15.4以降が必要。[非永続のWebKit拡張構成](https://developer.apple.com/documentation/webkit/wkwebextensioncontroller/configuration-swift.class/nonpersistent%28%29) · [Accessibilityの権限確認](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions)
-
-```sh
-mkdir -p .build/probes
-swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
-  Probes/SafariWriter/SafariWriterProbe.swift -o .build/probes/SafariWriterProbe
-.build/probes/SafariWriterProbe
-sdef /Applications/Safari.app | rg -i 'bookmark|reading list'
-scripts/check-safari.sh
-xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
-  -configuration Debug -destination 'platform=macOS' \
-  -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile -quiet test
-```
+ローカルのテスト用拡張を非永続のWebKitホストに読み込んだ。Accessibilityの検証では、子プロセスに用意したテスト用の入力欄だけを操作した。[非永続のWebKit拡張構成](https://developer.apple.com/documentation/webkit/wkwebextensioncontroller/configuration-swift.class/nonpersistent%28%29) · [Accessibilityの権限確認](https://developer.apple.com/documentation/applicationservices/1459186-axisprocesstrustedwithoptions)
 
 | 確認した内容                        | 結果                                                                                                                                                                                                                                                                                                 |
 | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Web ExtensionのAPI公開              | 合成拡張のページで `browser.runtime.getManifest` は `function`、`browser.bookmarks` と `chrome.bookmarks` は `undefined` だった。WebKitが認識した要求権限には `storage` が含まれ、`bookmarks` は含まれなかった。                                                                                     |
 | Accessibilityによる別プロセスの操作 | 既存の権限で子プロセスのPIDから合成入力欄を取得し、`AXValue` を `Sample title` から `Updated sample title` に変更した。再取得した値が変更後の文字列と一致した。この確認の対象はAppKitの入力欄であり、Safari上での編集確定、移動や削除の操作は未検証。                                                |
-| 観測に使う合成plist                 | `scripts/check-safari.sh`を引数なしで実行した。XMLとバイナリで取得したツリーが一致した。階層と順序、別IDで同じURLを持つ項目の保持、不正入力の拒否を確認した。                                                                                                                                                   |
+| 観測に使う合成plist                 | XMLとバイナリで取得したツリーが一致した。階層と順序、別IDで同じURLを持つ項目の保持、不正入力の拒否を確認した。                                                                                                                                                   |
 | HTMLバックアップの生成              | Xcodeの共有スキームのテストは41件成功した。既存の書き出しテストは合成スナップショットを実際の書き出し処理に渡し、Netscape形式のヘッダー、フォルダ見出し、タイトルとURLのエスケープ、JSONとファイル権限を検証した。Safariでのファイル読み込みは未検証。[書き出しテスト](../../Tests/BookmarkTests.swift) |
 
-当初の設計ではSafariの読み取り時に原本のplistもコピーする案があった。検証当時のバックアップは正規化したスナップショットと操作記録をSQLiteに保存し、JSONとHTMLを書き出していた。専用環境での比較にはSafari標準のエクスポートを使い、補助確認でSafariReaderを使う場合は専用環境の読み取り権限と取得時点を記録する。[書き出し処理](../../Core/ChromeApply.swift)
+当初の設計ではSafariの読み取り時に原本のplistもコピーする案があった。検証当時のバックアップは正規化したスナップショットと操作記録をSQLiteに保存し、JSONとHTMLを書き出していた。専用環境での比較にはSafari標準のエクスポートを使い、読み取り時の権限と取得時点を記録する。[書き出し処理](../../Core/ChromeApply.swift)
 
-## 専用環境での試験手順
+## 専用環境での試験計画
 
 ### 環境と試験データ
 

@@ -27,12 +27,12 @@ The test used daily-use devices and fell short of the procedure's minimums of 10
 Run the following from the repository root with the Xcode toolchain. The writer CLI takes explicit paths for both the target and baseline files.
 
 ```sh
-mkdir -p .build/probes
+mkdir -p .build
 xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
   Core/AcquisitionError.swift Core/Models.swift Core/Message.swift \
   Core/DiffEngine.swift Core/Parsers.swift Core/SafariWriter.swift \
-  Probes/SafariWriter/SafariWriterCLI.swift -o .build/probes/SafariWriter
-writer="$PWD/.build/probes/SafariWriter"
+  scripts/SafariWriterCLI.swift -o .build/SafariWriter
+writer="$PWD/.build/SafariWriter"
 umask 077
 work="$(mktemp -d "${TMPDIR:-/tmp}/bookmarkbridge-writer.XXXXXXXX")"
 mkdir "$work/backups"

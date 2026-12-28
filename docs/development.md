@@ -82,7 +82,7 @@ Writes to `~/Library/Safari/Bookmarks.plist` always check whether Safari is runn
 ## Tests
 
 Run the tests with the following commands from the repository root.
-Running them locally requires Xcode, `jq`, and Node.js.
+Running them locally requires Xcode and Node.js.
 
 ```sh
 xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
@@ -90,7 +90,6 @@ xcodebuild -project BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile test
 codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
 codesign --verify --strict .build/DerivedData/Build/Products/Debug/BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost
-scripts/check-safari.sh
 node --check ChromeExtension/service-worker.js
 node --check ChromeExtension/popup.js
 node Tests/ChromeApplyTests.js
@@ -110,7 +109,8 @@ GitHub Actions (`.github/workflows/ci.yml`) checks the following on every push t
 - The shared scheme tests
 - The signatures of the app and of the Native Host inside it
 - That `LICENSE` and `THIRD_PARTY_NOTICES` are bundled in the app's `Contents/Resources/` (compared with `cmp`)
-- The Safari parser check (`scripts/check-safari.sh`) and the Chrome extension tests
+- The standalone build of the Safari Writer CLI
+- The syntax and write behavior of the Chrome extension
 - That no page hides content behind a `DisclosureGroup` or similar disclosure
 
 The last item enforces the rule that details are always shown, or shown in a sheet opened by a button or on another page.

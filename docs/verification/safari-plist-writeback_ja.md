@@ -27,12 +27,12 @@
 リポジトリのルートで実行する。Xcodeのツールチェーンを使う。WriterのCLIは対象と基準の両方のファイルを明示して実行する。
 
 ```sh
-mkdir -p .build/probes
+mkdir -p .build
 xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
   Core/AcquisitionError.swift Core/Models.swift Core/Message.swift \
   Core/DiffEngine.swift Core/Parsers.swift Core/SafariWriter.swift \
-  Probes/SafariWriter/SafariWriterCLI.swift -o .build/probes/SafariWriter
-writer="$PWD/.build/probes/SafariWriter"
+  scripts/SafariWriterCLI.swift -o .build/SafariWriter
+writer="$PWD/.build/SafariWriter"
 umask 077
 work="$(mktemp -d "${TMPDIR:-/tmp}/bookmarkbridge-writer.XXXXXXXX")"
 mkdir "$work/backups"

@@ -1,9 +1,9 @@
-# Verifying Safari and Chrome Integration
+# Initial Safari and Chrome Integration Checks
 
 [Japanese](browser-integration_ja.md)
 
 The initial technical verification on November 19, 2026 (JST) covered Safari reads and permissions, and communication between a Chrome Manifest V3 extension and a Swift Native Messaging host.
-These instructions use the verification code in `Probes/BrowserIntegration/`. See the [installation guide](../start.md) to install and use the current app.
+For the current app, see [Development and testing](../development.md#tests).
 
 | Component | Test environment                                                     |
 | --------- | -------------------------------------------------------------------- |
@@ -40,27 +40,7 @@ The public key in `manifest.json` fixed the development extension ID at `hgimeje
 
 The test seeded bookmarks only in a temporary Chrome for Testing profile. The extension itself was read-only and host registration was temporary.
 
-## Reproducing the checks
-
-Use Xcode or Command Line Tools and `jq`. The Safari sample check verifies that the XML and binary plist reads match. It checks hierarchy and order, retention of duplicate URLs, exclusion of special items, and rejection of invalid input.
-
-```sh
-scripts/check-safari.sh
-```
-
-To compare permissions on the same Mac, run the following while logged in to the desktop. It reports the results for the CLI and both test apps. For the live file, it reports aggregate counts or a read error, depending on Full Disk Access.
-
-```sh
-scripts/check-safari.sh --permissions
-```
-
-To test Chrome, use `agent-browser` and [Chrome for Testing](https://developer.chrome.com/docs/automation-and-testing/download-test-binaries). Pass the absolute path to the Chrome for Testing executable. The script prints the sample tree to standard output and progress to standard error. It creates a temporary profile each time, so timestamps vary.
-
-```sh
-scripts/check-chrome.sh "/path/to/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
-```
-
 ## Sample data
 
-- [Synthetic Safari plist](../../Probes/BrowserIntegration/fixtures/safari-bookmarks.plist) uses fictional titles, URLs, and IDs to reproduce the observed hierarchy and fields. It includes an empty folder, a link directly under the root, and duplicate URLs. It also includes excluded entries and an unknown item.
-- [Chrome test tree](../../Probes/BrowserIntegration/fixtures/chrome-get-tree.json) uses English titles and test URLs in a tree captured by the MV3 extension from a temporary profile. It includes Chrome's IDs, order, and storage flags.
+- [Synthetic Safari plist](../../Tests/Fixtures/safari-sample.plist) uses fictional titles, URLs, and IDs to reproduce the observed hierarchy and fields. It includes an empty folder, a link directly under the root, duplicate URLs, a history proxy, and the Reading List.
+- [Chrome test tree](../../Tests/Fixtures/chrome-get-tree.json) uses English titles and test URLs in a tree captured by the MV3 extension from a temporary profile. It includes Chrome's IDs, order, and storage flags.
