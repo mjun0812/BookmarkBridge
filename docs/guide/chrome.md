@@ -2,44 +2,54 @@
 
 [日本語](chrome_ja.md)
 
-BookmarkBridge syncs one Chrome profile at a time. First [grant access to Safari](../start.md#allow-access-to-safari-bookmarks).
+BookmarkBridge syncs one Chrome profile at a time.
+Complete [Allow Safari access](../start.md#allow-safari-access) before starting these steps.
 
 ## Load the extension
 
-1. Open Chrome in the profile you want to use and paste `chrome://extensions` in the address bar.
+Turn on Developer mode at `chrome://extensions` in Chrome and load the extension folder.
+
+![Turning on Developer mode and loading ChromeExtension on chrome://extensions](../assets/chrome-extensions.svg)
+
+1. Open the Chrome profile you want to sync and navigate to `chrome://extensions`.
 2. Turn on **Developer mode**.
-3. Click **Load unpacked** and select the folder for your installation method.
+3. Click **Load unpacked** and choose the folder for your installation method.
 
-- **Homebrew** — Run `brew --prefix` in Terminal. Starting in the directory it prints, open `share` → `bookmarkbridge` → `ChromeExtension`.
-- **install.sh** — Starting in your home folder, open `Applications` → `BookmarkBridge` → `ChromeExtension`.
-- **Source build** — Select `chrome/extension/` in the repository.
+| Installation method | Folder to load |
+| --- | --- |
+| Homebrew | Run `brew --prefix` in Terminal, then open `share` → `bookmarkbridge` → `ChromeExtension` |
+| Install script | From your home folder, open `Applications` → `BookmarkBridge` → `ChromeExtension` |
+| Built from source | `chrome/extension/` in the repository |
 
-If BookmarkBridge shows the `ChromeExtension` folder, you can also drag it from there onto the Extensions page in Chrome. Click **Open Chrome and Guide** to copy `chrome://extensions`, bring Chrome to the front, and show a floating callout for each step; the guide closes automatically once the extension is detected.
+If BookmarkBridge displays the `ChromeExtension` folder in its setup guide, you can also drag that folder directly onto the Chrome extensions page. Click **Open Chrome and Guide** to copy `chrome://extensions`, bring Chrome to the front, and show a floating callout for each step; the guide closes automatically once the extension is detected.
 
-## Check the connection
+## Verify the connection
 
-Choose **Open BookmarkBridge** in the menu bar and open **Sync**. If only one profile has the extension, the app connects automatically. A Chrome tab briefly opens and closes to establish the connection.
+Open **BookmarkBridge** from the menu bar and go to **Sync**.
+If only one profile has the extension loaded, BookmarkBridge connects automatically. A Chrome tab opens briefly and closes during connection.
 
-If several profiles have the extension, click **Sync with This Profile** under **Needs Your Attention** for the one you want. Once **Sync** shows check marks and item counts for both browsers, [review the first sync](first-sync.md).
+If more than one profile has the extension loaded, click **Sync This Profile** next to the profile you want under **Needs Your Attention**.
+When **Sync** shows checkmarks and item counts for both Safari and Chrome, continue to [First sync](first-sync.md).
 
-[If Chrome does not connect](troubleshooting.md#chrome-does-not-connect) · [Chrome connection details](connection.md)
+If Chrome does not connect, see [Chrome does not connect](troubleshooting.md#chrome-does-not-connect). For registration and communication details, see [Chrome connection and data storage](connection.md).
 
-## Change profiles
+## Change the synced profile
 
-When two or more profiles have the extension, click **Sync with This Profile** for the profile to sync, either in **Needs Your Attention** on the **Sync** page or under **Chrome Connection** on the **Settings** page.
+When two or more profiles have the extension loaded, click **Sync This Profile** next to the profile you want under **Needs Your Attention** on **Sync** or under **Chrome Connection** on **Settings**.
 
-The list shows the profile names you set in Chrome. Profiles that share a name show their folder name after it.
-Choosing another profile after connecting asks you to confirm first. Sync with the other profile starts again from a first sync, and exclusion rules are not carried over.
-The profile cannot be changed while an approved sync remains or while sync is processing.
+The list shows the profile names configured in Chrome. If two profiles share the same name, BookmarkBridge appends the directory name to distinguish them.
+Switching to another profile after connecting opens a confirmation dialog. BookmarkBridge starts a new first sync for that profile and does not carry over exclusion rules.
+You cannot switch profiles while an approved sync is waiting or while a sync is running.
 
-## When the synced profile is closed
+## When the connected profile is closed
 
-The extension runs only while its profile is open in Chrome.
-When the synced profile's extension has not reported while another profile's extension has, or when the chosen profile is gone from Chrome, **Needs Your Attention** shows **No word from the synced Chrome profile**.
-The app never switches to another profile on its own, and the menu bar icon does not change for it. Opening the synced profile in Chrome clears the item.
+The Chrome extension only runs while its profile is open in Chrome.
+If another profile contacts the app while the synced profile is silent, or if the chosen profile was removed from Chrome, **Needs Your Attention** shows **No response from the synced profile’s extension**.
 
-## Reconnect after reinstalling the extension
+BookmarkBridge does not switch to another profile automatically and does not change the menu bar icon. Opening the synced profile in Chrome clears the notice.
 
-If you reinstalled the extension or made the profile again, click **Reconnect** in **Needs Your Attention** or under **Chrome Connection**.
-If the same extension replies, sync continues as it is. If a new extension replies, sync starts again from a first sync as a new sync with no exclusion rules.
-**Chrome Connection** shows in one line which of the two happened.
+## After reinstalling the extension
+
+If you reinstall the extension or recreate the Chrome profile, click **Reconnect** under **Needs Your Attention** or under **Chrome Connection** on **Settings**.
+If it reconnects to the same extension installation, sync continues as before. If it connects to a new installation, BookmarkBridge starts a new first sync with no exclusion rules.
+**Chrome Connection** shows which result occurred in a single line.

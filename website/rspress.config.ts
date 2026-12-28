@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { defineConfig } from '@rspress/core'
 
@@ -8,13 +8,19 @@ const locales = [
   { lang: 'ja', label: '日本語', description: 'SafariとChromeのブックマークをMacの中で双方向に同期します。' },
 ]
 
+// Copy docs/assets into website/docs/public/assets so both GitHub Markdown and Rspress serve the same files.
+const publicAssets = resolve('docs/public/assets')
+rmSync(publicAssets, { recursive: true, force: true })
+mkdirSync(publicAssets, { recursive: true })
+cpSync(resolve('../docs/assets'), publicAssets, { recursive: true })
+
 function documents(lang: string) {
   const ja = lang === 'ja'
   const prefix = ja ? '/ja' : ''
   const pages: { routePath: string, content: string }[] = []
 
   function route(file: string) {
-    return prefix + '/' + (file === 'guide' ? 'guide/overview' : file)
+    return prefix + '/' + file
   }
 
   function page(file: string) {
@@ -25,6 +31,9 @@ function documents(lang: string) {
       .replace(/\]\((?!https?:|\/|#)([^)]+)\)/g, (_, href) => {
         const [path, hash] = href.split('#')
         const target = join(dirname(file), path)
+        if (target.startsWith('assets/')) {
+          return '](/' + target + (hash ? '#' + hash : '') + ')'
+        }
         const onGitHub = !target.endsWith('.md') || target.startsWith('verification/') || target.startsWith('adr/')
         const url = onGitHub
           ? repo + '/blob/main/' + join('docs', target)
@@ -42,22 +51,21 @@ function documents(lang: string) {
   const guide = {
     text: ja ? '使い方' : 'User guide',
     items: [
-      page('guide'), page('guide/sync'), page('guide/exclusions'),
-      page('guide/editing'), page('guide/pause'), page('guide/history'),
+      page('guide/sync'), page('guide/exclusions'),
+      page('guide/editing'), page('guide/history'),
     ],
   }
   const help = {
     text: ja ? '困ったとき' : 'Help',
     items: [
-      page('guide/troubleshooting'), page('guide/backups'), page('guide/restore'), page('guide/update'),
+      page('guide/troubleshooting'), page('guide/backups'), page('guide/update'),
     ],
   }
   const reference = {
     text: ja ? '詳細資料' : 'Reference',
     collapsed: true,
     items: [
-      page('guide/window'), page('guide/reading'), page('guide/rules'),
-      page('guide/connection'), page('guide/storage'),
+      page('guide/window'), page('guide/rules'), page('guide/connection'),
     ],
   }
   const development = {

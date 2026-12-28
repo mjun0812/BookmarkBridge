@@ -2,21 +2,18 @@
 
 [日本語](development_ja.md)
 
-This document is for people developing BookmarkBridge, and covers building from source, running the tests, setting up test environments, making a release, and the rules for updating documentation.
-For a released build, see [Installation](start.md). For everyday tasks, see the [user guide](guide.md).
+This page covers building BookmarkBridge from source, running tests, setting up isolated verification environments, cutting releases, and updating documentation.
+For prebuilt releases, see [Install](start.md). For everyday usage, see [Daily sync and approvals](guide/sync.md).
 
-## Project layout
+## Repository layout
 
-The `macos/` directory contains the Mac app, sync logic, Native Host, and Swift tests. The shared `BookmarkBridge` scheme in `macos/BookmarkBridge.xcodeproj` builds the app and Native Host together and places the host at `BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost`.
-The only dependency is GRDB, and Swift Package Manager fetches the version pinned with `-onlyUsePackageVersionsFromResolvedFile`.
+`macos/` contains the macOS app, sync engine, Native Host, and Swift tests. Building the shared `BookmarkBridge` scheme in `macos/BookmarkBridge.xcodeproj` bundles the Native Host at `BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost`. The only external dependency is GRDB, fetched at its locked version via Swift Package Manager (`-onlyUsePackageVersionsFromResolvedFile`).
 
-Chrome loads `chrome/extension/` directly without a build step. The extension tests live in `chrome/tests/`.
-The release zip includes the contents of `chrome/extension/` under `ChromeExtension/`. Release and verification scripts live in `scripts/` and their tests in `scripts/tests/`.
+Chrome loads `chrome/extension/` directly without a build step, and extension tests live in `chrome/tests/`. Release zips package `chrome/extension/` as `ChromeExtension/`. Packaging and verification scripts are in `scripts/`, with tests in `scripts/tests/`.
 
-## Building from source
+## Build from source
 
-Building requires Xcode (tested with 27.2). The first build needs an internet connection so Swift Package Manager can fetch GRDB 6.29.3.
-Chrome loads the extension from the repository's `chrome/extension/` folder, so keep the repository somewhere it will stay.
+Building requires Xcode (verified on 27.2) and an internet connection on the first build so Swift Package Manager can fetch GRDB 6.29.3. Keep the repository in a permanent location because Chrome loads `chrome/extension/` from it.
 
 ```sh
 git clone https://github.com/mjun0812/BookmarkBridge.git
@@ -26,15 +23,15 @@ xcodebuild -project macos/BookmarkBridge.xcodeproj -scheme BookmarkBridge \
   -derivedDataPath .build/DerivedData -onlyUsePackageVersionsFromResolvedFile build
 ```
 
-Copy the built app under `~/Applications` or `/Applications` before you open it.
-The app registers its bundled Native Host with Chrome only when you open it from one of these locations.
-If you installed BookmarkBridge with Homebrew, uninstall the cask before placing the build to check, so that only one app has the bundle ID.
+Copy the built app into `~/Applications` or `/Applications` before launching it; BookmarkBridge registers its embedded Native Host with Chrome only when launched from those directories.
+
+If you already installed BookmarkBridge via Homebrew, uninstall the cask first so only one copy with the same bundle ID exists.
 
 ```sh
 brew uninstall --cask mjun0812/tap/bookmarkbridge
 ```
 
-Quit BookmarkBridge if it is running, then run the following from the repository root to place it in `~/Applications/BookmarkBridge/`.
+Quit any running BookmarkBridge, then install your build to `~/Applications/BookmarkBridge/` from the repository root.
 
 ```sh
 products="$PWD/.build/DerivedData/Build/Products/Debug"
@@ -43,47 +40,37 @@ mkdir -p "$install_dir"
 ditto "$products/BookmarkBridge.app" "$install_dir/BookmarkBridge.app"
 ```
 
-When you are done checking, quit BookmarkBridge, delete the build to check, and install the cask again.
+When finished testing, quit BookmarkBridge, remove the local build, and reinstall the cask.
 
 ```sh
 rm -rf "$HOME/Applications/BookmarkBridge/BookmarkBridge.app"
 brew install --cask mjun0812/tap/bookmarkbridge
 ```
 
-Homebrew does not open the app, so open `/Applications/BookmarkBridge.app` once. Until you do, the Chrome registration still points to the build to check that you deleted.
+Homebrew does not launch the app automatically, so open `/Applications/BookmarkBridge.app` once to restore Chrome’s registration.
 
-The build uses ad-hoc signing for local development, and the app has no version.
-You can also build it by opening `macos/BookmarkBridge.xcodeproj` in Xcode and running the shared `BookmarkBridge` scheme. The commands above, however, assume the `xcodebuild` output directory.
-Start with [Safari access](start.md#allow-access-to-safari-bookmarks). When [connecting Chrome](guide/chrome.md), load the repository’s `chrome/extension/` folder.
+Local builds use ad-hoc signing without a version number. You can also build in Xcode with the shared `BookmarkBridge` scheme. For initial setup, start with [Allow Safari access](start.md#allow-safari-access) and load `chrome/extension/` during [Connect Chrome](guide/chrome.md).
 
 ## Development builds and Chrome registration
 
-A development build started from outside `~/Applications` and `/Applications`, such as a run from Xcode or from the `xcodebuild` output directory, does not register with Chrome.
-The extension then connects through the Native Host of whichever build the existing registration points to. As a result, it may not connect to a build that changed the messages the Native Host decodes.
-To point the registration to a new build, place that build under `Applications`, for example in `~/Applications/BookmarkBridge/`, and open it.
+Development builds launched outside `~/Applications` and `/Applications` (such as from Xcode or `xcodebuild` output) do not write Chrome’s Native Messaging registration. The extension connects through whichever build is already registered, which can fail if message formats changed. Copy the new build under `Applications` and launch it to update the registration.
 
-## Isolating test data
+## Isolating storage for testing
 
-To keep test data separate, set the environment variable `BOOKMARKBRIDGE_HOME` to the same absolute path for both the app and the Native Host.
-Because of the UNIX socket path limit, the path plus `/bridge.sock` must be 103 bytes or shorter.
-The standard Chrome registration cannot pass environment variables, so tests need a wrapper that launches the Native Host.
+To isolate storage during testing, set `BOOKMARKBRIDGE_HOME` to the same absolute path for both the app and the Native Host. Because of UNIX socket path length limits, `BOOKMARKBRIDGE_HOME` plus `/bridge.sock` must fit within 103 bytes. Standard Chrome registration cannot pass environment variables, so testing requires a wrapper script for the Native Host.
 
-An app started with `BOOKMARKBRIDGE_HOME` set differs from your usual environment in these ways.
+When `BOOKMARKBRIDGE_HOME` is set, the app isolates itself as follows.
 
-- It does not register with Chrome wherever it is, and does not show the registration item in **Needs Your Attention**
-- It keeps its settings (whether sync is paused and the Chrome connection) in a domain separate from your usual one, `com.mjun0812.BookmarkBridge.isolated.<identifier>`. The identifier is the first 16 hexadecimal characters of the SHA-256 of the `BOOKMARKBRIDGE_HOME` value, so each storage path gets its own domain
-- It reads Chrome profiles from `$BOOKMARKBRIDGE_HOME/Chrome`
-- When pairing, it does not open Chrome. Instead, it writes the profile folder name and the pairing page URL it would have opened to `$BOOKMARKBRIDGE_HOME/chrome-launch.json`
+- It skips Chrome registration regardless of install location and hides the registration notice.
+- It stores preferences (pause state and Chrome connection) in `com.mjun0812.BookmarkBridge.isolated.<id>`, where `<id>` is the first 16 hex characters of the SHA-256 of `BOOKMARKBRIDGE_HOME`.
+- It reads Chrome profiles from `$BOOKMARKBRIDGE_HOME/Chrome`.
+- Instead of opening Chrome for pairing, it writes the profile directory name and pairing URL to `$BOOKMARKBRIDGE_HOME/chrome-launch.json`.
 
-You can also swap out the Safari file.
-Set `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` to an absolute path, and the app reads and writes that file as the Safari bookmarks instead of `~/Library/Safari/Bookmarks.plist`.
-Only when `BOOKMARKBRIDGE_HOME`, `BOOKMARKBRIDGE_SAFARI_BOOKMARKS`, and `BOOKMARKBRIDGE_SAFARI_APP` are all set does the app treat the app with the bundle ID in `BOOKMARKBRIDGE_SAFARI_APP` as Safari. The app then does not write to the `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` file while that app is running, and writes once it notices that the app quit.
-Writes to `~/Library/Safari/Bookmarks.plist` always check whether Safari is running, whatever the environment variables.
+You can also override Safari’s bookmark file by setting `BOOKMARKBRIDGE_SAFARI_BOOKMARKS` to an absolute path. Only when `BOOKMARKBRIDGE_HOME`, `BOOKMARKBRIDGE_SAFARI_BOOKMARKS`, and `BOOKMARKBRIDGE_SAFARI_APP` are all set does the app treat the bundle ID in `BOOKMARKBRIDGE_SAFARI_APP` as Safari—waiting while that app runs and writing once it quits. Writes to `~/Library/Safari/Bookmarks.plist` always check whether Safari itself is running.
 
 ## Tests
 
-Run the tests with the following commands from the repository root.
-Running them locally requires Xcode and Node.js.
+Run the full test suite from the repository root (requires Xcode and Node.js).
 
 ```sh
 xcodebuild -project macos/BookmarkBridge.xcodeproj -scheme BookmarkBridge \
@@ -96,26 +83,22 @@ node --check chrome/extension/popup.js
 node chrome/tests/ChromeApplyTests.js
 ```
 
-The shared scheme tests cover tree structure, duplicates, diffs, keeping observations after a failure, profile isolation, WAL, and denied Safari access.
-They also use synthetic trees and temporary plists to check resuming after an interrupted sync, approving conflicts and deletions, and applying changes in both directions.
-The Chrome apply tests build plans with the real code, save them to SQLite, and compare them after a restart.
-An integration test launches the Native Host inside the app as a child process and checks that a length-prefixed message reaches the app through the UNIX socket.
-The extension write tests, `chrome/tests/ChromeApplyTests.js`, substitute the Chrome API to check the write scope and protection rules.
-The tests pass in their own Chrome folder and their own way to open Chrome, so they never open your Chrome or read its files.
+The shared scheme tests verify trees, duplicates, diffs, post-failure observation retention, profile isolation, WAL mode, Safari permission denial, resume after interruption, conflict and deletion approvals, and bidirectional sync using synthetic trees and temporary plists. Chrome write tests persist plans to SQLite and verify across restarts, and integration tests spawn the bundled Native Host over UNIX sockets. `chrome/tests/ChromeApplyTests.js` mocks the Chrome API to test write scope and safeguards.
 
-## What CI checks
+Tests mock Chrome paths and launching, so they never open or read your regular Chrome profile.
 
-GitHub Actions (`.github/workflows/ci.yml`) checks the following on every push to main and every pull request.
+## CI checks
 
-- The shared scheme tests
-- The signatures of the app and of the Native Host inside it
-- That `LICENSE` and `THIRD_PARTY_NOTICES` are bundled in the app's `Contents/Resources/` (compared with `cmp`)
-- The standalone build of the Safari Writer CLI
-- The syntax and write behavior of the Chrome extension
-- That no page hides content behind a `DisclosureGroup` or similar disclosure
+GitHub Actions (`.github/workflows/ci.yml`) runs the following checks on every push to `main` and every pull request.
 
-The last item enforces the rule that details are always shown, or shown in a sheet opened by a button or on another page.
-Opening and closing folders in the trees on the **Bookmarks** page is exempt, so the check searches `macos/App` for `DisclosureGroup`, `OutlineGroup(`, and `isExpanded:`, and requires zero matches other than `DisclosureGroup(isExpanded: $expanded)`.
+- Shared scheme tests
+- Code signing verification for the app and bundled Native Host
+- Presence of `LICENSE` and `THIRD_PARTY_NOTICES` inside `Contents/Resources/` (verified with `cmp`)
+- Standalone build of the Safari Writer CLI
+- Chrome extension syntax and apply tests
+- Ensuring views do not hide details behind disclosure controls
+
+The last check enforces keeping details visible or in dedicated sheets/pages. Excluding the folder tree in **Bookmarks**, `macos/App` must contain zero occurrences of `DisclosureGroup`, `OutlineGroup(`, or `isExpanded:` other than `DisclosureGroup(isExpanded: $expanded)`.
 
 ```sh
 test "$(grep -rnE 'DisclosureGroup|OutlineGroup\(|isExpanded:' macos/App | grep -vc 'DisclosureGroup(isExpanded: \$expanded)')" = 0
@@ -123,118 +106,96 @@ test "$(grep -rnE 'DisclosureGroup|OutlineGroup\(|isExpanded:' macos/App | grep 
 
 ## Releases
 
-A release is created when you push a tag of the form `vX.Y.Z` on a commit on main that passed CI.
+Create a release by pushing a `vX.Y.Z` tag on a `main` commit that passed CI.
 
 ```sh
-git tag v0.8.0
-git push origin v0.8.0
+git tag v0.9.0
+git push origin v0.9.0
 ```
 
-On a tag push, GitHub Actions (`.github/workflows/release.yml`) runs the following steps in order on the `macos-26` runner.
+Pushing the tag triggers `.github/workflows/release.yml` on `macos-26` in the following order.
 
-1. `scripts/package-release.sh` builds the app in the Release configuration with code for both Apple silicon and Intel, packs the app and the Chrome extension into `BookmarkBridge.zip`, and writes its SHA-256 to `BookmarkBridge.zip.sha256`.
-2. `scripts/tests/InstallTests.sh` checks the zip by installing it with install.sh into a temporary home folder.
-3. It creates the release with automatically generated release notes and attaches the two files.
+1. `scripts/package-release.sh` builds a universal (Apple Silicon + Intel) Release app, bundles the app and extension into `BookmarkBridge.zip`, and writes `BookmarkBridge.zip.sha256`.
+2. `scripts/tests/InstallTests.sh` tests installing that zip with `install.sh` into a temporary `HOME`.
+3. A GitHub Release is published with both files and generated release notes.
 
-If the part of the tag after `v` is not three integers from 0 to 65535 joined by dots, the workflow fails without building, and no release is created. It also rejects integers that start with 0, such as 01. This is the form Chrome accepts as an extension version.
-The app is built with the runner's default Xcode. The Xcode version is not pinned, and the version used appears in the log of the build step.
+Tags must have three dot-separated integers from 0 to 65535 without leading zeros after `v` (matching Chrome extension version rules), or the workflow fails before building. Builds use the runner’s default Xcode and log its version.
 
-After the release is created, a separate `homebrew` job updates the cask `Casks/bookmarkbridge.rb` in the tap `mjun0812/homebrew-tap` on the `ubuntu-latest` runner.
-The job downloads the published `BookmarkBridge.zip.sha256`, rewrites the `version` and `sha256` lines of the cask to the tag's version and that SHA-256, and pushes a commit titled `chore: bump bookmarkbridge to <version>` to the tap's main.
-If the cask is already at that version and SHA-256, it ends without pushing anything.
-The push to the tap runs the tap's CI, which installs the new cask to check it.
+After publishing the release, the `homebrew` job on `ubuntu-latest` updates `Casks/bookmarkbridge.rb` in `mjun0812/homebrew-tap` with the new `version` and `sha256` and pushes `chore: bump bookmarkbridge to <version>` to `main` (or skips if unchanged).
 
-To write to the tap, register a token that can write the contents of `mjun0812/homebrew-tap` as the secret `HOMEBREW_TAP_TOKEN` of the environment `homebrew-tap` in this repository.
-The `homebrew` job has only this token and does not check out this repository.
-It fails without pushing to the tap if the SHA-256 is not 64 hexadecimal characters, if the cask does not have exactly one `version` line and one `sha256` line, or if the download fails.
-The release stays even if the job fails.
-Fix the cause and run the job again with `gh run rerun <run ID> --failed`, or fix the cask in the tap by hand.
+The tap update uses the `HOMEBREW_TAP_TOKEN` secret in the `homebrew-tap` environment. If the job fails, the release remains published; fix the cause and run `gh run rerun <run-id> --failed` or update the cask manually.
 
-The versions of the app and the extension come from the tag. `package-release.sh` puts the version only into the build arguments and into the extension's `manifest.json` in the zip, and does not rewrite the repository's `chrome/extension/manifest.json` or the Xcode project.
-So from the next release on, the `version` in the repository's manifest no longer matches the released version. This difference only shows in the version of an extension loaded for development.
+App and extension versions are derived from the tag. `package-release.sh` injects the version into build flags and the packaged `manifest.json` without modifying `chrome/extension/manifest.json` or the Xcode project in the repository.
 
-The release notes group the pull requests since the previous release under the following headings by label (`.github/release.yml`).
-For pull requests from branches in this repository, `.github/workflows/label-pr.yml` adds a label based on the type at the start of the title. It runs when you open, edit, or reopen a pull request or push to its branch.
-Apply labels manually for pull requests from forks and runs triggered by Dependabot, which have read-only permissions.
+### Automatic release note categories
 
-| Pull request title type | Label           | Release notes heading |
-| ----------------------- | --------------- | --------------------- |
-| `feat`                  | `enhancement`   | New Features          |
-| `fix`                   | `bug`           | Bug Fixes             |
-| `docs`                  | `documentation` | Documentation         |
-| Other types             | None            | Other Changes         |
+Release notes group PRs by label (`.github/release.yml`). For PRs from branches in this repository, `.github/workflows/label-pr.yml` applies labels from the PR title prefix. Add labels manually for fork PRs or Dependabot PRs.
 
-Changing the title does not remove a label added earlier. If you change the type, fix the label by hand.
+| PR title prefix | Label | Release notes heading |
+| --- | --- | --- |
+| `feat` | `enhancement` | New Features |
+| `fix` | `bug` | Bug Fixes |
+| `docs` | `documentation` | Documentation |
+| Other | None | Other Changes |
 
-Before tagging, you can build the same zip locally and run the install.sh tests.
-The tests run in a temporary home folder with `curl`, `pgrep`, `osascript`, `open`, and `sleep` substituted, so they do not touch your app or data.
+Changing the PR title does not remove existing labels; adjust labels manually if the prefix changes.
+
+### Local pre-release checks
+
+Before tagging, test packaging, `install.sh`, and cask updates locally. The tests mock external commands in a temporary directory and do not touch your app or settings.
 
 ```sh
-scripts/package-release.sh 0.8.0
+scripts/package-release.sh 0.9.0
 sh scripts/tests/InstallTests.sh .build/release
-```
-
-You can also test the cask update locally.
-The test takes the script of the `homebrew` job from the workflow and runs it against a tap made in a temporary location with `curl` and `git clone` substituted.
-It does not touch the network, your home folder, or your Git settings.
-
-```sh
 sh scripts/tests/HomebrewCaskTests.sh
 ```
 
-If the workflow fails before creating the release, merge a commit that fixes the cause into main, delete the tag with `git push --delete origin v0.8.0` and `git tag -d v0.8.0`, and tag again.
+If the workflow fails before creating a release, merge the fix into `main`, delete the tag with `git push --delete origin v0.9.0` and `git tag -d v0.9.0`, and tag again.
 
-## Testing with real browsers
+## Real-browser testing and design records
 
-Check the real Chrome connection and the app window by hand, using a test Chrome profile and Safari in an isolated environment.
-Once sync starts, it covers all bookmarks in each browser, so do not test with the profile or Safari you use every day.
-The app reads and writes the Safari bookmarks of the macOS user who is logged in, so test Safari with a dedicated macOS user.
+Test real Chrome connections and UI manually with a dedicated Chrome profile and a separate macOS user for Safari. Because sync covers all bookmarks in a browser, never test against your everyday profile or Safari account.
 
-### Verification records and design decisions
+Past verification reports and design decisions are stored in the repository.
 
-- [Testing Safari reads and Chrome Native Messaging](verification/browser-integration.md)
-- [Comparing ways to write to Safari](verification/safari-writer-investigation.md)
-- [Why BookmarkBridge writes directly to the plist](adr/safari-plist-writer.md)
-- [Verifying plist writeback with Safari Writer](verification/safari-plist-writeback.md)
+- [Safari reading and Chrome Native Messaging verification](verification/browser-integration.md)
+- [Comparison of Safari write methods](verification/safari-writer-investigation.md)
+- [Why BookmarkBridge writes directly to plist](adr/safari-plist-writer.md)
+- [Safari Writer plist writeback verification steps](verification/safari-plist-writeback.md)
 
-## Checking the app window with a verification instance
+## Verify the UI with an isolated instance
 
-`scripts/verify-app.sh` lets you check the sync contents and conflicts in the app window without your real bookmarks.
-The script starts a verification instance that reads the verification trees (`macos/Tests/Fixtures/verify-*`).
-It requires Python 3, and each subcommand prints its result as one line of JSON, so you can check it with `jq`.
+Use `scripts/verify-app.sh` to inspect sync plans and conflict UI using fixture trees (`macos/Tests/Fixtures/verify-*`) without touching real bookmarks. It requires Python 3 and prints one line of JSON per subcommand.
 
-The verification instance does not touch your usual data or Chrome.
+The verification instance behaves as follows.
 
-- It always replaces the storage with `/tmp/bookmarkbridge-verify`, and the Safari file with a copy of the baseline tree there
-- It starts with `BOOKMARKBRIDGE_HOME` set, so it leaves the Chrome registration alone
-- On start, it places a sample Chrome profile (`Chrome/Local State` and `Chrome/Default/Secure Preferences`). It sends the token the app wrote to `chrome-launch.json` through the Native Host inside the built app to finish pairing, so it never opens your Chrome
-- It sends Chrome trees through the same Native Host, in the same messages the extension uses, and while running it sends the last tree again every 60 seconds
-- It uses Calculator (`com.apple.calculator`) in place of Safari. Opening Calculator stands for Safari running and quitting it stands for Safari quitting, so you can check the screens that wait for Safari to quit. Your usual Safari being open does not stop the verification instance's writes
+- It isolates storage in `/tmp/bookmarkbridge-verify` and uses a copied baseline Safari plist.
+- It sets `BOOKMARKBRIDGE_HOME`, leaving Chrome’s registration untouched.
+- It creates a sample Chrome profile and completes pairing by returning the token from `chrome-launch.json` through the built Native Host.
+- It sends Chrome fixture trees through the Native Host and resends the latest tree every 60 seconds while running.
+- It uses Calculator (`com.apple.calculator`) in place of Safari so launching and quitting Calculator tests the waiting-for-Safari UI.
 
-The verification instance cannot run alongside your usual BookmarkBridge.
-`start` stops without changing anything while any BookmarkBridge process is running or while the previous `stop` has not finished.
-Before verifying, quit your usual BookmarkBridge with **Quit** in its menu, and open it again afterward.
-The Open at Login registration is shared with the verification instance, so do not switch **Open at Login** while verifying.
+Quit your regular BookmarkBridge before running `verify-app.sh`, and relaunch it afterward. Do not toggle **Launch at Login** during verification because login item registration is not isolated.
 
-Verify in the following order. Neither browser's bookmarks are written while you follow it.
+Run the verification steps in order.
 
-1. Start the verification instance. Its `observations` output shows 67 Safari items and 66 Chrome items.
+1. Start the instance. The `observations` output shows 67 Safari items and 66 Chrome items.
 
    ```sh
    scripts/verify-app.sh start .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
    ```
 
-2. Choose **Open BookmarkBridge** from the warning icon in the menu bar. Click **Details…** under **Changes to Review** on the **Sync** page. Check the **Sync Scope** counts of 62 in scope, 0 excluded by rules, and 3 unmatched. Click **Show Items…** to review the three unmatched items. Click **Show Scope** to check the folder pairs. Return to **Sync** and click **Start Sync**. The **Automatic Sync** switch appears.
-3. Run `scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-baseline.json --poll`. The response's `syncPhase` becomes `synced`, and the first sync is complete.
-4. Run `scripts/verify-app.sh safari macos/Tests/Fixtures/verify-safari-changed.plist` and `scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-changed.json --poll`. **Needs Your Attention** shows one conflict of each of the six kinds.
-5. Click **Choose…** in the conflicts line and choose **Use Chrome** for all six conflicts. Under **Changes to Review**, check that Safari has three deletions and Chrome has one. Select the checkbox in **Review Deletions (4)…**, click **Done**, then click **Approve and Sync**, and the status becomes **Syncing…**. The extension's check (`--poll`) moves an approved sync forward, so do not send with `--poll` after this.
-6. The **History** page shows two sync rows: the approved sync that is waiting and the completed first sync.
-7. Check that `safariSHA256` from `scripts/verify-app.sh status` matches the output of `safari` in step 4.
-8. Stop with `scripts/verify-app.sh stop`. It removes the temporary location and the settings domain for that storage.
+2. Open **BookmarkBridge** from the menu bar, click **Details…** under **Changes to Review**, confirm **Sync Scope** shows 62 synced, 0 excluded, and 3 waiting to pair, then return to **Sync** and click **Start Sync**.
+3. Run `scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-baseline.json --poll` and confirm `syncPhase` becomes `synced`.
+4. Run `scripts/verify-app.sh safari macos/Tests/Fixtures/verify-safari-changed.plist` and `scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-changed.json --poll`. Six conflict types appear under **Needs Your Attention**.
+5. Click **Choose…**, pick **Use Chrome** for all conflicts, approve deletions via **Review 4 Deletions…** → **Done**, and click **Approve and Sync** (do not pass `--poll` afterward).
+6. Verify **History** lists both the waiting sync and the completed first sync.
+7. Verify `safariSHA256` from `scripts/verify-app.sh status` matches the `safari` output from step 4.
+8. Run `scripts/verify-app.sh stop` to quit and clean up the temporary directory and settings domain.
 
 ## Diagnostic logs
 
-To view Apple Logger diagnostics during development, run the following command.
+Stream Apple Logger diagnostics during development with the following command.
 
 ```sh
 log stream --info --predicate 'subsystem == "com.mjun0812.BookmarkBridge"'
@@ -243,23 +204,17 @@ log stream --info --predicate 'subsystem == "com.mjun0812.BookmarkBridge"'
 ## Reporting bugs
 
 Report bugs on [GitHub Issues](https://github.com/mjun0812/BookmarkBridge/issues).
-Include the macOS, Safari, and Chrome versions, the steps to reproduce, what you expected, and what actually happened.
-If you attach a database, backup, or screenshot that would contain bookmark titles or URLs, reproduce the problem with synthetic data you can share.
+Include your macOS, Safari, and Chrome versions, reproduction steps, expected behavior, and actual behavior. If attaching a database, backup, or screenshot, reproduce with synthetic data that contains no personal titles or URLs.
 
 ## Updating documentation
 
-`README_ja.md` and the `*_ja.md` files under `docs/` are the source for the documentation.
-Edit the Japanese version first, and update the matching English `README.md` or document under `docs/` in the same change.
-The English version is a translation of the Japanese one, with headings, paragraphs, lists, and tables matching one to one.
-When changing text in the app or the Chrome extension, update both the English and Japanese strings.
+`README_ja.md` and `docs/*_ja.md` are the source of truth. Edit the Japanese files first and update the matching English files (`README.md` and `docs/*.md`) in the same change, keeping headings, paragraphs, lists, and tables 1-to-1. Update both languages when changing UI text in the app or extension.
 
-### Preview the documentation site
+### Build and preview the docs site
 
-Rspress builds both languages of the GitHub Pages site from Markdown in `docs/`. The site links directly to the verification records in `docs/verification/` and design decisions in `docs/adr/` on GitHub.
+Rspress builds the English and Japanese site from `docs/`. `docs/verification/` and `docs/adr/` stay on GitHub and are linked directly from the site.
 
-Write each user-facing page as a matching pair of `*_ja.md` and `*.md` files. The first heading supplies the page title. Add new pages to the appropriate group in `website/rspress.config.ts` in reading order. Use relative links to other documents so they also work on GitHub.
-
-With Node.js 24 and npm, run these commands from the repository root.
+Update groups and order in `website/rspress.config.ts` when adding or reorganizing pages, and use relative links so they also work on GitHub. Run the following with Node.js 24 and npm to preview.
 
 ```sh
 cd website
@@ -268,4 +223,4 @@ npm run build
 npm run preview
 ```
 
-On the preview server, open `/BookmarkBridge/` for English or `/BookmarkBridge/ja/` for Japanese. Each language has an `llms.txt` index linking to the individual Markdown pages and an `llms-full.txt` containing the full text. Rebuild after changing the sources or site configuration. GitHub Actions checks the build and output on pull requests and publishes the site after changes reach main.
+Open `/BookmarkBridge/` for English and `/BookmarkBridge/ja/` for Japanese. `check-build.mjs` validates both `llms.txt` and `llms-full.txt` along with every internal link and heading anchor. GitHub Actions deploys the site after merging to `main`.

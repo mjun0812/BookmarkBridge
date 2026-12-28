@@ -1,0 +1,67 @@
+<svg id="ja" xmlns="http://www.w3.org/2000/svg" width="816" height="296" viewBox="0 0 816 296">
+  <style>
+    :root {
+      --bg: #fafafa; --panel: #fff; --ink: #18181b; --muted: #71717a;
+      --line: #e4e4e7; --line-strong: #a1a1aa; --chip: #f4f4f5; --accent: #18181b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f0f11; --panel: #18181b; --ink: #fafafa; --muted: #a1a1aa;
+        --line: #27272a; --line-strong: #52525b; --chip: #27272a; --accent: #fafafa;
+      }
+    }
+    text { fill: var(--ink); font: 500 14px system-ui, -apple-system, sans-serif; dominant-baseline: central; }
+    .title { font-size: 16px; font-weight: 650; }
+    .sub { fill: var(--muted); font-size: 12px; font-weight: 500; }
+    .badge { fill: var(--muted); font-size: 11px; font-weight: 600; }
+    #ja:not(:target) [lang="ja"], #ja:target [lang="en"] { display: none; }
+  </style>
+
+  <rect width="816" height="296" rx="14" fill="var(--bg)" stroke="var(--line)"/>
+
+  <!-- Safari panel -->
+  <rect x="24" y="24" width="316" height="248" rx="12" fill="var(--panel)" stroke="var(--line)"/>
+  <text class="title" x="44" y="52">Safari</text>
+  <line x1="24" y1="74" x2="340" y2="74" stroke="var(--line)"/>
+
+  <rect x="40" y="92" width="284" height="44" rx="8" fill="var(--chip)" stroke="var(--line)"/>
+  <text lang="ja" x="56" y="114">お気に入り (BookmarksBar)</text>
+  <text lang="en" x="56" y="114">Favorites (BookmarksBar)</text>
+
+  <rect x="40" y="150" width="284" height="44" rx="8" fill="var(--chip)" stroke="var(--line)"/>
+  <text lang="ja" x="56" y="172">ブックマークメニュー (BookmarksMenu)</text>
+  <text lang="en" x="56" y="172">Bookmarks Menu (BookmarksMenu)</text>
+
+  <rect x="40" y="212" width="284" height="42" rx="8" fill="none" stroke="var(--line-strong)" stroke-dasharray="4 4"/>
+  <text class="sub" lang="ja" x="56" y="233">対象外: リーディングリストなど</text>
+  <text class="sub" lang="en" x="56" y="233">Excluded: Reading List, others</text>
+
+  <!-- Chrome panel -->
+  <rect x="476" y="24" width="316" height="248" rx="12" fill="var(--panel)" stroke="var(--line)"/>
+  <text class="title" x="496" y="52">Chrome</text>
+  <line x1="476" y1="74" x2="792" y2="74" stroke="var(--line)"/>
+
+  <rect x="492" y="92" width="284" height="44" rx="8" fill="var(--chip)" stroke="var(--line)"/>
+  <text lang="ja" x="508" y="114">ブックマークバー</text>
+  <text lang="en" x="508" y="114">Bookmarks Bar</text>
+
+  <rect x="492" y="150" width="284" height="44" rx="8" fill="var(--chip)" stroke="var(--line)"/>
+  <text lang="ja" x="508" y="172">その他のブックマーク</text>
+  <text lang="en" x="508" y="172">Other Bookmarks</text>
+
+  <rect x="492" y="212" width="284" height="42" rx="8" fill="none" stroke="var(--line-strong)" stroke-dasharray="4 4"/>
+  <text class="sub" lang="ja" x="508" y="233">対象外: モバイル・管理者配布・端末のみ</text>
+  <text class="sub" lang="en" x="508" y="233">Excluded: Mobile, managed, device-only</text>
+
+  <!-- Bidirectional arrows -->
+  <g stroke="var(--accent)" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="352" y1="114" x2="464" y2="114"/>
+    <path d="M360 108 L352 114 L360 120 M456 108 L464 114 L456 120"/>
+    <line x1="352" y1="172" x2="464" y2="172"/>
+    <path d="M360 166 L352 172 L360 178 M456 166 L464 172 L456 178"/>
+  </g>
+  <text class="badge" text-anchor="middle" lang="ja" x="408" y="98">双方向同期</text>
+  <text class="badge" text-anchor="middle" lang="en" x="408" y="98">Two-way sync</text>
+  <text class="badge" text-anchor="middle" lang="ja" x="408" y="156">双方向同期</text>
+  <text class="badge" text-anchor="middle" lang="en" x="408" y="156">Two-way sync</text>
+</svg>

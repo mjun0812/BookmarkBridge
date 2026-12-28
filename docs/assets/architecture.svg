@@ -1,0 +1,76 @@
+<svg id="ja" xmlns="http://www.w3.org/2000/svg" width="816" height="264" viewBox="0 0 816 264">
+  <style>
+    :root {
+      --bg: #fafafa; --panel: #fff; --ink: #18181b; --muted: #71717a;
+      --line: #e4e4e7; --line-strong: #a1a1aa; --chip: #f4f4f5; --accent: #18181b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f0f11; --panel: #18181b; --ink: #fafafa; --muted: #a1a1aa;
+        --line: #27272a; --line-strong: #52525b; --chip: #27272a; --accent: #fafafa;
+      }
+    }
+    text { fill: var(--ink); font: 500 13px system-ui, -apple-system, sans-serif; dominant-baseline: central; }
+    .bold { font-weight: 650; }
+    .sub { fill: var(--muted); font-size: 11.5px; }
+    .label { fill: var(--muted); font-size: 11px; font-weight: 600; }
+    #ja:not(:target) [lang="ja"], #ja:target [lang="en"] { display: none; }
+  </style>
+
+  <rect width="816" height="264" rx="14" fill="var(--bg)" stroke="var(--line)"/>
+  <text class="label" lang="ja" x="24" y="24">すべて Mac のローカル環境内で完結</text>
+  <text class="label" lang="en" x="24" y="24">All processing stays local on your Mac</text>
+
+  <!-- Chrome Extension -->
+  <rect x="24" y="54" width="168" height="104" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+  <text class="bold" text-anchor="middle" lang="ja" x="108" y="84">Chrome 拡張機能</text>
+  <text class="bold" text-anchor="middle" lang="en" x="108" y="84">Chrome Extension</text>
+  <text class="sub" text-anchor="middle" x="108" y="108">chrome.bookmarks</text>
+  <text class="sub" text-anchor="middle" lang="ja" x="108" y="128">選択中の 1 プロファイル</text>
+  <text class="sub" text-anchor="middle" lang="en" x="108" y="128">Single selected profile</text>
+
+  <!-- Native Host -->
+  <rect x="234" y="72" width="132" height="68" rx="10" fill="var(--chip)" stroke="var(--line)"/>
+  <text class="bold" text-anchor="middle" x="300" y="96">Native Host</text>
+  <text class="sub" text-anchor="middle" lang="ja" x="300" y="118">アプリ内蔵</text>
+  <text class="sub" text-anchor="middle" lang="en" x="300" y="118">Bundled in app</text>
+
+  <!-- BookmarkBridge App -->
+  <rect x="412" y="54" width="176" height="104" rx="10" fill="var(--panel)" stroke="var(--accent)" stroke-width="1.5"/>
+  <text class="bold" text-anchor="middle" x="500" y="84">BookmarkBridge</text>
+  <text class="sub" text-anchor="middle" lang="ja" x="500" y="108">比較・対応付け・承認管理</text>
+  <text class="sub" text-anchor="middle" lang="en" x="500" y="108">Diff, pairing &amp; approvals</text>
+  <text class="sub" text-anchor="middle" lang="ja" x="500" y="128">macOS メニューバーアプリ</text>
+  <text class="sub" text-anchor="middle" lang="en" x="500" y="128">macOS menu bar app</text>
+
+  <!-- Safari -->
+  <rect x="632" y="54" width="160" height="104" rx="10" fill="var(--panel)" stroke="var(--line)"/>
+  <text class="bold" text-anchor="middle" x="712" y="84">Safari</text>
+  <text class="sub" text-anchor="middle" x="712" y="108">Bookmarks.plist</text>
+  <text class="sub" text-anchor="middle" lang="ja" x="712" y="128">フルディスクアクセス</text>
+  <text class="sub" text-anchor="middle" lang="en" x="712" y="128">Full Disk Access</text>
+
+  <!-- Local Storage -->
+  <rect x="336" y="188" width="328" height="54" rx="10" fill="var(--chip)" stroke="var(--line)"/>
+  <text class="bold" text-anchor="middle" lang="ja" x="500" y="208">ローカル保存 (Application Support/BookmarkBridge)</text>
+  <text class="bold" text-anchor="middle" lang="en" x="500" y="208">Local storage (Application Support/BookmarkBridge)</text>
+  <text class="sub" text-anchor="middle" x="500" y="228">observations.sqlite · Safari Backups/ · Acquisition Backups/</text>
+
+  <!-- Arrows -->
+  <g stroke="var(--line-strong)" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Extension <-> Native Host -->
+    <line x1="194" y1="106" x2="232" y2="106"/>
+    <path d="M200 101 L194 106 L200 111 M226 101 L232 106 L226 111"/>
+    <!-- Native Host <-> App -->
+    <line x1="368" y1="106" x2="410" y2="106"/>
+    <path d="M374 101 L368 106 L374 111 M404 101 L410 106 L404 111"/>
+    <!-- App <-> Safari -->
+    <line x1="590" y1="106" x2="630" y2="106"/>
+    <path d="M596 101 L590 106 L596 111 M624 101 L630 106 L624 111"/>
+    <!-- App <-> Storage -->
+    <line x1="500" y1="160" x2="500" y2="186"/>
+    <path d="M495 166 L500 160 L505 166 M495 180 L500 186 L505 180"/>
+  </g>
+  <text class="label" text-anchor="middle" x="213" y="92">NM</text>
+  <text class="label" text-anchor="middle" x="389" y="92">UNIX</text>
+</svg>

@@ -1,76 +1,70 @@
-# Troubleshoot sync
+# When sync stops
 
 [日本語](troubleshooting_ja.md)
 
-Choose **Open BookmarkBridge** in the menu bar. On **Sync**, check each browser’s read status and **Needs Your Attention**.
+Open **BookmarkBridge** from the menu bar and check both browsers’ read status and **Needs Your Attention** on **Sync**.
 
-| Symptom | First check |
+The following table lists where to start for each symptom.
+
+| Symptom or message | What to check first |
 | --- | --- |
-| Safari cannot be read | [Grant Full Disk Access](#safari-cannot-be-read). |
-| No reply from Chrome | [Check the extension and profile](#chrome-does-not-connect). |
-| First sync missing | [Check the conditions for starting](#the-first-sync-is-missing). |
+| Cannot read Safari | Grant [Full Disk Access](#cannot-read-safari). |
+| No response from Chrome | Check the [extension and profile](#chrome-does-not-connect). |
+| First sync does not appear | Check the [required conditions](#first-sync-does-not-appear). |
 | Will write to Safari when you quit it | [Save your work and quit Safari](sync.md#waiting-for-safari-to-quit). |
-| Deletions or conflicts awaiting review | [Review and approve changes](sync.md). |
-| Bookmarks suddenly disappeared | [Check the missing item count](reading.md#when-many-bookmarks-disappear). If unexpected, leave it unapproved and [check the recovery steps](restore.md). |
-| Only some items sync | Check [exclusions](exclusions.md) and [unmatched items](rules.md#pairing-items). |
+| Waiting for deletion or conflict approval | [Review and approve changes](sync.md). |
+| Sudden drop in bookmarks | Check the [missing item count](rules.md#when-bookmarks-drop-sharply). If unintended, do not approve; open [Backups and restore](backups.md#restore-from-a-backup). |
+| Only some items do not sync | Check [exclusion rules](exclusions.md) and [item pairing](rules.md#item-pairing). |
 
-## Safari cannot be read
+## Cannot read Safari
 
-On first use, [grant access to Safari bookmarks](../start.md#allow-access-to-safari-bookmarks). After updating the app, [grant access again](update.md) even if the switch is already on.
+For initial setup, see [Allow Safari access](../start.md#allow-safari-access). After updating the app, you must [grant Full Disk Access again](update.md#re-grant-access-and-reload-the-extension) even if it already appears turned on in System Settings.
 
-After you close the Full Disk Access guide window, you can reopen it from the menu bar status line or from **Allow Access to Safari Bookmarks** in **Needs Your Attention** for as long as the Safari permission error remains.
-The guide checks for access as soon as you return to BookmarkBridge and every three seconds while the guide is open. When access is granted, the app reads Safari again.
+Even after closing the Full Disk Access prompt, you can reopen it from the menu bar status line or **Allow Access to Safari Bookmarks** under **Needs Your Attention** while the error persists. Returning to BookmarkBridge with the prompt open checks access immediately; it also checks every 3 seconds while Settings is open and reloads Safari once granted.
 
 ## Chrome does not connect
 
-1. Open `chrome://extensions` in the synced profile. Check that the [BookmarkBridge extension](chrome.md) is enabled. Opening another profile does not switch connections.
-2. Reload the extension. If **Needs Your Attention** shows **Could not connect to Chrome**, click **Connect Again**.
-3. If the connection still fails, reopen BookmarkBridge from under `/Applications` or `~/Applications`.
+1. Open `chrome://extensions` in the synced profile and verify the [BookmarkBridge extension](chrome.md) is enabled. Opening a different profile does not change the sync target.
+2. Reload the extension. If **Could not connect to Chrome** appears under **Needs Your Attention**, click **Connect Again**.
+3. If it still does not connect, relaunch BookmarkBridge from `/Applications` or `~/Applications`.
 
-BookmarkBridge waits about ten seconds for Chrome to respond before trying again. **Connect Again** appears after three unsuccessful attempts.
+BookmarkBridge waits about 10 seconds after opening Chrome and retries if there is no response. After three failed attempts, **Connect Again** appears.
 
-If the Chrome read does not update, make sure the app is running and that the extension is loaded in the profile chosen under **Chrome Connection** on the **Settings** page.
-The extension keeps trying to connect about every 30 seconds even while the app is not running, so a Chrome read arrives within about 30 seconds of opening the app.
-To send one without waiting for the app to ask or for the extension's next check, open the extension in the connected profile and click **Read and Send to App**.
+If Chrome reads do not update, verify that BookmarkBridge is running and that the profile running the extension matches the one selected under **Chrome Connection** on **Settings**. The extension retries connecting every ~30 seconds while the app is closed, so a read arrives within ~30 seconds of launching the app. To send immediately, open the extension popup in the connected profile and click **Read and Send to App**.
 
-If **Needs Your Attention** shows **BookmarkBridge is not registered with Chrome**, follow its description.
-It appears when the app was opened from outside `Applications` or could not write the registration file.
-If Chrome policy restricts developer extensions or Native Messaging, check the settings with your administrator.
+If **BookmarkBridge is not registered with Chrome** appears under **Needs Your Attention**, follow the instructions shown. This occurs when the app was launched outside `Applications` or could not write the registration file. If Chrome enterprise policies restrict unpacked extensions or Native Messaging, check with your administrator.
 
-## The first sync is missing
+## First sync does not appear
 
-The first sync appears once all of the following hold.
+The first sync appears when all of the following conditions are met.
 
 - Chrome is connected
 - Both browsers have been read
-- The app can identify one root of each of the two kinds in each browser
+- Two roots can be uniquely identified in each browser
 - Sync is not paused
-- No approved sync remains
+- No approved sync is waiting
 
-The app can read a new Chrome profile with no bookmark URLs and continue reading folder changes while the profile has no URLs.
-While no Chrome read has arrived yet or the last one is stale, the short note on the **Sync** page says that the app is waiting for word from the Chrome extension.
+A new Chrome profile with zero URLs can still be read, including folder-only changes. If Chrome’s read has not arrived yet or is stale, the summary on **Sync** notes that it is waiting for the extension.
 
-If the app cannot identify the roots, it makes no first sync and shows why in **Needs Your Attention**.
-Examples are a root missing in either browser, two or more roots of the same kind with no way to tell which belongs to the Google Account, and a Chrome root that cannot be changed.
-If the roots cannot be identified after sync has started, sync is put on hold, and both the menu bar status line and **Needs Your Attention** show it. In both cases, reading and comparing keep working.
+Roots cannot be determined if a root is missing in either browser, if two roots of the same type exist without an identifiable Google Account root, or if Chrome’s root is unmodifiable. In those cases, BookmarkBridge does not build the first sync and shows the reason under **Needs Your Attention**. If roots become ambiguous after sync has started, sync pauses while reads and diff views continue working.
 
 ## Chrome folders changed
 
-If signing in to or out of Chrome changes the Chrome folders to sync, sync stops and does not start again with the new folders on its own.
-Click the status line under the menu bar warning icon to open the **Sync** page. Under **Needs Your Attention**, click **Start a New First Sync** to review what will sync with the new folders.
-If signing out removes the bookmarks saved to your Google Account from Chrome, BookmarkBridge does not delete any Safari bookmarks. The app asks you to confirm the removal as a read in which many bookmarks disappeared, even when Chrome has no bookmarks saved only on this device.
+When signing in to or out of Chrome changes the synced Chrome folders, BookmarkBridge stops syncing instead of restarting automatically with the new folders.
 
-## Chrome could not confirm a new item
+Click the status line under the menu bar attention icon to open **Sync**, then click **Start First Sync** under **Needs Your Attention** to prepare a first sync with the new folders. Signing out and clearing Google Account bookmarks in Chrome does not delete Safari bookmarks; instead, the drop is held for confirmation as a sharp decrease even if zero device-only bookmarks remain.
 
-To avoid duplicate bookmarks, the app stops resending a creation it cannot verify.
+## Cannot verify an item created in Chrome
 
-1. Open the Chrome profile you sync, and check the item and temporary title shown in **Needs Your Attention**.
-2. If an item with the temporary title remains, check whether it is the intended item, then set its final title in Chrome or remove items you do not need.
-3. Click **Check…** in that item, enter in the sheet what you found or cleaned up, and click **Record Findings and Close Plan for Review**. The sheet closes once the findings are recorded.
-4. Read both sides again with **Sync Now** in the menu and **Read and Send to App** in the Chrome extension, review the contents the app makes again, and click **Approve and Sync**.
+To prevent duplicate bookmarks, BookmarkBridge pauses retries until the creation result is confirmed.
 
-The plan's operation IDs, attempt record, findings, and pre-apply backup stay in that sync's row on the **History** page.
+1. Open the synced Chrome profile and check the item and temporary title listed under **Needs Your Attention**.
+2. If an item with the temporary title remains, verify whether it is the intended item, then rename it to the final title or clean up unwanted items in Chrome.
+3. Click **Verify…** on the notice, enter what you found or cleaned up, and click **Record Verification and Hold Plan**.
+4. Run **Sync Now** from the menu and **Read and Send to App** from the Chrome extension to refresh both sides, then review the rebuilt plan and click **Approve and Sync**.
 
-## If the problem persists
+The plan’s operation ID, attempt records, verification notes, and pre-sync backup remain on that sync row in **History**.
 
-Check [History](history.md) for the time and reason sync stopped, then [report the problem](../development.md#reporting-bugs).
+## Still stuck
+
+Check the stop time and reason in [History](history.md) and file an issue following [Reporting bugs](../development.md#reporting-bugs).

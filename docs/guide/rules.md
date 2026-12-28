@@ -1,70 +1,76 @@
-# Sync rules
+# How sync and reading work
 
 [日本語](rules_ja.md)
 
-## What syncs
+This page documents how BookmarkBridge reads, pairs, compares, and writes bookmarks between Safari and Chrome.
 
-Sync covers every folder and bookmark under these two root pairs.
+## Sync scope
 
-- Safari Favorites (`BookmarksBar`) and the Chrome bookmarks bar
-- The Safari Bookmarks Menu (`BookmarksMenu`) and Chrome Other bookmarks
+BookmarkBridge syncs all folders and bookmarks inside two root pairs.
 
-The roots themselves, other items directly under Safari's top level, the Reading List, Chrome mobile bookmarks, and administrator-managed bookmarks are outside sync scope.
-If a browser syncs with iCloud or a Google Account, that browser carries changes to your other devices.
+![Synced folder pairs and excluded folders](../assets/folder-pairs.svg)
 
-## Bookmarks saved to your Google Account
+- Safari Favorites (`BookmarksBar`) and Chrome Bookmarks Bar
+- Safari Bookmarks Menu (`BookmarksMenu`) and Chrome Other Bookmarks
 
-If you sign in to Chrome with a Google Account without turning on Chrome sync, Chrome has two bookmarks bars and two Other bookmarks folders.
-This is because Chrome keeps the bookmarks saved to your Google Account apart from those saved only on this device.
-BookmarkBridge then syncs the ones saved to your Google Account and neither reads nor writes the ones saved only on this device.
-Below the folder pairs on the **Sync Scope** page, the app says so and shows how many items are saved only on this device. Before the first sync starts, the **Sync** page also shows this advice below its short note.
+The roots themselves, other top-level Safari items, Reading List, Chrome Mobile Bookmarks, and managed bookmarks are excluded.
+If iCloud or Google Account sync is enabled in your browsers, syncing to other devices is handled by each browser.
 
-To sync the bookmarks saved only on this device too, first save them to your Google Account from the profile menu in Chrome, then click **Start Sync**.
-If you start sync before saving them, Chrome may show the same bookmarks twice.
+## Bookmarks saved to a Google Account
 
-## Pairing items
+Signing in to a Google Account in Chrome without turning on Chrome Sync produces two Bookmarks Bars and two Other Bookmarks folders: one stored in your Google Account and one stored only on this device.
 
-On every sync, the app pairs items that are not yet paired between the two browsers.
-It starts directly under Favorites and the bookmarks bar, and under the Bookmarks Menu and Other bookmarks, and pairs items the same way inside folders it has paired.
-Once items are paired, the app tracks them by the IDs it saved for both browsers.
+BookmarkBridge syncs only the Google Account copy and does not read or write the device-only copy. **Sync Scope** displays a note with the device-only count below the folder pair diagram, and **Sync** shows the same note before the first sync starts.
 
-Within corresponding parent folders, it first looks for a match with the same type, title, and URL. When that match is the only one on each side, the app pairs them even if other items share the title.
-Among the remaining items, items of the same type with the same title or the same URL count as similar, and when a similar item is the only one on each side, the app pairs the two.
-An item present on only one side becomes a candidate for addition to the other.
+To include device-only bookmarks in sync, save them to your Google Account from Chrome’s profile menu before clicking **Start Sync**. Starting sync first can result in duplicate bookmarks in Chrome.
 
-When either browser has two or more similar items in the same folder, the items can’t be matched.
-For example, one browser may have two bookmarks with the same title and URL. Or one browser may have two bookmarks with the same title and different URLs, while the other has one bookmark with that title and a URL that differs from both.
-Only items that can’t be matched are left out of sync, and the other items still sync. When a folder is left out, everything in it is left out too.
-You can review these items with **Show Items…** under **Sync Scope**. Sync keeps running, so the menu bar icon does not change.
+## Reading Safari and Chrome
 
-To get them matched, delete the duplicates in the browser when either browser has more than one item with the same type, title, and URL. Otherwise, change the items so that each browser has only one similar item. After the next read, they are paired on the next sync.
-If you move a synced item into a folder that can’t be matched, sync is put on hold. Move the item out of that folder or clean up the duplicate folders.
+While sync is not paused, BookmarkBridge reads `~/Library/Safari/Bookmarks.plist` on launch, every ~2 minutes, and on wake from sleep. You can trigger an immediate read with **Sync Now** while sync is on, or **Check Current Contents** on **Sync** while paused.
 
-## Comparing changes
+BookmarkBridge compares file size, modification time, and inode before and after reading. Because Safari’s plist is a private format, BookmarkBridge does not update diffs if unknown items are detected.
 
-The app compares titles, URLs, parent folders, and order against the last state confirmed in both browsers.
-A move between root pairs is also a move in the other browser. For example, an item moved from Favorites to the Bookmarks Menu in Safari moves from the bookmarks bar to Other bookmarks in Chrome.
-Different root names and different positions at the top level are not differences.
+Both **Sync** and **Bookmarks** show per-browser read status in the header: a checkmark, item count, and last read time when valid, or **Cannot read** with the reason under **Needs Your Attention**. While **Bookmarks** shows **Previous Data**, it displays the last saved tree and refreshes diffs once a valid read succeeds.
 
-Sync stops if a synced item moves outside sync scope, such as into Chrome mobile bookmarks.
-In that case, or if several moves would make a folder contain itself, check the folders in the browsers and read again.
+If no valid Chrome read arrives for 5 minutes, the next scheduled check marks Chrome as waiting for a fresh read. When a scheduled read returns identical data, BookmarkBridge keeps the prior changes and plan and updates only the last observed time. The initial read is saved as the baseline with no changes.
 
-## When changes are recalculated
+## When bookmarks drop sharply
 
-The app makes the sync contents itself, so there is no button to make them.
-It makes them again whenever a browser read, a sync setting, or an exclusion rule changes. While an approved sync is waiting, it does not make them again.
+BookmarkBridge does not update diffs if all URLs disappear from a browser or if it detects invalid formatting, unknown items, or a missing protected root.
 
-Once sync has started, turning the switch off pauses sync. There is no way to turn sync off for good.
-The app ties sync to the Chrome connection (the profile and the extension installation ID). If you choose another profile, or reinstall the extension and connect to the new one with **Reconnect**, the first sync appears again as a new sync with no exclusion rules.
+Even when the tree is valid, if 25 or more items disappear—or more than `max(2, floor(previous count / 10))` items—the read is held for confirmation while preserving the last valid observation and pausing sync.
+
+Check the missing counts for the whole browser and for synced items under **Needs Your Attention**. Only if the deletion was intentional, click **Confirm as Intended Deletion and Save Pre-Read Backup**. BookmarkBridge exports the previous observation as HTML to `~/Library/Application Support/BookmarkBridge/Acquisition Backups/` and rebuilds the sync plan. Deletions still require approval under **Changes to Review**.
+
+## Item pairing
+
+On each sync, BookmarkBridge pairs unpaired items starting directly under each root pair and continuing inside paired folders. Once paired, items are tracked by their saved IDs in both browsers.
+
+Within each matching parent folder, pairing follows this priority order.
+
+1. Match items with the same type, title, and URL when unique on both sides (even if another item shares the same title).
+2. Among remaining items, treat items with the same type and either the same title or the same URL as similar, and pair them if unique on both sides.
+3. Items present on only one side become candidates to add to the other browser.
+
+If two or more similar candidates exist in the same folder on either side, BookmarkBridge cannot pair them. Unpaired items (and their contents if folders) are skipped while other items continue syncing. Inspect skipped items via **View Items…** on **Sync Scope**. Sync does not pause and the menu bar icon does not change.
+
+To resolve pairing, remove exact duplicates in your browser or edit items so only one similar item exists on each side, then refresh. Moving a synced item into an unpaired folder holds sync until you move it out or resolve the folder duplicates.
+
+## Comparing changes and building plans
+
+BookmarkBridge compares title, URL, parent folder, and order against the last mutually confirmed state. Moving an item across root pairs (for example, from Safari Favorites to Bookmarks Menu) moves it across the matching Chrome roots as well. Root names and top-level positions are ignored.
+
+Moving a synced item outside synced roots (such as Chrome Mobile Bookmarks) or creating a folder cycle stops sync until you fix the hierarchy in the browser and refresh.
+
+BookmarkBridge automatically rebuilds the sync plan whenever browser reads, sync settings, or exclusion rules change, except while an approved sync is waiting.
+Sync state is tied to the Chrome connection (profile and extension installation ID). Switching profiles or reconnecting to a new extension installation starts a fresh first sync with no exclusion rules.
 
 ## Write safeguards
 
-Before writing, the app saves snapshots of both browsers and operation IDs in SQLite.
-In Chrome, it creates an item with a temporary title and sets the final title only after a fresh read confirms the new item's ID.
-If the connection drops, it compares the attempt record saved by the extension with a freshly read tree before continuing.
-If it cannot confirm that an item was created, it stops resending to avoid duplicates. A mismatch between a browser's URL format and the plan also puts sync on hold.
+Before writing, BookmarkBridge saves snapshots of both browsers and operation IDs to SQLite.
 
-The app can write below Safari Favorites and the Bookmarks Menu. Safari’s file format is private and may change with macOS or Safari updates.
+In Chrome, new items are created with a temporary title and renamed to the final title only after re-reading confirms their IDs. If communication drops, BookmarkBridge compares attempt records stored in the extension against the refreshed tree before resuming. If a creation result cannot be verified or a browser URL differs from the plan, BookmarkBridge holds the sync to prevent duplicates or corruption.
 
-When writing, the app copies the original plist to `~/Library/Application Support/BookmarkBridge/Safari Backups/`, then replaces the plist, saving the bookmarks and `Sync.Changes` in one step.
-The **History** page shows the results on the Mac after the app reads both browsers again. BookmarkBridge cannot guarantee when iCloud will deliver changes or how simultaneous edits on different devices will resolve. Check the results on each iPhone or iPad.
+Before modifying Safari Favorites or Bookmarks Menu, BookmarkBridge copies the original plist to `~/Library/Application Support/BookmarkBridge/Safari Backups/`, then replaces the plist atomically with both bookmarks and `Sync.Changes`.
+
+After writing, BookmarkBridge reads both browsers again and records the local result in **History**. Propagation to iPhone or iPad can be verified on each device.

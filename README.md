@@ -6,7 +6,7 @@
     <a href="https://github.com/mjun0812/BookmarkBridge/actions/workflows/ci.yml"><img src="https://shieldcn.dev/github/ci/mjun0812/BookmarkBridge.svg?workflow=ci.yml&branch=main&variant=secondary&size=xs" width="14%" height="32" alt="CI on main"></a>
     <a href="LICENSE"><img src="https://shieldcn.dev/github/license/mjun0812/BookmarkBridge.svg?variant=secondary&size=xs&logo=false" width="14%" height="32" alt="MIT license"></a>
     <a href="#requirements"><img src="https://shieldcn.dev/badge/macOS%2014%2B-000000.svg?size=xs&logo=apple&logoColor=white" width="16%" height="32" alt="macOS 14 or later"></a>
-    <a href="docs/start.md#allow-access-to-safari-bookmarks"><img src="https://shieldcn.dev/badge/Safari-1a5fe0.svg?size=xs&logo=safari&logoColor=white&valueColor=white" width="11%" height="32" alt="Allow access to Safari bookmarks"></a>
+    <a href="docs/start.md#allow-safari-access"><img src="https://shieldcn.dev/badge/Safari-1a5fe0.svg?size=xs&logo=safari&logoColor=white&valueColor=white" width="11%" height="32" alt="Allow Safari access"></a>
     <a href="docs/guide/chrome.md"><img src="https://shieldcn.dev/badge/Chrome%20134%2B-f2a11c.svg?size=xs&logo=googlechrome" width="18%" height="32" alt="Connect Chrome 134 or later"></a>
   </p>
 
@@ -35,8 +35,8 @@ It compares, syncs, and backs up your bookmarks on your Mac.
 
 ## Requirements
 
-- macOS 14 or later. Tested on macOS 27.2.1 on Apple Silicon
-- Google Chrome 134 or later, standard channel. Other channels and browsers, such as Beta, Canary, or Chromium, are not supported
+- macOS 14 or later
+- Google Chrome 134 or later
 
 ## Installation
 
@@ -46,8 +46,7 @@ Run the following command in Terminal to install the latest version with Homebre
 brew install --cask mjun0812/tap/bookmarkbridge
 ```
 
-The app is not notarized by Apple, so install it with Homebrew or with install.sh below instead of downloading the release zip in a browser and opening it.
-See [Development and testing](docs/development.md#building-from-source) to build the app from source.
+See [Development and testing](docs/development.md#build-from-source) to build the app from source.
 
 ### Without Homebrew
 
@@ -61,7 +60,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 
 ## Getting started
 
-1. [Grant access to Safari bookmarks](docs/start.md#allow-access-to-safari-bookmarks). Open the app and turn on Full Disk Access for BookmarkBridge.
+1. [Allow Safari access](docs/start.md#allow-safari-access). Open the app and turn on Full Disk Access for BookmarkBridge.
 2. [Connect Chrome](docs/guide/chrome.md). Load the `ChromeExtension` folder at `chrome://extensions` in the profile you want to sync.
 3. [Review the first sync](docs/guide/first-sync.md). Check the changes planned for both browsers. Sync writes nothing until you click **Start Sync**.
 
@@ -79,7 +78,7 @@ The window switches between these five pages in the sidebar.
 | History    | Sync log, browser changes, backups and recovery instructions                                               |
 | Settings   | Appearance, the Chrome connection (to choose another profile), and **Open at Login**                       |
 
-[User guide](docs/guide.md) · [Troubleshoot sync](docs/guide/troubleshooting.md) · [Save a backup](docs/guide/backups.md) · [Restore a backup](docs/guide/restore.md)
+[Daily sync and approvals](docs/guide/sync.md) · [When sync stops](docs/guide/troubleshooting.md) · [Backups and restore](docs/guide/backups.md)
 
 ## Updating
 
