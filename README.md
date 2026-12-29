@@ -14,7 +14,8 @@
     <a href="#installation"><strong>Install</strong></a> ·
     <a href="https://mjunya.com/BookmarkBridge/">Docs</a> ·
     <a href="README_ja.md">日本語</a> ·
-    <a href="https://mjunya.com/BookmarkBridge/llms.txt">llms.txt</a>
+    <a href="https://mjunya.com/BookmarkBridge/llms.txt">llms.txt</a> ·
+    <a href="https://github.com/sponsors/mjun0812">Sponsor</a>
   </p>
 
   <img src="docs/assets/sync.svg" alt="Safari Favorites and the Chrome bookmarks bar showing the same bookmarks">

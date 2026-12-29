@@ -14,7 +14,8 @@
     <a href="#インストール"><strong>インストール</strong></a> ·
     <a href="https://mjunya.com/BookmarkBridge/ja/">ガイド</a> ·
     <a href="README.md">English</a> ·
-    <a href="https://mjunya.com/BookmarkBridge/ja/llms.txt">llms.txt</a>
+    <a href="https://mjunya.com/BookmarkBridge/ja/llms.txt">llms.txt</a> ·
+    <a href="https://github.com/sponsors/mjun0812">スポンサー</a>
   </p>
 
   <img src="docs/assets/sync.svg#ja" alt="Safariのお気に入りとChromeのブックマークバーに同じブックマークが並ぶ様子">
