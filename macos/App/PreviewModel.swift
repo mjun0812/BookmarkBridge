@@ -688,7 +688,6 @@ final class PreviewModel: ObservableObject {
         safari.phase = .loading
         safari.error = nil
         safari.pendingDrop = nil
-        safari.needsFullDiskAccess = false
         let url = safariURL
         let key = safariKey
         let apply = applyCoordinator
@@ -737,6 +736,7 @@ final class PreviewModel: ObservableObject {
         safari.phase = .fresh
         safari.error = nil
         safari.pendingDrop = nil
+        safari.needsFullDiskAccess = false
         log.info("Safari acquisition succeeded nodes=\(observation.current.nodes.count)")
     }
 

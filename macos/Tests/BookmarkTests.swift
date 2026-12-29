@@ -827,6 +827,14 @@ final class BookmarkTests: XCTestCase {
         model.showsAccessGuide = false
         await model.refreshChromeProfiles()
         XCTAssertEqual(model.mainWindowRequestCount, 0)
+
+        for _ in 0..<50 {
+            async let safari: Void = model.refreshSafari()
+            async let chrome: Void = model.refreshChromeProfiles()
+            _ = await (safari, chrome)
+            XCTAssertTrue(model.canShowAccessGuide)
+            XCTAssertEqual(model.mainWindowRequestCount, 0)
+        }
     }
 
     @MainActor
