@@ -8,14 +8,15 @@ enum AppAppearance: String {
 @main
 struct BookmarkBridgeApp: App {
     @StateObject private var model: PreviewModel
-    @AppStorage("appearance", store: BridgePaths.defaults) private var appearance = AppAppearance.system
+    private let mainWindow: MainWindowController
     private let accessGuide: AccessGuideWindowController
     private let chromeExtensionGuide: ChromeExtensionGuideWindowController
 
-    // The guide must open from model state alone: a menu bar app has no view on screen at launch to call openWindow.
+    // Windows must open from model state alone: a menu bar app has no view on screen at launch to call openWindow.
     init() {
         let model = PreviewModel(chromeUserData: BridgePaths.chromeUserData, openChrome: ChromeLauncher.open)
         _model = StateObject(wrappedValue: model)
+        mainWindow = MainWindowController(model: model)
         accessGuide = AccessGuideWindowController(model: model)
         chromeExtensionGuide = ChromeExtensionGuideWindowController(model: model)
     }
@@ -31,30 +32,82 @@ struct BookmarkBridgeApp: App {
                 model.needsAttention ? Image(systemName: "exclamationmark.triangle") : Image(.menuBarIcon)
             }
         }
-        Window("BookmarkBridge", id: "preview") {
-            // Leaves room for the sidebar at its widest beside both bookmark trees at their minimum width.
-            PreviewView(model: model, appearance: $appearance)
-                .frame(minWidth: 1040, minHeight: 700)
-        }
-        .defaultSize(width: 1200, height: 850)
-        .onChange(of: appearance, initial: true) {
-            NSApp.appearance = switch appearance {
-            case .system: nil
-            case .light: NSAppearance(named: .aqua)
-            case .dark: NSAppearance(named: .darkAqua)
+    }
+}
+
+private struct PreviewRootView: View {
+    @ObservedObject var model: PreviewModel
+    @AppStorage("appearance", store: BridgePaths.defaults) private var appearance = AppAppearance.system
+
+    var body: some View {
+        // Leaves room for the sidebar at its widest beside both bookmark trees at their minimum width.
+        PreviewView(model: model, appearance: $appearance)
+            .frame(minWidth: 1040, minHeight: 700)
+            .onChange(of: appearance, initial: true) {
+                NSApp.appearance = switch appearance {
+                case .system: nil
+                case .light: NSAppearance(named: .aqua)
+                case .dark: NSAppearance(named: .darkAqua)
+                }
             }
+    }
+}
+
+@MainActor
+private final class MainWindowController: NSObject {
+    private let model: PreviewModel
+    private var window: NSWindow?
+    private var subscription: AnyCancellable?
+
+    init(model: PreviewModel) {
+        self.model = model
+        super.init()
+        applySavedAppearance()
+        subscription = model.$mainWindowRequestCount
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.show() }
+            }
+    }
+
+    private func applySavedAppearance() {
+        let saved = BridgePaths.defaults.string(forKey: "appearance").flatMap(AppAppearance.init(rawValue:)) ?? .system
+        NSApp?.appearance = switch saved {
+        case .system: nil
+        case .light: NSAppearance(named: .aqua)
+        case .dark: NSAppearance(named: .darkAqua)
         }
+    }
+
+    private func show() {
+        let window = window ?? makeWindow()
+        self.window = window
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    private func makeWindow() -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: PreviewRootView(model: model)))
+        window.title = "BookmarkBridge"
+        window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        window.toolbarStyle = .unified
+        window.minSize = NSSize(width: 1040, height: 700)
+        window.setContentSize(NSSize(width: 1200, height: 850))
+        window.isReleasedWhenClosed = false
+        window.center()
+        window.setFrameAutosaveName("BookmarkBridgePreviewWindow")
+        return window
     }
 }
 
 private struct MenuContent: View {
     @ObservedObject var model: PreviewModel
-    @Environment(\.openWindow) private var openWindow
     var body: some View {
         if model.needsAttention {
             Button {
                 model.performStatusLineAction()
-                if !model.showsAccessGuide { openMainWindow() }
+                if !model.showsAccessGuide { model.requestMainWindow(page: model.page) }
             } label: {
                 Label(model.statusLine, systemImage: "exclamationmark.triangle")
             }
@@ -62,7 +115,7 @@ private struct MenuContent: View {
             Text(model.statusLine)
         }
         Divider()
-        Button("Open BookmarkBridge") { openSyncPage() }
+        Button("Open BookmarkBridge") { model.requestMainWindow(page: .sync) }
         if model.canRequestSafariQuit {
             Button("Quit Safari…") { model.confirmSafariQuit() }
         }
@@ -78,16 +131,6 @@ private struct MenuContent: View {
         }
         Divider()
         Button("Quit") { model.stop(); NSApp.terminate(nil) }
-    }
-
-    private func openSyncPage() {
-        model.page = .sync
-        openMainWindow()
-    }
-
-    private func openMainWindow() {
-        openWindow(id: "preview")
-        NSApp.activate(ignoringOtherApps: true)
     }
 }
 
@@ -479,9 +522,6 @@ private struct AccessGuideView: View {
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
                 await model.checkAccess()
             }
-            // Leave the confirmation visible long enough to be read before the window closes itself.
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            model.showsAccessGuide = false
         }
     }
 }

@@ -755,6 +755,127 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    func testConnectedChromeWithoutExtensionInAnyProfilePromptsInstall() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
+        XCTAssertNotNil(model.chromeConnection)
+
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
+        await model.refreshChromeProfiles()
+
+        XCTAssertEqual(model.attention, [.installExtension])
+        XCTAssertTrue(model.needsAttention)
+        XCTAssertTrue(model.canShowChromeExtensionGuide)
+    }
+
+    @MainActor
+    func testConnectedChromeMissingExtensionRequestsMainWindowOnce() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
+        model.page = .settings
+
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
+        await model.refreshChromeProfiles()
+
+        XCTAssertEqual(model.page, .sync)
+        XCTAssertEqual(model.mainWindowRequestCount, 1)
+
+        await model.refreshChromeProfiles()
+        XCTAssertEqual(model.mainWindowRequestCount, 1)
+    }
+
+    @MainActor
+    func testUnconnectedChromeMissingExtensionRequestsMainWindowOnce() async throws {
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
+        let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
+        model.page = .settings
+
+        await model.refreshChromeProfiles()
+
+        XCTAssertEqual(model.attention, [.installExtension])
+        XCTAssertEqual(model.page, .sync)
+        XCTAssertEqual(model.mainWindowRequestCount, 1)
+
+        await model.refreshChromeProfiles()
+        XCTAssertEqual(model.mainWindowRequestCount, 1)
+    }
+
+    @MainActor
+    func testConnectedChromeMissingProfileWithOtherProfileStaysSilentWithoutOpeningMainWindow() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
+
+        try fakeChrome.write([.init(directory: "Profile 1", name: "Other")])
+        await model.refreshChromeProfiles()
+
+        XCTAssertEqual(model.attention, [.chromeSilent(profile: "Default")])
+        XCTAssertFalse(model.needsAttention)
+        XCTAssertEqual(model.mainWindowRequestCount, 0)
+    }
+
+    @MainActor
+    func testMissingExtensionDoesNotOpenMainWindowWhileSafariAccessNeedsPermission() async throws {
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
+        let (model, _) = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000)
+        await model.refreshSafari()
+        XCTAssertTrue(model.showsAccessGuide)
+        XCTAssertTrue(model.canShowAccessGuide)
+
+        await model.refreshChromeProfiles()
+        XCTAssertEqual(model.mainWindowRequestCount, 0)
+
+        model.showsAccessGuide = false
+        await model.refreshChromeProfiles()
+        XCTAssertEqual(model.mainWindowRequestCount, 0)
+    }
+
+    @MainActor
+    func testAccessConfirmationClosesGuideAndOpensSyncPage() async throws {
+        let (model, input) = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000)
+        await model.refreshSafari()
+        XCTAssertTrue(model.showsAccessGuide)
+        model.page = .settings
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: input.path)
+        await model.checkAccess()
+
+        XCTAssertTrue(model.accessGranted)
+        XCTAssertFalse(model.showsAccessGuide)
+        XCTAssertEqual(model.page, .sync)
+        XCTAssertEqual(model.mainWindowRequestCount, 1)
+    }
+
+    @MainActor
+    func testAccessConfirmationWithoutGuideDoesNotOpenMainWindow() async throws {
+        let (model, input) = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000)
+        await model.refreshSafari()
+        model.showsAccessGuide = false
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: input.path)
+        await model.checkAccess()
+
+        XCTAssertTrue(model.accessGranted)
+        XCTAssertEqual(model.mainWindowRequestCount, 0)
+    }
+
+    @MainActor
+    func testReinstallingExtensionClearsInstallPromptForConnectedProfile() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
+
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
+        await model.refreshChromeProfiles()
+        XCTAssertEqual(model.attention, [.installExtension])
+        XCTAssertTrue(model.canShowChromeExtensionGuide)
+
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1")])
+        await model.refreshChromeProfiles()
+        XCTAssertTrue(model.hasChromeExtensionInstalled)
+        XCTAssertFalse(model.attention.contains(.installExtension))
+        XCTAssertFalse(model.canShowChromeExtensionGuide)
+    }
+
+    @MainActor
     func testSingleChromeProfileConnectsThroughThePairingPage() async throws {
         let (model, input, defaults) = try syncModel(safari: safariSample())
         await model.refreshChromeProfiles()
@@ -2199,10 +2320,9 @@ final class BookmarkTests: XCTestCase {
         XCTAssertTrue(model.safari.canPreview)
         XCTAssertFalse(model.safari.needsFullDiskAccess)
         XCTAssertTrue(model.accessGranted)
-        XCTAssertTrue(model.showsAccessGuide)
+        XCTAssertFalse(model.showsAccessGuide)
         XCTAssertFalse(model.restoringSafariAccess)
 
-        model.showsAccessGuide = false
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
         await model.refreshSafari()
         model.requestAccessGuide()
