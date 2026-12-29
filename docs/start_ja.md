@@ -1,9 +1,10 @@
-# インストール
+# インストールと初期設定
 
 [English](start.md)
 
 BookmarkBridgeを使うには、macOS 14以降とGoogle Chrome 134以降が必要です。
-アプリをすでに入れている場合は、[Safariの読み取りを許可する](#safariの読み取りを許可する)、[Chromeと接続する](guide/chrome_ja.md)、[更新とアンインストール](guide/update_ja.md)のうち必要な手順へ進みます。
+アプリを入れたあと、Safariの読み取り許可とChrome拡張機能の接続まで済ませると最初の同期へ進めます。
+アプリをすでに入れている場合は、[Safariの読み取りを許可する](#safariの読み取りを許可する)、[Chrome拡張機能を読み込む](#chrome拡張機能を読み込む)、[更新とアンインストール](guide/update_ja.md)のうち必要な手順へ進みます。
 
 ## Homebrewでインストールする
 
@@ -29,7 +30,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 ## Safariの読み取りを許可する
 
 Safariのブックマークを読み取るには、BookmarkBridgeにフルディスクアクセスを許可します。
-すでにSafariの項目数が表示されている場合は、[Chromeと接続する](guide/chrome_ja.md)へ進みます。
+すでにSafariの項目数が表示されている場合は、[Chrome拡張機能を読み込む](#chrome拡張機能を読み込む)へ進みます。
 
 システム設定の「フルディスクアクセス」でBookmarkBridgeをオンにする流れは次のとおりです。
 
@@ -43,7 +44,34 @@ Safariのブックマークを読み取るには、BookmarkBridgeにフルディ
 許可しても案内が閉じない場合は「BookmarkBridgeを再起動」を押します。
 アプリを更新した後にSafariを読めなくなった場合は、[フルディスクアクセスを許可し直します](guide/update_ja.md#権限を許可し直し拡張機能を更新する)。
 
-Safariの読み取りができたら、[Chromeと接続する](guide/chrome_ja.md)へ進みます。
+## Chrome拡張機能を読み込む
+
+BookmarkBridgeが同期できるChromeプロファイルは一度に1つです。
+Chromeの`chrome://extensions`でデベロッパーモードをオンにし、拡張機能フォルダを読み込みます。
+
+![Chromeの拡張機能画面でデベロッパーモードをオンにしてChromeExtensionを読み込む手順](assets/chrome-extensions.svg#ja)
+
+1. 同期したいプロファイルでChromeを開き、アドレスバーに`chrome://extensions`を貼り付けて開きます。
+2. 「デベロッパーモード」をオンにします。
+3. 「パッケージ化されていない拡張機能を読み込む」を押し、インストール方法に応じた次のフォルダを選びます。
+
+| インストール方法 | 読み込むフォルダ |
+| --- | --- |
+| Homebrew | ターミナルで`brew --prefix`を実行して表示された場所から`share` → `bookmarkbridge` → `ChromeExtension` |
+| インストールスクリプト | ホームフォルダから`Applications` → `BookmarkBridge` → `ChromeExtension` |
+| ソースからビルド | リポジトリ内の`chrome/extension/` |
+
+BookmarkBridgeの案内に`ChromeExtension`フォルダが表示されている場合は、そのフォルダをChromeの拡張機能画面へドラッグしても読み込めます。「Chromeを開いて案内」を押すと`chrome://extensions`をコピーしてChromeを前面に表示し、操作箇所の近くに吹き出しの案内を表示します。拡張機能の読み込みを検知すると案内は自動で閉じます。
+
+## Chromeとの接続を確認する
+
+「同期」画面を開いていない場合は、メニューバーから「BookmarkBridgeを開く」を選びます。
+拡張機能を入れたプロファイルが1つだけなら自動で接続します。接続時にChromeのタブが一度開き、自動で閉じます。
+
+拡張機能を入れたプロファイルが複数ある場合は、「確認が必要なこと」で同期したいプロファイルの「このプロファイルと同期」を押します。
+「同期」にSafariとChromeの両方のチェックマークと項目数が表示されたら、[最初の同期](guide/first-sync_ja.md)へ進みます。
+
+接続できない場合は[Chromeとつながらないとき](guide/troubleshooting_ja.md#chromeとつながらない)を、プロファイルの変更や再接続・通信の仕組みは[Chrome接続とデータ保存](guide/connection_ja.md)を参照してください。
 
 ## インストールスクリプトのオプション
 

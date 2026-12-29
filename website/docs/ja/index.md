@@ -17,7 +17,7 @@ diagram:
 features:
   - title: Chromeと接続する
     details: 拡張機能を読み込み、同期するプロファイルを選びます。
-    link: ./guide/chrome
+    link: ./start#chrome拡張機能を読み込む
   - title: 同期から除外する
     details: フォルダ、URL、ドメインを指定して同期対象から外します。
     link: ./guide/exclusions

@@ -24,7 +24,7 @@
 
 ## Chromeとつながらない
 
-1. 同期するプロファイルで`chrome://extensions`を開き、[BookmarkBridge拡張機能](chrome_ja.md)が有効か確認します。別のプロファイルを開いても接続先は変わりません。
+1. 同期するプロファイルで`chrome://extensions`を開き、[BookmarkBridge拡張機能](../start_ja.md#chrome拡張機能を読み込む)が有効か確認します。別のプロファイルを開いても接続先は変わりません。
 2. 拡張機能を再読み込みします。「確認が必要なこと」に「Chromeとつなげませんでした」が出ている場合は「もう一度つなぐ」を押します。
 3. つながらない場合は、`/Applications`か`~/Applications`の下からBookmarkBridgeを起動し直します。
 

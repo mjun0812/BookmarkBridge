@@ -49,7 +49,7 @@ brew install --cask mjun0812/tap/bookmarkbridge
 
 Homebrew does not launch the app automatically, so open `/Applications/BookmarkBridge.app` once to restore Chrome’s registration.
 
-Local builds use ad-hoc signing without a version number. You can also build in Xcode with the shared `BookmarkBridge` scheme. For initial setup, start with [Allow Safari access](start.md#allow-safari-access) and load `chrome/extension/` during [Connect Chrome](guide/chrome.md).
+Local builds use ad-hoc signing without a version number. You can also build in Xcode with the shared `BookmarkBridge` scheme. For initial setup, start with [Allow Safari access](start.md#allow-safari-access) and load `chrome/extension/` during [Load the Chrome extension](start.md#load-the-chrome-extension).
 
 ## Development builds and Chrome registration
 

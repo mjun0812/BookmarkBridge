@@ -24,7 +24,7 @@ Even after closing the Full Disk Access prompt, you can reopen it from the menu 
 
 ## Chrome does not connect
 
-1. Open `chrome://extensions` in the synced profile and verify the [BookmarkBridge extension](chrome.md) is enabled. Opening a different profile does not change the sync target.
+1. Open `chrome://extensions` in the synced profile and verify the [BookmarkBridge extension](../start.md#load-the-chrome-extension) is enabled. Opening a different profile does not change the sync target.
 2. Reload the extension. If **Could not connect to Chrome** appears under **Needs Your Attention**, click **Connect Again**.
 3. If it still does not connect, relaunch BookmarkBridge from `/Applications` or `~/Applications`.
 

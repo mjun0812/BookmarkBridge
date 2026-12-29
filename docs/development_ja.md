@@ -49,7 +49,7 @@ brew install --cask mjun0812/tap/bookmarkbridge
 
 Homebrewはアプリを自動で開かないため、`/Applications/BookmarkBridge.app`を一度起動します。起動するまでChromeの登録は削除した確認用ビルドを指したままです。
 
-ローカル開発用のアドホック署名でビルドされ、アプリにバージョン番号は入りません。Xcodeで`macos/BookmarkBridge.xcodeproj`を開いて共有スキーム`BookmarkBridge`を実行してもビルドできます。初期設定は[Safariの読み取りを許可する](start_ja.md#safariの読み取りを許可する)から始め、[Chromeと接続する](guide/chrome_ja.md)ではリポジトリの`chrome/extension/`を読み込みます。
+ローカル開発用のアドホック署名でビルドされ、アプリにバージョン番号は入りません。Xcodeで`macos/BookmarkBridge.xcodeproj`を開いて共有スキーム`BookmarkBridge`を実行してもビルドできます。初期設定は[Safariの読み取りを許可する](start_ja.md#safariの読み取りを許可する)から始め、[Chrome拡張機能を読み込む](start_ja.md#chrome拡張機能を読み込む)ではリポジトリの`chrome/extension/`を読み込みます。
 
 ## 開発用ビルドとChromeの登録
 
