@@ -38,7 +38,7 @@ Safariのブックマークを読み取るには、BookmarkBridgeにフルディ
 1. BookmarkBridgeの案内で「フルディスクアクセスの設定を開く」を押します。
 2. 一覧で「BookmarkBridge」をオンにします。
    一覧にない場合は「＋」から起動した`BookmarkBridge.app`を追加します。アプリの場所が分からないときは、案内の「アプリのパスをコピー」を押してから「＋」を開き、Command-Shift-Gでパスを貼り付けます。「Finderで表示」でも場所を確認できます。
-3. BookmarkBridgeに戻ります。案内が自動で閉じたら、メニューバーから「BookmarkBridgeを開く」を選び、「同期」でSafariの読み取りを確認します。
+3. BookmarkBridgeに戻ります。許可が確認されると案内が閉じて「同期」画面が自動で開くので、Safariの読み取りを確認します。
 
 許可しても案内が閉じない場合は「BookmarkBridgeを再起動」を押します。
 アプリを更新した後にSafariを読めなくなった場合は、[フルディスクアクセスを許可し直します](guide/update_ja.md#権限を許可し直し拡張機能を更新する)。

@@ -24,12 +24,7 @@ struct BookmarkBridgeApp: App {
         MenuBarExtra {
             MenuContent(model: model)
         } label: {
-            // A menu bar extra draws a single symbol, so the warning symbol replaces the bookmarks while something needs the person.
-            Label {
-                Text("BookmarkBridge")
-            } icon: {
-                model.needsAttention ? Image(systemName: "exclamationmark.triangle") : Image(.menuBarIcon)
-            }
+            MenuBarLabel(model: model)
         }
         Window("BookmarkBridge", id: "preview") {
             // Leaves room for the sidebar at its widest beside both bookmark trees at their minimum width.
@@ -43,6 +38,24 @@ struct BookmarkBridgeApp: App {
             case .light: NSAppearance(named: .aqua)
             case .dark: NSAppearance(named: .darkAqua)
             }
+        }
+    }
+}
+
+private struct MenuBarLabel: View {
+    @ObservedObject var model: PreviewModel
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        // A menu bar extra draws a single symbol, so the warning symbol replaces the bookmarks while something needs the person.
+        Label {
+            Text("BookmarkBridge")
+        } icon: {
+            model.needsAttention ? Image(systemName: "exclamationmark.triangle") : Image(.menuBarIcon)
+        }
+        .onChange(of: model.mainWindowRequestCount) {
+            openWindow(id: "preview")
+            NSApp.activate(ignoringOtherApps: true)
         }
     }
 }
@@ -479,9 +492,6 @@ private struct AccessGuideView: View {
                 do { try await Task.sleep(for: .seconds(3)) } catch { return }
                 await model.checkAccess()
             }
-            // Leave the confirmation visible long enough to be read before the window closes itself.
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
-            model.showsAccessGuide = false
         }
     }
 }

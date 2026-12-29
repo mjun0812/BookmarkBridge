@@ -512,11 +512,13 @@ final class PreviewModel: ObservableObject {
     /// The access guide window is open while this is true; closing the window sets it back to false.
     @Published var showsAccessGuide = false
     @Published var showsChromeExtensionGuide = false
+    @Published private(set) var mainWindowRequestCount = 0
     /// True once the Safari bookmarks file could be opened, regardless of whether the following read succeeded.
     @Published private(set) var accessGranted = false
     @Published private(set) var relaunchError: String?
     @Published private(set) var relaunching = false
     private var openedAccessGuideAutomatically = false
+    private var openedMainWindowForMissingExtension = false
     private let log = Logger(subsystem: "com.mjun0812.BookmarkBridge", category: "monitor")
     private var monitorTask: Task<Void, Never>?
     private var pairingTask: Task<Void, Never>?
@@ -612,12 +614,12 @@ final class PreviewModel: ObservableObject {
                 if !self.paused { await self.refreshSafari() }
             }
         }
-        // Until Chrome is connected, the profile list is read often, so a newly added extension connects within seconds.
+        // Until Chrome is connected or while no profile has the extension, read the profile list often so an install connects within seconds.
         pairingTask = Task { [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 guard let self, !self.stopped else { return }
-                if self.chromeConnection == nil { await self.refreshChromeProfiles() }
+                if self.chromeConnection == nil || !self.hasChromeExtensionInstalled { await self.refreshChromeProfiles() }
                 await self.checkChromePairing()
             }
         }
@@ -686,7 +688,6 @@ final class PreviewModel: ObservableObject {
         safari.phase = .loading
         safari.error = nil
         safari.pendingDrop = nil
-        safari.needsFullDiskAccess = false
         let url = safariURL
         let key = safariKey
         let apply = applyCoordinator
@@ -735,6 +736,7 @@ final class PreviewModel: ObservableObject {
         safari.phase = .fresh
         safari.error = nil
         safari.pendingDrop = nil
+        safari.needsFullDiskAccess = false
         log.info("Safari acquisition succeeded nodes=\(observation.current.nodes.count)")
     }
 
@@ -852,10 +854,10 @@ final class PreviewModel: ObservableObject {
         if let approvedRun, chromeConnection?.owns(approvedRun.scope) != true { items.append(.connectionChanged) }
         if case .failed(let reason) = chromePairing?.state { items.append(.chromePairingFailed(reason: reason)) }
         guard case .listed(let profiles) = chromeProfiles else { return items }
-        if let chromeConnection {
-            if chromeIsSilent { items.append(.chromeSilent(profile: chromeProfileName(chromeConnection.profileDirectory))) }
-        } else if profiles.isEmpty {
+        if profiles.isEmpty {
             items.append(.installExtension)
+        } else if let chromeConnection {
+            if chromeIsSilent { items.append(.chromeSilent(profile: chromeProfileName(chromeConnection.profileDirectory))) }
         } else if profiles.count > 1 {
             items.append(.chooseChromeProfile)
         }
@@ -1186,11 +1188,21 @@ final class PreviewModel: ObservableObject {
         showsAccessGuide = true
     }
 
+    func requestMainWindow(page: WindowPage = .sync) {
+        self.page = page
+        mainWindowRequestCount += 1
+    }
+
     /// Checks only whether the file opens, so a denied check leaves the sync log and Safari state untouched.
     /// The single read after access is granted is not retried; scheduled and manual reads cover later failures.
     func checkAccess() async {
         guard !accessGranted, SafariReader.isReadable(safariURL) else { return }
         accessGranted = true
+        if showsAccessGuide {
+            showsAccessGuide = false
+            if canShowChromeExtensionGuide { openedMainWindowForMissingExtension = true }
+            requestMainWindow(page: .sync)
+        }
         await refreshSafari()
     }
 
@@ -1221,6 +1233,11 @@ final class PreviewModel: ObservableObject {
         let userData = chromeUserData
         do { chromeProfiles = .listed(try await Task.detached { try ChromeProfileReader.profiles(in: userData) }.value) }
         catch { chromeProfiles = .unreadable(reason: error.localizedDescription) }
+        if case .listed(let profiles) = chromeProfiles, profiles.isEmpty,
+           !openedMainWindowForMissingExtension, !showsAccessGuide, !canShowAccessGuide {
+            openedMainWindowForMissingExtension = true
+            requestMainWindow(page: .sync)
+        }
         await pairAutomatically()
     }
 

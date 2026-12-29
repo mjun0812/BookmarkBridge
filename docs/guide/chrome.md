@@ -50,6 +50,8 @@ BookmarkBridge does not switch to another profile automatically and does not cha
 
 ## After reinstalling the extension
 
+If BookmarkBridge launches while the extension is missing from all Chrome profiles, it shows a warning in the menu bar and automatically opens **Sync** to guide you through reinstalling the extension.
+
 If you reinstall the extension or recreate the Chrome profile, click **Reconnect** under **Needs Your Attention** or under **Chrome Connection** on **Settings**.
 If it reconnects to the same extension installation, sync continues as before. If it connects to a new installation, BookmarkBridge starts a new first sync with no exclusion rules.
 **Chrome Connection** shows which result occurred in a single line.

@@ -38,7 +38,7 @@ The following diagram shows how to turn on BookmarkBridge under Full Disk Access
 1. Click **Open Full Disk Access Settings** in the BookmarkBridge prompt.
 2. Turn on **BookmarkBridge** in the list.
    If it is not listed, click **+** and add the `BookmarkBridge.app` you launched. If you are not sure where the app is located, click **Copy App Path** in the prompt, click **+**, press Command-Shift-G, and paste the path. You can also click **Show in Finder** to locate it.
-3. Return to BookmarkBridge. When the prompt closes automatically, open **BookmarkBridge** from the menu bar and check the Safari read status on **Sync**.
+3. Return to BookmarkBridge. Once access is confirmed, the prompt closes and **Sync** opens automatically so you can check the Safari read status.
 
 If the prompt does not close after granting access, click **Relaunch BookmarkBridge**.
 If Safari cannot be read after updating the app, [grant Full Disk Access again](guide/update.md#re-grant-access-and-reload-the-extension).
