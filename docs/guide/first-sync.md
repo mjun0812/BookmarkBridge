@@ -28,7 +28,7 @@ On the first sync, **Sync** shows the planned changes along with synced and unpa
 
 ![First sync review screen](../assets/screen-first-sync-ja.png)
 
-1. Check the Safari and Chrome item counts on **Sync**. If Chrome counts do not appear, check [Connect Chrome](chrome.md).
+1. Check the Safari and Chrome item counts on **Sync**. If Chrome counts do not appear, check [Load the Chrome extension](../start.md#load-the-chrome-extension).
 2. To skip a folder, right-click it in **Bookmarks** and choose **Exclude from Sync**. You can also [exclude URLs or domains](exclusions.md).
 3. Return to **Sync**. If **Needs Your Attention** lists any [conflicts](sync.md#resolve-conflicts), choose which version to keep.
 4. Click **Details…** under **Changes to Review**.

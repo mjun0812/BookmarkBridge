@@ -46,7 +46,7 @@ function documents(lang: string) {
 
   const start = {
     text: ja ? 'はじめに' : 'Get started',
-    items: [page('start'), page('guide/chrome'), page('guide/first-sync')],
+    items: [page('start'), page('guide/first-sync')],
   }
   const guide = {
     text: ja ? '使い方' : 'User guide',

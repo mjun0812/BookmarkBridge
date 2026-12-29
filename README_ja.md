@@ -7,7 +7,7 @@
     <a href="LICENSE"><img src="https://shieldcn.dev/github/license/mjun0812/BookmarkBridge.svg?variant=secondary&size=xs&logo=false" width="12%" height="32" alt="MITライセンス"></a>
     <a href="#動作環境"><img src="https://shieldcn.dev/badge/macOS%2014%2B-000000.svg?size=xs&logo=apple&logoColor=white" width="14%" height="32" alt="macOS 14以降"></a>
     <a href="docs/start_ja.md#safariの読み取りを許可する"><img src="https://shieldcn.dev/badge/Safari-1a5fe0.svg?size=xs&logo=safari&logoColor=white&valueColor=white" width="10%" height="32" alt="Safariの読み取りを許可する"></a>
-    <a href="docs/guide/chrome_ja.md"><img src="https://shieldcn.dev/badge/Chrome%20134%2B-f2a11c.svg?size=xs&logo=googlechrome" width="16%" height="32" alt="Chrome 134以降と接続する"></a>
+    <a href="docs/start_ja.md#chrome拡張機能を読み込む"><img src="https://shieldcn.dev/badge/Chrome%20134%2B-f2a11c.svg?size=xs&logo=googlechrome" width="16%" height="32" alt="Chrome 134以降と接続する"></a>
     <a href="https://github.com/sponsors/mjun0812"><img src="https://shieldcn.dev/badge/Sponsor-ea4aaa.svg?size=xs&logo=githubsponsors&logoColor=white" width="12%" height="32" alt="GitHub Sponsors"></a>
   </p>
 
@@ -63,7 +63,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 ## 最初の設定
 
 1. [Safariの読み取りを許可します](docs/start_ja.md#safariの読み取りを許可する)。アプリを開き、フルディスクアクセスでBookmarkBridgeをオンにします。
-2. [Chromeと接続します](docs/guide/chrome_ja.md)。同期するプロファイルの`chrome://extensions`から`ChromeExtension`フォルダを読み込みます。
+2. [Chromeと接続します](docs/start_ja.md#chrome拡張機能を読み込む)。同期するプロファイルの`chrome://extensions`から`ChromeExtension`フォルダを読み込みます。
 3. [最初の同期](docs/guide/first-sync_ja.md)で両方のブラウザへの変更を確認します。「同期を開始」を押すまで、同期による書き込みはありません。
 
 ## 基本の使い方

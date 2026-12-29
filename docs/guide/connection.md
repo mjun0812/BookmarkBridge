@@ -3,7 +3,7 @@
 [日本語](connection_ja.md)
 
 This page documents how BookmarkBridge communicates with the Chrome extension, detects profiles, and stores local data.
-For setup instructions, see [Connect Chrome](chrome.md). If Chrome does not connect, see [When sync stops](troubleshooting.md).
+For setup instructions, see [Install and setup](../start.md#load-the-chrome-extension). If Chrome does not connect, see [When sync stops](troubleshooting.md).
 
 The following diagram shows how each component and local storage location connects on your Mac.
 
@@ -41,6 +41,29 @@ BookmarkBridge reads profile names from `~/Library/Application Support/Google/Ch
 To pair with the chosen profile’s extension, BookmarkBridge opens a pairing page in that profile with a one-time token. Only that profile’s extension receives the token and returns it with its installation ID. BookmarkBridge saves the profile and installation ID pair as the Chrome connection across restarts.
 
 Messages from any other extension installation are ignored and not recorded in **History**. The popup in non-selected profiles indicates that the profile is not selected for sync.
+
+## Change the synced profile
+
+When two or more profiles have the extension loaded, click **Sync This Profile** next to the profile you want under **Needs Your Attention** on **Sync** or under **Chrome Connection** on **Settings**.
+
+The list shows the profile names configured in Chrome. If two profiles share the same name, BookmarkBridge appends the directory name to distinguish them.
+Switching to another profile after connecting opens a confirmation dialog. BookmarkBridge starts a new first sync for that profile and does not carry over exclusion rules.
+You cannot switch profiles while an approved sync is waiting or while a sync is running.
+
+## When the connected profile is closed
+
+The Chrome extension only runs while its profile is open in Chrome.
+If another profile contacts the app while the synced profile is silent, or if the chosen profile was removed from Chrome, **Needs Your Attention** shows **No response from the synced profile’s extension**.
+
+BookmarkBridge does not switch to another profile automatically and does not change the menu bar icon. Opening the synced profile in Chrome clears the notice.
+
+## After reinstalling the extension
+
+If BookmarkBridge launches while the extension is missing from all Chrome profiles, it shows a warning in the menu bar and automatically opens **Sync** to guide you through reinstalling the extension.
+
+If you reinstall the extension or recreate the Chrome profile, click **Reconnect** under **Needs Your Attention** or under **Chrome Connection** on **Settings**.
+If it reconnects to the same extension installation, sync continues as before. If it connects to a new installation, BookmarkBridge starts a new first sync with no exclusion rules.
+**Chrome Connection** shows which result occurred in a single line.
 
 ## Data storage
 

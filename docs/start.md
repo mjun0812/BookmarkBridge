@@ -1,9 +1,10 @@
-# Install
+# Install and setup
 
 [日本語](start_ja.md)
 
 BookmarkBridge requires macOS 14 or later and Google Chrome 134 or later.
-If you have already installed the app, jump to [Allow Safari access](#allow-safari-access), [Connect Chrome](guide/chrome.md), or [Update and uninstall](guide/update.md).
+After installing the app, grant Safari access and connect the Chrome extension to proceed to your first sync.
+If you have already installed the app, jump to [Allow Safari access](#allow-safari-access), [Load the Chrome extension](#load-the-chrome-extension), or [Update and uninstall](guide/update.md).
 
 ## Install with Homebrew
 
@@ -29,7 +30,7 @@ To review the script before running it or install a specific version, see [Insta
 ## Allow Safari access
 
 Grant BookmarkBridge Full Disk Access so it can read Safari bookmarks.
-If the Safari item count already appears, continue to [Connect Chrome](guide/chrome.md).
+If the Safari item count already appears, continue to [Load the Chrome extension](#load-the-chrome-extension).
 
 The following diagram shows how to turn on BookmarkBridge under Full Disk Access in System Settings.
 
@@ -43,7 +44,34 @@ The following diagram shows how to turn on BookmarkBridge under Full Disk Access
 If the prompt does not close after granting access, click **Relaunch BookmarkBridge**.
 If Safari cannot be read after updating the app, [grant Full Disk Access again](guide/update.md#re-grant-access-and-reload-the-extension).
 
-Once Safari is readable, continue to [Connect Chrome](guide/chrome.md).
+## Load the Chrome extension
+
+BookmarkBridge syncs one Chrome profile at a time.
+Turn on Developer mode at `chrome://extensions` in Chrome and load the extension folder.
+
+![Turning on Developer mode and loading ChromeExtension on chrome://extensions](assets/chrome-extensions.svg)
+
+1. Open the Chrome profile you want to sync and navigate to `chrome://extensions`.
+2. Turn on **Developer mode**.
+3. Click **Load unpacked** and choose the folder for your installation method.
+
+| Installation method | Folder to load |
+| --- | --- |
+| Homebrew | Run `brew --prefix` in Terminal, then open `share` → `bookmarkbridge` → `ChromeExtension` |
+| Install script | From your home folder, open `Applications` → `BookmarkBridge` → `ChromeExtension` |
+| Built from source | `chrome/extension/` in the repository |
+
+If BookmarkBridge displays the `ChromeExtension` folder in its setup guide, you can also drag that folder directly onto the Chrome extensions page. Click **Open Chrome and Guide** to copy `chrome://extensions`, bring Chrome to the front, and show a floating callout for each step; the guide closes automatically once the extension is detected.
+
+## Verify the Chrome connection
+
+If **Sync** is not already open, open **BookmarkBridge** from the menu bar.
+If only one profile has the extension loaded, BookmarkBridge connects automatically. A Chrome tab opens briefly and closes during connection.
+
+If more than one profile has the extension loaded, click **Sync This Profile** next to the profile you want under **Needs Your Attention**.
+When **Sync** shows checkmarks and item counts for both Safari and Chrome, continue to [First sync](guide/first-sync.md).
+
+If Chrome does not connect, see [Chrome does not connect](guide/troubleshooting.md#chrome-does-not-connect). For switching profiles, reconnecting, or registration and communication details, see [Chrome connection and data storage](guide/connection.md).
 
 ## Install script options
 

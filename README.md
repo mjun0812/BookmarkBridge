@@ -7,7 +7,7 @@
     <a href="LICENSE"><img src="https://shieldcn.dev/github/license/mjun0812/BookmarkBridge.svg?variant=secondary&size=xs&logo=false" width="12%" height="32" alt="MIT license"></a>
     <a href="#requirements"><img src="https://shieldcn.dev/badge/macOS%2014%2B-000000.svg?size=xs&logo=apple&logoColor=white" width="14%" height="32" alt="macOS 14 or later"></a>
     <a href="docs/start.md#allow-safari-access"><img src="https://shieldcn.dev/badge/Safari-1a5fe0.svg?size=xs&logo=safari&logoColor=white&valueColor=white" width="10%" height="32" alt="Allow Safari access"></a>
-    <a href="docs/guide/chrome.md"><img src="https://shieldcn.dev/badge/Chrome%20134%2B-f2a11c.svg?size=xs&logo=googlechrome" width="16%" height="32" alt="Connect Chrome 134 or later"></a>
+    <a href="docs/start.md#load-the-chrome-extension"><img src="https://shieldcn.dev/badge/Chrome%20134%2B-f2a11c.svg?size=xs&logo=googlechrome" width="16%" height="32" alt="Connect Chrome 134 or later"></a>
     <a href="https://github.com/sponsors/mjun0812"><img src="https://shieldcn.dev/badge/Sponsor-ea4aaa.svg?size=xs&logo=githubsponsors&logoColor=white" width="12%" height="32" alt="GitHub Sponsors"></a>
   </p>
 
@@ -63,7 +63,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 ## Getting started
 
 1. [Allow Safari access](docs/start.md#allow-safari-access). Open the app and turn on Full Disk Access for BookmarkBridge.
-2. [Connect Chrome](docs/guide/chrome.md). Load the `ChromeExtension` folder at `chrome://extensions` in the profile you want to sync.
+2. [Connect Chrome](docs/start.md#load-the-chrome-extension). Load the `ChromeExtension` folder at `chrome://extensions` in the profile you want to sync.
 3. [Review the first sync](docs/guide/first-sync.md). Check the changes planned for both browsers. Sync writes nothing until you click **Start Sync**.
 
 ## Basic use

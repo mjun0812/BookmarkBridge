@@ -17,7 +17,7 @@ diagram:
 features:
   - title: Connect Chrome
     details: Load the extension and choose a Chrome profile to sync.
-    link: ./guide/chrome
+    link: ./start#load-the-chrome-extension
   - title: Exclude from sync
     details: Leave out specific folders, URLs, or domains from sync.
     link: ./guide/exclusions
