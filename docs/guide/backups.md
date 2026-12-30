@@ -19,10 +19,10 @@ The exported folder contains `safari.html` and `chrome.html` with the full bookm
 
 ## Save a manual copy
 
-To save a copy of both browsers at any time, open the **Backups** tab in **History**, check both browsers’ read times and item counts, and click **Save a Copy…**. Before the first sync, you can also click **Save a Copy…** under **Changes to Review** on **Sync**.
+To save a copy of both browsers at any time, open the **Backups** tab in **History**, check both browsers’ read times and item counts, and click **Back Up Now**. Before the first sync, you can also click **Back Up Now** under **Changes to Review** on **Sync**.
 
 Both browsers must be read before saving. If **Check Current Contents** appears while paused, click it first to refresh both browsers.
-Because scheduled Safari reads stop while paused, clicking **Save a Copy…** reads Safari again and cancels if that read fails. Chrome bookmarks use the latest snapshot received from the extension.
+Because scheduled Safari reads stop while paused, clicking **Back Up Now** reads Safari again and cancels if that read fails. Chrome bookmarks use the latest snapshot received from the extension.
 
 BookmarkBridge creates a timestamped folder at the chosen destination and writes `safari.html`, `chrome.html`, `safari.json`, and `chrome.json`, including excluded items. Manual copies do not count toward the automatic backup retention limit.
 

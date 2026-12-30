@@ -61,9 +61,9 @@ Right-clicking a row labeled **Not synced** shows an option to remove each rule 
 
 **Exclude from Sync** is also unavailable for items that cannot be paired in the current sync plan and for items inside them. The menu displays the reason.
 
-## The Sync Scope page
+## Sync Scope and Exclusion Rules on the Sync page
 
-Review exclusion rules and item counts on **Sync Scope** (also accessible via **View Scope** on **Sync**).
+Review and edit exclusion rules and item counts under **Sync Scope**, **Synced Folders**, and **Exclusion Rules** in the lower half of **Sync**.
 
 ![Sync Scope view](../assets/screen-scope-ja.png)
 

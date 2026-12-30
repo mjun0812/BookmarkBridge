@@ -35,7 +35,7 @@ The sections on **Sync** serve the following roles.
 | Needs Your Attention | Connection issues, conflicts, and other items requiring action; hidden when empty |
 | Changes to Review | Planned changes for Safari and Chrome once conflicts and holds are resolved; deletions are marked in red, followed by **Start Sync** or **Approve and Sync** |
 | Changes on Resume | Shown when clicking **Check Current Contents** while paused; read-only preview |
-| Sync Scope | Counts for **Synced**, **Excluded by Rules**, and **Waiting to Pair**, with **View Scope** to open details |
+| Sync Scope | Counts for **Synced**, **Excluded by Rules**, and **Waiting to Pair**, synced folder pairs, **Exclusion Rules**, and **URL or domain** input |
 
 If a user action such as adding an exclusion rule or approving a sync fails, a banner at the top of the window explains why. It clears on the next successful action or when dismissed.
 
@@ -57,16 +57,15 @@ If a user action such as adding an exclusion rule or approving a sync fails, a b
 
 Waiting for Safari to quit does not appear here because it requires no action. If a read fails, earlier sync review notices are cleared so the read error appears first.
 
-Clicking **Choose…**, **Verify…**, **Details…**, or **View Items…** opens a detail sheet. If the plan rebuilds while a sheet is open, it shows **Updating…** and refreshes in place if the item still exists; otherwise, or on a read failure, the sheet closes.
+Clicking **Resolve**, **Resolve All**, **Verify…**, **Details…**, or **View Items…** opens a detail sheet. If the plan rebuilds while a sheet is open, it shows **Updating…** and refreshes in place if the item still exists; otherwise, or on a read failure, the sheet closes.
 
 ## Sidebar views
 
-Switch between five views in the sidebar. **Sync** opens by default.
+Switch between four views in the sidebar. **Sync** opens by default.
 
 | View | Contents and actions |
 | --- | --- |
-| Sync | Current status, browser read statuses, primary actions, **Needs Your Attention**, **Changes to Review**, **Sync Scope** |
-| Sync Scope | Count breakdown, synced folder pairs, Chrome device-only count, **Exclusion Rules**, and **URL or domain** input |
+| Sync | Current status, browser read statuses, primary actions, **Needs Your Attention**, **Changes to Review**, **Sync Scope**, **Synced Folders**, and **Exclusion Rules** |
 | Bookmarks | Side-by-side browser trees, **Differences Only** and **Base** controls, delete, move, create folder, and exclude |
 | History | **Sync Log**, **Browser Changes**, and **Backups** tabs |
 | Settings | **Appearance**, **Chrome Connection**, and **Launch at Login** |
