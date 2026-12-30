@@ -1051,16 +1051,6 @@
         }
       }
     },
-    "Changes won’t apply until you choose Start Sync.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「同期を開始」を押すまで変更は反映されません。"
-          }
-        }
-      }
-    },
     "Changes • Safari: %lld • Chrome: %lld": {
       "localizations": {
         "ja": {
@@ -2827,16 +2817,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "確認が必要なこと"
-          }
-        }
-      }
-    },
-    "Neither browser will change until you approve this sync.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期を承認するまで、どちらのブラウザにも変更を反映しません。"
           }
         }
       }

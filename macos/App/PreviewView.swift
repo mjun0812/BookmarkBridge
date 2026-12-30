@@ -1114,7 +1114,6 @@ private struct SyncPage: View {
         }
         if model.needsSyncReview {
             if let approvalBlocker { return approvalBlocker }
-            if model.applyPlan?.sync?.initial == true { return SyncAttention.firstSync.detail }
             if model.applyPlan?.sync?.safariEdits.isEmpty == false { return String(localized: "Changes to Safari are written while Safari is closed.") }
             return nil
         }
@@ -1138,7 +1137,6 @@ private struct SyncPage: View {
         }
         if preview.hasUnresolvedConflicts { return String(localized: "Choose which version to keep for each conflict.") }
         if !plan.held.isEmpty { return String(localized: "Fix the items in Needs Your Attention to sync.") }
-        if batch.deletes, !model.deletesApproved { return String(localized: "Neither browser will change until you approve this sync.") }
         return nil
     }
 }
@@ -1255,7 +1253,20 @@ private struct AttentionList: View {
 
     var body: some View {
         let items = model.attention.filter { $0.sheet != .contents && $0.sheet != .deletions }
-        if !items.isEmpty {
+        if items.count == 1, case .conflicts = items[0], items[0].title == model.statusLine,
+           let preview = model.applyPlan?.sync?.preview {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Needs Your Attention").font(.title3.weight(.semibold))
+                    Spacer()
+                    action(items[0]).fixedSize()
+                }
+                GroupBox {
+                    conflictList(preview)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if !items.isEmpty {
             TitledSection(title: Text("Needs Your Attention")) {
                 GroupBox {
                     VStack(alignment: .leading, spacing: 0) {
@@ -1293,6 +1304,31 @@ private struct AttentionList: View {
         }
     }
 
+    private func conflictList(_ preview: SyncPreview) -> some View {
+        let counts = preview.pendingConflictCounts
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(counts.enumerated()), id: \.element.kind) { index, entry in
+                if index > 0 { Divider() }
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(entry.kind.dotColor)
+                        .frame(width: 8, height: 8)
+                    Text(entry.kind.shortLabel)
+                    Spacer(minLength: 0)
+                    Text(entry.count, format: .number)
+                        .font(.callout.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 8).padding(.vertical, 2)
+                        .background(.quaternary, in: Capsule())
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @ViewBuilder private func summary(_ item: SyncAttention) -> some View {
         switch item {
         case .uncertainCreate:
@@ -1304,18 +1340,7 @@ private struct AttentionList: View {
             ChromeExtensionSetup(onOpenFloatingGuide: { model.requestChromeExtensionGuide() })
         case .conflicts:
             if let preview = model.applyPlan?.sync?.preview {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 214), spacing: 12)], spacing: 8) {
-                    ForEach(preview.pendingConflictCounts, id: \.kind) { entry in
-                        HStack(spacing: 8) {
-                            Text(entry.kind.shortLabel)
-                            Spacer(minLength: 0)
-                            Text(entry.count, format: .number).monospacedDigit().fontWeight(.semibold)
-                        }
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-                        .accessibilityElement(children: .combine)
-                    }
-                }
+                conflictList(preview)
             }
         case .heldChanges:
             if let plan = model.applyPlan {
@@ -1372,6 +1397,16 @@ private extension SyncConflict.Kind {
         case .order: "Order"
         case .deletion: "Deletion vs. edit"
         case .subtree: "Folder deletion vs. edit inside"
+        }
+    }
+
+    var dotColor: Color {
+        switch self {
+        case .deletion, .subtree: .red
+        case .parent: .purple
+        case .order: .teal
+        case .title: .orange
+        case .url: .blue
         }
     }
 }

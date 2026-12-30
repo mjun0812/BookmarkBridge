@@ -144,8 +144,7 @@ enum SyncAttention: Equatable {
                 .compactMap { $0 }.joined(separator: " ")
         case .uncertainCreate: nil
         case .chromeRootsChanged: String(localized: "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Choose Start a New First Sync to start again from a first sync.")
-        case .firstSync: String(localized: "Changes won’t apply until you choose Start Sync.")
-        case .conflicts, .heldChanges, .deletions, .reviewChanges: nil
+        case .firstSync, .conflicts, .heldChanges, .deletions, .reviewChanges: nil
         }
     }
 }

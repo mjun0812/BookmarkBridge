@@ -40,7 +40,7 @@
     "message": "Checking sync…"
   },
   "readAccepted": {
-    "message": "Items received by the app: $value$. Bookmarks were preserved.",
+    "message": "Items received by the app: $value$.",
     "placeholders": {
       "value": {
         "content": "$1"
