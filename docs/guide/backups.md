@@ -3,30 +3,33 @@
 [日本語](backups_ja.md)
 
 BookmarkBridge automatically backs up all bookmarks from both browsers before writing changes.
-You can also save a manual copy at any time and restore bookmarks into your browser from the exported HTML files.
+You can also save manual backups inside the app, inspect their contents from the backup list, and apply them directly.
 
-## Export an automatic pre-sync backup
+## Inspect and apply from the backup list
 
-To revert to an earlier state, choose an automatic backup by timestamp and export it.
+Manual backups and automatic pre-sync backups appear together in newest-first order under **Backups** in **History**.
 
 ![Backups tab in History](../assets/screen-backups-ja.png)
 
-1. Open **History**, switch to the **Backups** tab, and open **Automatic Backups Before Sync**.
-2. Check the pre-sync read time and list of changes.
-3. Click **Export Backup** and choose a destination folder.
+1. Open **History**, switch to **Backups**, and select a backup from the list.
+2. Switch between the **Safari** and **Chrome** tabs to inspect the bookmark tree at that point in time.
+3. Click **Apply This Backup** to review the planned changes against your current bookmarks.
+4. Confirm the changes and click **Apply Now**.
 
-The exported folder contains `safari.html` and `chrome.html` with the full bookmark trees, along with `safari.json`, `chrome.json`, and the sync journal `journal.json`. Backups include bookmark titles and URLs.
+BookmarkBridge automatically saves a backup of your current bookmarks before applying, so you can always go back. Restoring updates synced folders and leaves excluded items untouched.
+
+To save a copy as files on disk, open a backup and click **Export**. The exported folder contains `safari.html` and `chrome.html` with the full bookmark trees, along with `safari.json` and `chrome.json` (plus `journal.json` for pre-sync backups).
 
 ## Save a manual copy
 
-To save a copy of both browsers at any time, open the **Backups** tab in **History**, check both browsers’ read times and item counts, and click **Back Up Now**. Before the first sync, you can also click **Back Up Now** under **Changes to Review** on **Sync**.
+To save a backup of both browsers at any time, open **Backups** in **History** and click **Back Up Now**. Before the first sync, you can also click **Back Up Now** under **Changes to Review** on **Sync**.
+
+Backups are stored automatically inside the app and appear immediately at the top of the backup list. You can delete manual backups you no longer need from their detail sheet.
 
 Both browsers must be read before saving. If **Check Current Contents** appears while paused, click it first to refresh both browsers.
 Because scheduled Safari reads stop while paused, clicking **Back Up Now** reads Safari again and cancels if that read fails. Chrome bookmarks use the latest snapshot received from the extension.
 
-BookmarkBridge creates a timestamped folder at the chosen destination and writes `safari.html`, `chrome.html`, `safari.json`, and `chrome.json`, including excluded items. Manual copies do not count toward the automatic backup retention limit.
-
-## Restore from a backup
+## Manual restore from exported HTML
 
 Browser import adds items alongside existing bookmarks. Pause sync before importing so duplicates or unintended deletions do not propagate to the other browser.
 

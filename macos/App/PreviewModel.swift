@@ -512,6 +512,8 @@ final class PreviewModel: ObservableObject {
     /// The Safari edit waiting for Safari to quit. Only one at a time, and none survives a relaunch.
     @Published private(set) var waitingSafariEdit: WaitingSafariEdit?
     @Published private(set) var paused: Bool
+    @Published private(set) var backups: [BackupRecord] = []
+    @Published private(set) var lastManualBackupSavedAt: Date?
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published var loginError: String?
     /// The access guide window is open while this is true; closing the window sets it back to false.
@@ -1775,6 +1777,7 @@ final class PreviewModel: ObservableObject {
                 syncedChromeRoots = state.syncedChromeRoots
                 reviewRequired = state.reviewRequired
                 applyHistory = state.history
+                backups = try await applyCoordinator?.backups() ?? []
             }
         } catch {
             syncEvents?.record(.error(.history, SyncLogReason(error)))
@@ -2021,8 +2024,20 @@ final class PreviewModel: ObservableObject {
     }
 
     func saveCopy() async {
-        guard let backup = await prepareLatestBackup() else { return }
-        await exportBackup(backup)
+        guard let actor = applyCoordinator else { return }
+        if paused {
+            guard !busyApplying else { return }
+            await refreshSafari()
+        }
+        guard hasFreshReads, let safari = safari.observation?.current, let chrome = chrome.observation?.current else { return }
+        do {
+            let record = try await actor.saveManualBackup(safari: safari, chrome: chrome)
+            lastManualBackupSavedAt = record.createdAt
+            backups = try await actor.backups()
+            actionError = nil
+        } catch {
+            actionError = error.localizedDescription
+        }
     }
 
     /// While paused, Chrome keeps reporting but Safari has no scheduled reads. Refresh it before freezing the pair for the save panel.
@@ -2035,6 +2050,77 @@ final class PreviewModel: ObservableObject {
         return .latest(safari: safari, chrome: chrome)
     }
 
+    func loadBackup(_ record: BackupRecord) async -> BackupSnapshotPair? {
+        guard let actor = applyCoordinator else { return nil }
+        do {
+            actionError = nil
+            return try await actor.loadBackup(record.id, origin: record.origin)
+        } catch {
+            actionError = error.localizedDescription
+            return nil
+        }
+    }
+
+    func deleteBackup(_ record: BackupRecord) async {
+        guard record.origin == .manual, let actor = applyCoordinator else { return }
+        do {
+            try await actor.deleteManualBackup(record.id)
+            backups = try await actor.backups()
+            actionError = nil
+        } catch {
+            actionError = error.localizedDescription
+        }
+    }
+
+    var restoreBlocker: String? {
+        guard applyCoordinator != nil else { return String(localized: "The app’s storage could not be opened.") }
+        if paused { return String(localized: "Resume sync to apply a backup.") }
+        if approvedRun != nil { return String(localized: "Finish or cancel the active sync before applying a backup.") }
+        if chromeEdit != nil || waitingSafariEdit != nil {
+            return String(localized: "Finish or cancel pending changes before applying a backup.")
+        }
+        if !hasFreshReads || chromeConnection == nil {
+            return String(localized: "Read both browsers before applying a backup.")
+        }
+        if let issue = syncRootIssue { return issue }
+        if !syncScopeMatches {
+            return String(localized: "The first sync for these browsers is not ready yet. Check the Sync page.")
+        }
+        return nil
+    }
+
+    func previewRestore(from record: BackupRecord, source: BrowserSource) async throws -> ApplyPlan {
+        guard let actor = applyCoordinator, let installationID = chromeConnection?.installationID,
+              let safari = safari.observation?.current, let chrome = chrome.observation?.current else {
+            throw ApplyError.stopped(restoreBlocker ?? String(localized: "Read both browsers before applying a backup."))
+        }
+        return try await actor.previewRestore(backupID: record.id, origin: record.origin, source: source,
+                                              safari: safari, chrome: chrome, installationID: installationID)
+    }
+
+    func approveRestore(_ plan: ApplyPlan) async -> Bool {
+        guard restoreBlocker == nil, !busyApplying, let actor = applyCoordinator else { return false }
+        busyApplying = true
+        defer { busyApplying = false; settleSheet() }
+        do {
+            try await actor.approveSync(plan, largeApproved: true, deletesApproved: true)
+            deletesApproved = false
+            contentsChangedSinceReview = false
+            clearSyncContents()
+            conflictChoices = [:]
+            pollStatus = .waitingForChrome
+            actionError = nil
+            await restoreApplyState()
+            page = .sync
+            requestChromeCheck()
+            return true
+        } catch {
+            syncEvents?.record(.error(.approval, SyncLogReason(error)), planID: plan.id)
+            actionError = error.localizedDescription
+            return false
+        }
+    }
+
     func exportBackup(_ backup: BookmarkBackup) async {
         guard let actor = applyCoordinator else { return }
         let panel = NSOpenPanel()
@@ -2043,7 +2129,7 @@ final class PreviewModel: ObservableObject {
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         switch backup {
-        case .latest: panel.message = String(localized: "Choose where to save the latest bookmarks read from both browsers.")
+        case .latest, .manual: panel.message = String(localized: "Choose where to save the backup of both browsers’ bookmarks.")
         case .beforeSync: panel.message = String(localized: "Choose where to save the backup of both browsers’ bookmarks and the record of this sync.")
         }
         guard await panel.begin() == .OK, let parent = panel.url else { return }

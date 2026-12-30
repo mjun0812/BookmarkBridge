@@ -3724,6 +3724,76 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    func testManualBackupSavesInStoreListsWithAutomaticBackupsAndDeletes() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
+        XCTAssertEqual(model.backups.count, 1)
+        XCTAssertEqual(model.backups.first?.origin, .beforeSync)
+
+        await model.saveCopy()
+        XCTAssertNotNil(model.lastManualBackupSavedAt)
+        XCTAssertEqual(model.backups.count, 2)
+        let manual = try XCTUnwrap(model.backups.first)
+        XCTAssertEqual(manual.origin, .manual)
+        XCTAssertEqual(model.backups.last?.origin, .beforeSync)
+
+        let loadedValue = await model.loadBackup(manual)
+        let loaded = try XCTUnwrap(loadedValue)
+        XCTAssertEqual(loaded.safari.nodes.count, manual.safariCount)
+        XCTAssertEqual(loaded.chrome.nodes.count, manual.chromeCount)
+
+        let exported = try store().exportBackup(.manual(manual.id), to: directory)
+        XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: exported.path)),
+                       ["safari.html", "chrome.html", "safari.json", "chrome.json"])
+
+        await model.deleteBackup(manual)
+        XCTAssertEqual(model.backups.count, 1)
+        XCTAssertEqual(model.backups.first?.origin, .beforeSync)
+    }
+
+    @MainActor
+    func testRestoreFromBackupPreviewsDiffAndAppliesSafely() async throws {
+        let initialSafari = try safariSample(menu: [safariLeaf("orig", "Original", "https://original.test/")])
+        let initialChrome = try chromeSample(other: [chromeLeaf("80", "Original", "https://original.test/")])
+        let (model, input, _) = try syncModel(safari: initialSafari)
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: initialChrome, installationID: identity)
+
+        await model.saveCopy()
+        let backup = try XCTUnwrap(model.backups.first { $0.origin == .manual })
+
+        // No differences when restoring the current state.
+        let noopPlan = try await model.previewRestore(from: backup, source: .safari)
+        XCTAssertTrue(try XCTUnwrap(noopPlan.sync?.safariEdits).isEmpty)
+        XCTAssertTrue(try XCTUnwrap(noopPlan.sync?.chromeEdits).isEmpty)
+
+        // Mutate both browsers after taking the backup.
+        try safariSample(menu: [safariLeaf("changed", "Changed", "https://changed.test/")]).write(to: input)
+        await model.refreshSafari()
+        let changedChrome = try chromeSample(other: [chromeLeaf("90", "Changed", "https://changed.test/")])
+        _ = try await sendChrome(changedChrome, to: model, installationID: identity)
+        await model.syncContentsSettled()
+
+        let restorePlan = try await model.previewRestore(from: backup, source: .safari)
+        XCTAssertTrue(restorePlan.held.isEmpty)
+        let batch = try XCTUnwrap(restorePlan.sync)
+        XCTAssertTrue(batch.safariEdits.contains { $0.kind == .added && $0.after?.url == "https://original.test/" })
+        XCTAssertTrue(batch.safariEdits.contains { $0.kind == .deleted && $0.before?.url == "https://changed.test/" })
+        XCTAssertTrue(batch.chromeEdits.contains { $0.kind == .added && $0.after?.url == "https://original.test/" })
+        XCTAssertTrue(batch.chromeEdits.contains { $0.kind == .deleted && $0.before?.url == "https://changed.test/" })
+
+        let countBeforeApply = model.backups.count
+        model.page = .history
+        let approved = await model.approveRestore(restorePlan)
+        XCTAssertTrue(approved)
+        XCTAssertEqual(model.page, .sync)
+        XCTAssertNotNil(model.approvedRun)
+        // Approving a restore saves a pre-sync automatic backup of the current state.
+        XCTAssertEqual(model.backups.count, countBeforeApply + 1)
+    }
+
+    @MainActor
     func testPausedContentsAreBuiltOnRequestWithRecoveryIDsAndNoApproval() async throws {
         let (model, _, _) = try syncModel(safari: safariSample())
         let identity = UUID()

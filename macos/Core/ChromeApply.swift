@@ -161,9 +161,30 @@ extension SyncRoot {
     }
 }
 
+enum BackupOrigin: String, Codable, Hashable, Sendable {
+    case manual
+    case beforeSync
+}
+
+struct BackupRecord: Identifiable, Sendable {
+    let id: UUID
+    let origin: BackupOrigin
+    let createdAt: Date
+    let safariCount: Int
+    let chromeCount: Int
+    let scope: SyncScope?
+}
+
+struct BackupSnapshotPair: Sendable {
+    let record: BackupRecord
+    let safari: BrowserSnapshot
+    let chrome: BrowserSnapshot
+}
+
 enum BookmarkBackup: Sendable {
     case latest(safari: BrowserSnapshot, chrome: BrowserSnapshot)
     case beforeSync(UUID)
+    case manual(UUID)
 }
 
 extension SnapshotStore {
@@ -176,6 +197,14 @@ extension SnapshotStore {
                 CREATE TABLE IF NOT EXISTS sync_completions (scope TEXT PRIMARY KEY, completedAt DATETIME NOT NULL);
                 CREATE TABLE IF NOT EXISTS apply_runs (id TEXT PRIMARY KEY, status TEXT NOT NULL, payload BLOB NOT NULL);
                 CREATE TABLE IF NOT EXISTS apply_backups (runID TEXT PRIMARY KEY, safari BLOB NOT NULL, chrome BLOB NOT NULL);
+                CREATE TABLE IF NOT EXISTS manual_backups (
+                    id TEXT PRIMARY KEY,
+                    createdAt REAL NOT NULL,
+                    safariCount INTEGER NOT NULL,
+                    chromeCount INTEGER NOT NULL,
+                    safari BLOB NOT NULL,
+                    chrome BLOB NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS sync_review_required (scope TEXT PRIMARY KEY);
                 """)
         }
@@ -280,6 +309,89 @@ extension SnapshotStore {
         }
     }
 
+    func saveManualBackup(safari: BrowserSnapshot, chrome: BrowserSnapshot, createdAt: Date = Date()) throws -> BackupRecord {
+        try prepareApplyStorage()
+        let record = BackupRecord(id: UUID(), origin: .manual, createdAt: createdAt,
+                                  safariCount: safari.nodes.count, chromeCount: chrome.nodes.count, scope: nil)
+        try database.write { db in
+            try db.execute(sql: "INSERT INTO manual_backups VALUES (?, ?, ?, ?, ?, ?)",
+                           arguments: [record.id.uuidString, createdAt.timeIntervalSinceReferenceDate,
+                                       record.safariCount, record.chromeCount,
+                                       try JSONEncoder().encode(safari), try JSONEncoder().encode(chrome)])
+        }
+        return record
+    }
+
+    func deleteManualBackup(_ id: UUID) throws {
+        try prepareApplyStorage()
+        try database.write { db in
+            try db.execute(sql: "DELETE FROM manual_backups WHERE id = ?", arguments: [id.uuidString])
+        }
+    }
+
+    func backups() throws -> [BackupRecord] {
+        try prepareApplyStorage()
+        return try database.read { db in
+            let manual = try Row.fetchAll(db, sql: """
+                SELECT id, createdAt, safariCount, chromeCount FROM manual_backups ORDER BY createdAt DESC
+                """).compactMap { row -> BackupRecord? in
+                guard let id = UUID(uuidString: row["id"] as String) else { return nil }
+                return BackupRecord(id: id, origin: .manual,
+                                    createdAt: Date(timeIntervalSinceReferenceDate: row["createdAt"] as Double),
+                                    safariCount: row["safariCount"] as Int, chromeCount: row["chromeCount"] as Int, scope: nil)
+            }
+            let automatic = try Row.fetchAll(db, sql: """
+                SELECT apply_backups.runID, apply_backups.safari, apply_backups.chrome, apply_runs.payload
+                FROM apply_backups JOIN apply_runs ON apply_backups.runID = apply_runs.id
+                ORDER BY apply_runs.rowid DESC
+                """).compactMap { row -> BackupRecord? in
+                guard let id = UUID(uuidString: row["runID"] as String) else { return nil }
+                let run = try JSONDecoder().decode(ApplyPlan.self, from: row["payload"] as Data)
+                let safari = try JSONDecoder().decode(BrowserSnapshot.self, from: row["safari"] as Data)
+                let chrome = try JSONDecoder().decode(BrowserSnapshot.self, from: row["chrome"] as Data)
+                let date = run.backupObservedAt ?? max(safari.observedAt, chrome.observedAt)
+                return BackupRecord(id: id, origin: .beforeSync, createdAt: date,
+                                    safariCount: safari.nodes.count, chromeCount: chrome.nodes.count, scope: run.scope)
+            }
+            return (manual + automatic).sorted { $0.createdAt > $1.createdAt }
+        }
+    }
+
+    func loadBackup(_ id: UUID, origin: BackupOrigin) throws -> BackupSnapshotPair {
+        try prepareApplyStorage()
+        return try database.read { db in
+            switch origin {
+            case .manual:
+                guard let row = try Row.fetchOne(db, sql: """
+                    SELECT createdAt, safariCount, chromeCount, safari, chrome FROM manual_backups WHERE id = ?
+                    """, arguments: [id.uuidString]) else {
+                    throw ApplyError.stopped(String(localized: "The backup could not be found."))
+                }
+                let safari = try JSONDecoder().decode(BrowserSnapshot.self, from: row["safari"] as Data)
+                let chrome = try JSONDecoder().decode(BrowserSnapshot.self, from: row["chrome"] as Data)
+                let record = BackupRecord(id: id, origin: .manual,
+                                          createdAt: Date(timeIntervalSinceReferenceDate: row["createdAt"] as Double),
+                                          safariCount: row["safariCount"] as Int, chromeCount: row["chromeCount"] as Int, scope: nil)
+                return BackupSnapshotPair(record: record, safari: safari, chrome: chrome)
+            case .beforeSync:
+                guard let row = try Row.fetchOne(db, sql: """
+                    SELECT apply_backups.safari, apply_backups.chrome, apply_runs.payload
+                    FROM apply_backups JOIN apply_runs ON apply_backups.runID = apply_runs.id
+                    WHERE apply_backups.runID = ?
+                    """, arguments: [id.uuidString]) else {
+                    throw ApplyError.stopped(String(localized: "The backup could not be found."))
+                }
+                let run = try JSONDecoder().decode(ApplyPlan.self, from: row["payload"] as Data)
+                let safari = try JSONDecoder().decode(BrowserSnapshot.self, from: row["safari"] as Data)
+                let chrome = try JSONDecoder().decode(BrowserSnapshot.self, from: row["chrome"] as Data)
+                let date = run.backupObservedAt ?? max(safari.observedAt, chrome.observedAt)
+                let record = BackupRecord(id: id, origin: .beforeSync, createdAt: date,
+                                          safariCount: safari.nodes.count, chromeCount: chrome.nodes.count, scope: run.scope)
+                return BackupSnapshotPair(record: record, safari: safari, chrome: chrome)
+            }
+        }
+    }
+
     func exportBackup(_ backup: BookmarkBackup, to parent: URL) throws -> URL {
         let safari: BrowserSnapshot
         let chrome: BrowserSnapshot
@@ -297,6 +409,10 @@ extension SnapshotStore {
                 return (try JSONDecoder().decode(BrowserSnapshot.self, from: row["safari"] as Data),
                         try JSONDecoder().decode(BrowserSnapshot.self, from: row["chrome"] as Data), row["payload"] as Data)
             }
+        case .manual(let id):
+            let loaded = try loadBackup(id, origin: .manual)
+            safari = loaded.safari
+            chrome = loaded.chrome
         }
         files["safari.html"] = Data(backupHTML(safari).utf8)
         files["chrome.html"] = Data(backupHTML(chrome).utf8)
@@ -399,6 +515,22 @@ extension SyncCoordinator {
 
     func exportBackup(_ backup: BookmarkBackup, to parent: URL) throws -> URL {
         try store.exportBackup(backup, to: parent)
+    }
+
+    func backups() throws -> [BackupRecord] {
+        try store.backups()
+    }
+
+    func saveManualBackup(safari: BrowserSnapshot, chrome: BrowserSnapshot) throws -> BackupRecord {
+        try store.saveManualBackup(safari: safari, chrome: chrome)
+    }
+
+    func deleteManualBackup(_ id: UUID) throws {
+        try store.deleteManualBackup(id)
+    }
+
+    func loadBackup(_ id: UUID, origin: BackupOrigin) throws -> BackupSnapshotPair {
+        try store.loadBackup(id, origin: origin)
     }
 
     /// A sync approved for another connection can be cancelled even while its write result awaits verification:
