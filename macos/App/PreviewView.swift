@@ -7,6 +7,7 @@ private extension WindowPage {
         case .sync: "Sync"
         case .bookmarks: "Bookmarks"
         case .history: "History"
+        case .backups: "Backups"
         case .settings: "Settings"
         }
     }
@@ -16,6 +17,7 @@ private extension WindowPage {
         case .sync: "arrow.triangle.2.circlepath"
         case .bookmarks: "book"
         case .history: "clock"
+        case .backups: "archivebox"
         case .settings: "gearshape"
         }
     }
@@ -53,6 +55,7 @@ struct PreviewView: View {
                 case .sync: SyncPage(model: model)
                 case .bookmarks: BookmarksPage(model: model, differencesOnly: $differencesOnly, base: $base)
                 case .history: HistoryPage(model: model)
+                case .backups: BackupsPage(model: model)
                 case .settings: SettingsPage(model: model, appearance: $appearance)
                 }
             }
@@ -575,17 +578,13 @@ private struct HistoryPage: View {
     /// The sync whose record is open in a sheet. Kept here rather than on its row, which the lazy list may drop.
     @State private var shownSync: UUID?
 
-    private enum Tab { case syncLog, browserChanges, backups }
+    private enum Tab { case syncLog, browserChanges }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 switch tab {
                 case .syncLog: list
-                case .backups:
-                    latestBookmarks
-                    recovery
-                    automaticBackups
                 case .browserChanges:
                     HStack(alignment: .top, spacing: 24) {
                         ChangesPane(source: .safari, state: model.safari)
@@ -600,7 +599,6 @@ private struct HistoryPage: View {
                 Picker("History", selection: $tab) {
                     Text("Sync Log").tag(Tab.syncLog)
                     Text("Browser Changes").tag(Tab.browserChanges)
-                    Text("Backups").tag(Tab.backups)
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -609,7 +607,7 @@ private struct HistoryPage: View {
         }
         .sheet(isPresented: Binding(get: { shownSync != nil }, set: { if !$0 { shownSync = nil } })) {
             if let shownSync {
-                SyncHistorySheet(model: model, planID: shownSync, entries: entries ?? []) { self.shownSync = nil }
+                SyncHistorySheet(model: model, planID: shownSync) { self.shownSync = nil }
             }
         }
         // The log keeps loading on every tab, so switching back shows it without waiting.
@@ -620,111 +618,6 @@ private struct HistoryPage: View {
                 for try await value in log.updates() { entries = value }
             } catch {
                 if !Task.isCancelled { loadFailed = true }
-            }
-        }
-    }
-
-    private var latestBookmarks: some View {
-        TitledSection(title: Text("Latest Bookmarks")) {
-            SurfaceCard {
-                InteractiveRow(verticalPadding: 12, horizontalPadding: 14) {
-                    HStack(spacing: 14) {
-                        Image(systemName: "square.and.arrow.down").font(.title3).foregroundStyle(Color.accentColor)
-                        VStack(alignment: .leading, spacing: 4) {
-                            if model.hasFreshReads {
-                                Text("Saves all bookmarks from both browsers, including exclusions.")
-                            } else if model.pausedContentsWaitForChrome {
-                                Text("Waiting for Chrome’s next read, within about 2 minutes.")
-                            } else {
-                                Text("Read both browsers to save a copy.")
-                            }
-                            HStack(spacing: 16) {
-                                Text(verbatim: "Safari  \(model.safari.summary)")
-                                Text(verbatim: "Chrome  \(model.chrome.summary)")
-                            }.font(.callout).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if model.hasFreshReads {
-                            Button("Back Up Now") { Task { await model.saveCopy() } }
-                                .buttonStyle(.linearPrimary)
-                                .disabled(model.paused && model.busyApplying)
-                        } else if model.paused {
-                            Button("Check Current Contents") { Task { await model.checkContentsWhilePaused() } }
-                                .buttonStyle(.linearSecondary)
-                                .disabled(model.busyApplying || model.safari.phase == .loading)
-                        } else {
-                            Button("Go to Sync") { model.page = .sync }
-                                .buttonStyle(.linearSecondary)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private var recovery: some View {
-        TitledSection(title: Text("Restore Bookmarks")) {
-            SurfaceCard {
-                VStack(alignment: .leading, spacing: 10) {
-                    if model.approvedRun != nil || model.chromeEdit != nil || model.waitingSafariEdit != nil {
-                        Text("Finish or cancel pending changes before importing a backup.").foregroundStyle(.orange)
-                        if model.waitingSafariEdit != nil || model.chromeEdit != nil {
-                            Button("Bookmarks") { model.page = .bookmarks }
-                                .buttonStyle(.linearSecondary)
-                        } else {
-                            Button("Go to Sync") { model.page = .sync }
-                                .buttonStyle(.linearSecondary)
-                        }
-                    } else {
-                        if model.syncStarted && !model.paused {
-                            Button("Pause Sync") { Task { await model.setSyncOn(false) } }
-                                .buttonStyle(.linearSecondary)
-                                .disabled(!model.canToggleSync)
-                        } else if model.paused {
-                            Label("Sync is paused", systemImage: "pause.circle")
-                                .foregroundStyle(.secondary)
-                        }
-                        Text("Turn sync off. Importing safari.html in Safari or chrome.html in Chrome adds bookmarks. Remove duplicates before resuming.")
-                            .foregroundStyle(.secondary)
-                        if model.paused {
-                            Button("Review Before Resuming") { Task { await model.reviewAfterImport() } }
-                                .buttonStyle(.linearPrimary)
-                                .disabled(model.busyApplying || model.safari.phase == .loading)
-                        }
-                    }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
-            }
-        }
-    }
-
-    private var automaticBackups: some View {
-        TitledSection(title: Text("Automatic Backups Before Sync")) {
-            let runs = model.applyHistory.compactMap { run in run.backupObservedAt.map { (run: run, date: $0) } }
-            if runs.isEmpty {
-                Text("No automatic backups yet.").foregroundStyle(.secondary)
-            } else {
-                Text("Normally up to 30 backups and 100 MiB of snapshots. Records of unresolved changes are kept.")
-                    .font(.callout).foregroundStyle(.secondary)
-                SurfaceCard {
-                    VStack(spacing: 0) {
-                        ForEach(runs, id: \.run.id) { run, date in
-                            if run.id != runs.first?.run.id { HairlineDivider() }
-                            InteractiveRow {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
-                                    Text(date, format: .dateTime.year().month().day().hour().minute().second()).monospacedDigit()
-                                    if model.chromeConnection?.owns(run.scope) != true {
-                                        Text("Different Chrome connection").foregroundStyle(.secondary)
-                                    }
-                                    Spacer()
-                                    Button("Show Details…") { shownSync = run.id }.buttonStyle(.linearGhost)
-                                    Button("Export Backup") { Task { await model.exportBackup(.beforeSync(run.id)) } }
-                                        .buttonStyle(.linearSmallSecondary)
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
     }
@@ -853,13 +746,13 @@ private struct SyncHistoryRowView: View {
     }
 }
 
-/// The record of one sync, opened from its row. It looks the sync up each time, so a sync still waiting shows its latest
-/// steps, and the sheet stays empty rather than stale if the record is pruned meanwhile.
+/// The record of one sync, opened from its row or from the backup made before it. It looks the sync up each time, so a sync
+/// still waiting shows its latest steps, and the sheet stays empty rather than stale if the record is pruned meanwhile.
 private struct SyncHistorySheet: View {
     @ObservedObject var model: PreviewModel
     let planID: UUID
-    let entries: [SyncLogEntry]
     let close: () -> Void
+    @State private var entries: [SyncLogEntry] = []
 
     var body: some View {
         let run = model.applyHistory.first { $0.id == planID }
@@ -886,6 +779,14 @@ private struct SyncHistorySheet: View {
             .padding(16)
         }
         .frame(minWidth: 620, idealWidth: 760, minHeight: 360, idealHeight: 560)
+        .task {
+            guard let log = model.syncEvents else { return }
+            do {
+                for try await value in log.updates() { entries = value }
+            } catch {
+                // The record still shows from the saved plan, only without its steps.
+            }
+        }
     }
 
     private func record(_ run: ApplyPlan, events: [SyncLogEntry]) -> some View {
@@ -936,6 +837,350 @@ private struct SyncHistorySheet: View {
                 Text("Before apply  \(backup.formatted(date: .numeric, time: .standard))").font(.caption)
             }
             Text("Plan ID  \(run.id.uuidString)").font(.caption).textSelection(.enabled)
+        }
+    }
+}
+
+private struct BackupsPage: View {
+    @ObservedObject var model: PreviewModel
+    @State private var shownBackup: BackupRecord?
+    /// The sync whose record is open, chosen from the backup made before it.
+    @State private var shownSync: UUID?
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                latestBookmarks
+                backupList
+            }
+            .padding(24)
+        }
+        .sheet(item: $shownBackup) { backup in
+            BackupDetailSheet(model: model, record: backup, onOpenSyncRecord: { planID in
+                shownBackup = nil
+                shownSync = planID
+            }, onDismiss: {
+                shownBackup = nil
+            })
+        }
+        .sheet(isPresented: Binding(get: { shownSync != nil }, set: { if !$0 { shownSync = nil } })) {
+            if let shownSync {
+                SyncHistorySheet(model: model, planID: shownSync) { self.shownSync = nil }
+            }
+        }
+    }
+
+    private var latestBookmarks: some View {
+        TitledSection(title: Text("Latest Bookmarks")) {
+            SurfaceCard {
+                InteractiveRow(verticalPadding: 12, horizontalPadding: 14) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "square.and.arrow.down").font(.title3).foregroundStyle(Color.accentColor)
+                        VStack(alignment: .leading, spacing: 4) {
+                            if !model.hasFreshReads {
+                                if model.pausedContentsWaitForChrome {
+                                    Text("Waiting for Chrome’s next read, within about 2 minutes.")
+                                } else {
+                                    Text("Read both browsers to save a copy.")
+                                }
+                            }
+                            HStack(spacing: 16) {
+                                Text(verbatim: "Safari  \(model.safari.summary)")
+                                Text(verbatim: "Chrome  \(model.chrome.summary)")
+                            }.font(model.hasFreshReads ? .body : .callout).foregroundStyle(model.hasFreshReads ? .primary : .secondary)
+                            if let savedAt = model.lastManualBackupSavedAt {
+                                Label("Saved at \(savedAt.shortDisplay)", systemImage: "checkmark.circle.fill")
+                                    .font(.caption)
+                                    .foregroundStyle(.green)
+                            }
+                        }
+                        Spacer()
+                        if model.hasFreshReads {
+                            Button("Back Up Now") { Task { await model.saveCopy() } }
+                                .buttonStyle(.linearPrimary)
+                                .disabled(model.paused && model.busyApplying)
+                        } else if model.paused {
+                            Button("Check Current Contents") { Task { await model.checkContentsWhilePaused() } }
+                                .buttonStyle(.linearSecondary)
+                                .disabled(model.busyApplying || model.safari.phase == .loading)
+                        } else {
+                            Button("Go to Sync") { model.page = .sync }
+                                .buttonStyle(.linearSecondary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var backupList: some View {
+        if model.backups.isEmpty {
+            Text("No backups yet.").foregroundStyle(.secondary)
+        } else {
+            SurfaceCard {
+                VStack(spacing: 0) {
+                    ForEach(model.backups) { backup in
+                        if backup.id != model.backups.first?.id { HairlineDivider() }
+                        Button { shownBackup = backup } label: {
+                            InteractiveRow(verticalPadding: 10, horizontalPadding: 14) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: backup.origin == .manual ? "bookmark.square" : "clock.arrow.circlepath")
+                                        .foregroundStyle(backup.origin == .manual ? Color.accentColor : Color.secondary)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        HStack(spacing: 8) {
+                                            Text(backup.createdAt, format: .dateTime.year().month().day().hour().minute().second())
+                                                .monospacedDigit()
+                                                .foregroundStyle(.primary)
+                                            BackupOriginBadge(origin: backup.origin)
+                                        }
+                                        HStack(spacing: 10) {
+                                            Text("Safari \(backup.safariCount) · Chrome \(backup.chromeCount)")
+                                            if let scope = backup.scope, model.chromeConnection?.owns(scope) != true {
+                                                Text("Different Chrome connection")
+                                            }
+                                        }
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct BackupOriginBadge: View {
+    let origin: BackupOrigin
+
+    var body: some View {
+        let color: Color = origin == .manual ? .accentColor : .secondary
+        Text(origin == .manual ? LocalizedStringKey("Manual") : LocalizedStringKey("Before Sync"))
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(color)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 1.5)
+            .background(color.opacity(0.12), in: Capsule())
+    }
+}
+
+private struct BackupDetailSheet: View {
+    @ObservedObject var model: PreviewModel
+    let record: BackupRecord
+    let onOpenSyncRecord: (UUID) -> Void
+    let onDismiss: () -> Void
+
+    @State private var loaded: BackupSnapshotPair?
+    @State private var loadFailed = false
+    @State private var selectedBrowser: BrowserSource = .safari
+    @State private var expandedSafari: Set<UUID>?
+    @State private var expandedChrome: Set<UUID>?
+    @State private var restorePlan: ApplyPlan?
+    @State private var restoreError: String?
+    @State private var preparingRestore = false
+    @State private var confirmDelete = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            HairlineDivider()
+            if let plan = restorePlan {
+                restoreConfirmation(plan)
+            } else {
+                contentsPreview
+            }
+        }
+        .frame(minWidth: 660, idealWidth: 740, minHeight: 520, idealHeight: 600)
+        .task(id: record.id) {
+            loaded = await model.loadBackup(record)
+            loadFailed = loaded == nil
+        }
+        .confirmationDialog("Delete this backup?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                Task {
+                    await model.deleteBackup(record)
+                    onDismiss()
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    Text(record.createdAt, format: .dateTime.year().month().day().hour().minute().second())
+                        .font(.title3.weight(.semibold))
+                        .monospacedDigit()
+                    BackupOriginBadge(origin: record.origin)
+                }
+                if restorePlan != nil {
+                    Text("Apply \(selectedBrowser.label) backup to both browsers")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if restorePlan == nil {
+                Picker("Browser", selection: $selectedBrowser) {
+                    Text("Safari (\(record.safariCount))").tag(BrowserSource.safari)
+                    Text("Chrome (\(record.chromeCount))").tag(BrowserSource.chrome)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+            }
+            Button("Close") { onDismiss() }
+                .buttonStyle(.linearGhost)
+                .keyboardShortcut(.cancelAction)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 14)
+    }
+
+    @ViewBuilder private var contentsPreview: some View {
+        if let loaded {
+            let snapshot = selectedBrowser == .safari ? loaded.safari : loaded.chrome
+            let open = (selectedBrowser == .safari ? expandedSafari : expandedChrome) ?? BookmarkTreeRow.initiallyExpanded(snapshot)
+            let rows = BookmarkTreeRow.rows(snapshot, expanded: open)
+            List {
+                ForEach(rows) { row in
+                    HStack(spacing: 4) {
+                        if row.node.url == nil {
+                            Button {
+                                let next = row.expanded ? open.subtracting([row.node.id]) : open.union([row.node.id])
+                                if selectedBrowser == .safari { expandedSafari = next } else { expandedChrome = next }
+                            } label: {
+                                Image(systemName: row.expanded ? "chevron.down" : "chevron.right").frame(width: 12)
+                            }
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(row.expanded ? String(localized: "Collapse") : String(localized: "Expand"))
+                        } else {
+                            Color.clear.frame(width: 12, height: 1)
+                        }
+                        TreeRow(node: row.node, source: selectedBrowser, counts: nil, excluded: false, base: selectedBrowser)
+                    }
+                    .padding(.leading, CGFloat(row.depth) * 16)
+                }
+            }
+            HairlineDivider()
+            previewFooter
+        } else if loadFailed {
+            ContentUnavailableView("The backup could not be loaded.", systemImage: "exclamationmark.triangle")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+    }
+
+    private var previewFooter: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let error = restoreError ?? model.restoreBlocker {
+                Text(error)
+                    .font(.caption)
+                    .foregroundStyle(restoreError != nil ? .red : .secondary)
+            }
+            HStack(spacing: 8) {
+                Button("Export") {
+                    let target: BookmarkBackup = record.origin == .manual ? .manual(record.id) : .beforeSync(record.id)
+                    Task { await model.exportBackup(target) }
+                }
+                .buttonStyle(.linearGhost)
+                if record.origin == .beforeSync {
+                    Button("Sync Record") { onOpenSyncRecord(record.id) }
+                        .buttonStyle(.linearGhost)
+                }
+                if record.origin == .manual {
+                    Button("Delete") { confirmDelete = true }
+                        .buttonStyle(.linearGhost)
+                }
+                Spacer()
+                Button("Apply This Backup") {
+                    Task {
+                        preparingRestore = true
+                        restoreError = nil
+                        defer { preparingRestore = false }
+                        do {
+                            restorePlan = try await model.previewRestore(from: record, source: selectedBrowser)
+                        } catch {
+                            restoreError = error.localizedDescription
+                        }
+                    }
+                }
+                .buttonStyle(.linearPrimary)
+                .disabled(preparingRestore || model.restoreBlocker != nil)
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+    }
+
+    private func restoreConfirmation(_ plan: ApplyPlan) -> some View {
+        let batch = plan.sync
+        let safariEdits = batch?.safariEdits ?? []
+        let chromeEdits = batch?.chromeEdits ?? []
+        let hasChanges = !safariEdits.isEmpty || !chromeEdits.isEmpty
+        return VStack(alignment: .leading, spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    if !plan.held.isEmpty {
+                        ForEach(Array(plan.held.enumerated()), id: \.offset) { _, reason in
+                            Label(reason.label, systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange)
+                        }
+                    } else if !hasChanges {
+                        ContentUnavailableView("No differences from current bookmarks.", systemImage: "checkmark.circle")
+                            .frame(maxWidth: .infinity, minHeight: 240)
+                    } else {
+                        ForEach(BrowserSource.allCases, id: \.self) { destination in
+                            let edits = destination == .safari ? safariEdits : chromeEdits
+                            if !edits.isEmpty {
+                                TitledSection(title: Text("To \(destination.label) (\(edits.count))")) {
+                                    SurfaceCard {
+                                        VStack(alignment: .leading, spacing: 8) {
+                                            EditList(changes: edits, destination: destination)
+                                        }
+                                        .padding(14)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(20)
+            }
+            HairlineDivider()
+            HStack(spacing: 10) {
+                Button("Back") {
+                    restorePlan = nil
+                    restoreError = nil
+                }
+                .buttonStyle(.linearSecondary)
+                Spacer()
+                if plan.held.isEmpty && hasChanges {
+                    Button("Apply Now") {
+                        Task {
+                            if await model.approveRestore(plan) {
+                                onDismiss()
+                            }
+                        }
+                    }
+                    .buttonStyle(.linearPrimary)
+                    .disabled(model.busyApplying || model.restoreBlocker != nil)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
         }
     }
 }
@@ -1635,10 +1880,6 @@ private struct SyncSheetView: View {
                 if summary.hasChangeCounts {
                     VStack(alignment: .leading, spacing: 6) {
                         DestinationCounts(summary: summary, alreadyInBoth: batch.initial ? summary.alreadyInBoth : nil)
-                        if batch.initial {
-                            Text("After the first sync, small changes without deletions or conflicts sync automatically.")
-                                .foregroundStyle(.secondary)
-                        }
                         if plan.requiresLargeApproval, !model.paused {
                             Label("Many items change. Start Sync or Approve and Sync on the Sync page approves them too.", systemImage: "info.circle")
                                 .foregroundStyle(.secondary)
@@ -1664,10 +1905,6 @@ private struct SyncSheetView: View {
                 }
                 if model.paused {
                     recoveryIDs
-                    if summary.hasChangeCounts {
-                        Text("When you turn sync back on, these contents are synced. Deletions and conflicts still need your review then.")
-                            .foregroundStyle(.secondary)
-                    }
                 } else if !preview.conflicts.isEmpty, !preview.hasUnresolvedConflicts {
                     // Once every conflict is chosen, the conflicts item leaves the list, so the choices stay here where they can still change.
                     VStack(alignment: .leading, spacing: 12) {

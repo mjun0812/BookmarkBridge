@@ -2,7 +2,7 @@
 
 [日本語](design_ja.md)
 
-The BookmarkBridge macOS app UI follows a hybrid of **Linear's dense, quiet visual precision** and **Apple Human Interface Guidelines (macOS)**. The design system lives in `macos/App/DesignSystem.swift` so all four pages and sheets share the same tokens and UI components.
+The BookmarkBridge macOS app UI follows a hybrid of **Linear's dense, quiet visual precision** and **Apple Human Interface Guidelines (macOS)**. The design system lives in `macos/App/DesignSystem.swift` so all pages and sheets share the same tokens and UI components.
 
 ## Core Principles
 

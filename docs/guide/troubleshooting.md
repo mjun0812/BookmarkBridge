@@ -13,7 +13,7 @@ The following table lists where to start for each symptom.
 | First sync does not appear | Check the [required conditions](#first-sync-does-not-appear). |
 | Will write to Safari when you quit it | [Save your work and quit Safari](sync.md#waiting-for-safari-to-quit). |
 | Waiting for deletion or conflict approval | [Review and approve changes](sync.md). |
-| Sudden drop in bookmarks | Check the [missing item count](rules.md#when-bookmarks-drop-sharply). If unintended, do not approve; open [Backups and restore](backups.md#restore-from-a-backup). |
+| Sudden drop in bookmarks | Check the [missing item count](rules.md#when-bookmarks-drop-sharply). If unintended, do not approve; open [Backups and restore](backups.md#manual-restore-from-exported-html). |
 | Only some items do not sync | Check [exclusion rules](exclusions.md) and [item pairing](rules.md#item-pairing). |
 
 ## Cannot read Safari

@@ -114,6 +114,19 @@ extension SyncCoordinator {
                                     baseline: store.syncBaseline(for: scope), links: store.applyLinks(scope), choices: choices)
     }
 
+    func previewRestore(backupID: UUID, origin: BackupOrigin, source: BrowserSource,
+                        safari: BrowserSnapshot, chrome: BrowserSnapshot, installationID: UUID) throws -> ApplyPlan {
+        try store.prepareApplyStorage()
+        guard try store.activeRun() == nil else {
+            throw ApplyError.stopped(String(localized: "Complete or cancel the active plan."), reason: .activePlan)
+        }
+        let scope = try syncScope(safari: safari, chrome: chrome, installationID: installationID)
+        let loaded = try store.loadBackup(backupID, origin: origin)
+        let target = source == .safari ? loaded.safari : loaded.chrome
+        return try SyncPlanner.planRestore(scope: scope, safari: safari, chrome: chrome, target: target,
+                                           links: store.applyLinks(scope))
+    }
+
     func recoveryIDChanges(in plan: ApplyPlan) throws -> [RecoveryIDChange]? {
         guard let baseline = try store.syncBaseline(for: plan.scope) else { return nil }
         return try [plan.safari, plan.chrome].flatMap { snapshot in
