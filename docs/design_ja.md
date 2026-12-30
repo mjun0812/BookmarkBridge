@@ -32,8 +32,8 @@ BookmarkBridgeのmacOSアプリUIは、Linearの高密度で端正な設計思�
 - `StatusDot`・`CountPill`・`StatusBadge`は8ptの意味色ドット、等幅数字のカプセル件数バッジ、状態バッジを提供する
 - `LinearButtonStyle`で4段階のボタン階層を統一する
   - `linearPrimary`: OSアクセントカラー塗り(主役アクション)
-  - `linearSecondary`: 薄い面とヘアライン枠線(行の`解決`・`詳細`・`項目を見る`など)
-  - `linearGhost`: 透明背景と`.secondary`文字、ホバー時のみ薄背景(`範囲を見る`などの補助導線)
+  - `linearSecondary`: 薄い面とヘアライン枠線(行の`解決`・`詳細`など)
+  - `linearGhost`: 透明背景と`.secondary`文字、ホバー時のみ薄背景(`同期に戻す`などの補助導線)
   - `linearDestructive`: 削除・中止操作用の落ち着いた赤ボタン
 
 ## 状態色の意味

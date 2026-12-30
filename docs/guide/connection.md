@@ -44,7 +44,7 @@ Messages from any other extension installation are ignored and not recorded in *
 
 ## Change the synced profile
 
-When two or more profiles have the extension loaded, click **Sync This Profile** next to the profile you want under **Needs Your Attention** on **Sync** or under **Chrome Connection** on **Settings**.
+When two or more profiles have the extension loaded, click **Sync with This Profile** next to the profile you want under **Needs Your Attention** on **Sync** or under **Chrome Connection** on **Settings**.
 
 The list shows the profile names configured in Chrome. If two profiles share the same name, BookmarkBridge appends the directory name to distinguish them.
 Switching to another profile after connecting opens a confirmation dialog. BookmarkBridge starts a new first sync for that profile and does not carry over exclusion rules.
@@ -53,7 +53,7 @@ You cannot switch profiles while an approved sync is waiting or while a sync is 
 ## When the connected profile is closed
 
 The Chrome extension only runs while its profile is open in Chrome.
-If another profile contacts the app while the synced profile is silent, or if the chosen profile was removed from Chrome, **Needs Your Attention** shows **No response from the synced profile’s extension**.
+If another profile contacts the app while the synced profile is silent, or if the chosen profile was removed from Chrome, **Needs Your Attention** shows **No word from the synced Chrome profile**.
 
 BookmarkBridge does not switch to another profile automatically and does not change the menu bar icon. Opening the synced profile in Chrome clears the notice.
 

@@ -8,7 +8,7 @@ This page describes BookmarkBridge’s menu bar items and main window views. For
 
 The menu bar menu lists a status line along with **Open BookmarkBridge**, **Sync Now**, and **Quit**. Depending on the current state, it also shows **Quit Safari…** and **Pause Sync** or **Resume Sync**.
 
-The status line displays only the highest-priority item. When action is needed, it shows that notice; otherwise it shows one of **Paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, **Will write to Safari when you quit it**, or **Synced · Last synced time**. **Last synced** advances whenever both browsers are confirmed to match, even if no changes were needed. When items are waiting to be paired, the synced and waiting counts are also shown.
+The status line displays only the highest-priority item. When action is needed, it shows that notice; otherwise it shows one of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, **Will write to Safari when you quit it**, or **Synced · Last sync time**. **Last sync** advances whenever both browsers are confirmed to match, even if no changes were needed. When items are waiting to be paired, the synced and waiting counts are also shown.
 
 When user action is required—including approving the first sync or when Chrome’s synced folder changes—the menu bar icon switches from a bookmark to an attention badge. Clicking the status line opens **Sync**, or opens the Full Disk Access guide if Safari permission is needed.
 
@@ -26,7 +26,7 @@ The icon does not change in the following states.
 
 **Sync** displays the current status heading and icon, followed by the read status of Safari and Chrome.
 
-After the first sync starts, an **Auto Sync** switch appears in the toolbar. While paused, **Check Current Contents** next to the switch previews changes on resume. Approved syncs can be canceled with **Cancel Approved Sync** (except while [waiting to verify writes](update.md#updating-from-older-versions)).
+After the first sync starts, an **Automatic Sync** switch appears in the toolbar. While paused, **Check Current Contents** next to the switch previews changes on resume. Approved syncs can be canceled with **Cancel Approved Sync** (except while [waiting to verify writes](update.md#updating-from-older-versions)).
 
 The sections on **Sync** serve the following roles.
 
@@ -34,8 +34,10 @@ The sections on **Sync** serve the following roles.
 | --- | --- |
 | Needs Your Attention | Connection issues, conflicts, and other items requiring action; hidden when empty |
 | Changes to Review | Planned changes for Safari and Chrome once conflicts and holds are resolved; deletions are marked in red, followed by **Start Sync** or **Approve and Sync** |
-| Changes on Resume | Shown when clicking **Check Current Contents** while paused; read-only preview |
-| Sync Scope | Counts for **Synced**, **Excluded by Rules**, and **Waiting to Pair**, synced folder pairs, **Exclusion Rules**, and **URL or domain** input |
+| Contents to Sync When Resumed | Shown when clicking **Check Current Contents** while paused; read-only preview |
+| Sync Scope | Counts for **In scope**, **Excluded by rules**, and **Unmatched** |
+| Synced Folders | The two folder pairs and their item counts |
+| Exclusions | Saved rules and the **URL or Domain** input field |
 
 If a user action such as adding an exclusion rule or approving a sync fails, a banner at the top of the window explains why. It clears on the next successful action or when dismissed.
 
@@ -57,7 +59,7 @@ If a user action such as adding an exclusion rule or approving a sync fails, a b
 
 Waiting for Safari to quit does not appear here because it requires no action. If a read fails, earlier sync review notices are cleared so the read error appears first.
 
-Clicking **Resolve**, **Resolve All**, **Verify…**, **Details…**, or **View Items…** opens a detail sheet. If the plan rebuilds while a sheet is open, it shows **Updating…** and refreshes in place if the item still exists; otherwise, or on a read failure, the sheet closes.
+Clicking **Resolve**, **Resolve All**, **Check…**, **Details…**, or the **Unmatched** count opens a detail sheet. If the plan rebuilds while a sheet is open, it shows **Updating the contents…** and refreshes in place if the item still exists; otherwise, or on a read failure, the sheet closes.
 
 ## Sidebar views
 
@@ -65,17 +67,17 @@ Switch between five views in the sidebar. **Sync** opens by default.
 
 | View | Contents and actions |
 | --- | --- |
-| Sync | Current status, browser read statuses, primary actions, **Needs Your Attention**, **Changes to Review**, **Sync Scope**, **Synced Folders**, and **Exclusion Rules** |
+| Sync | Current status, browser read statuses, primary actions, **Needs Your Attention**, **Changes to Review**, **Sync Scope**, **Synced Folders**, and **Exclusions** |
 | Bookmarks | Side-by-side browser trees, **Differences Only** and **Base** controls, delete, move, create folder, and exclude |
 | History | **Sync Log** and **Browser Changes** tabs |
 | Backups | **Back Up Now** and the list of saved backups. Open one to inspect, apply, or export it, or to delete a manual backup |
-| Settings | **Appearance**, **Chrome Connection**, and **Launch at Login** |
+| Settings | **Appearance**, **Chrome Connection**, and **Open at Login** |
 
 ### Settings and display language
 
 Choose **Light** or **Dark** under **Appearance** in **Settings** to change only BookmarkBridge’s theme. The default **System** follows macOS appearance.
 
-**Launch at Login** is off by default. Place the app in a permanent location before enabling it. This switch reflects `SMAppService.mainApp` registration; a note and **Login Items…** button appear below it only when OS approval is needed, the app cannot be found, or registration fails.
+**Open at Login** is off by default. Place the app in a permanent location before enabling it. This switch reflects `SMAppService.mainApp` registration; a note and **Login Items…** button appear below it only when OS approval is needed or registration fails.
 
 The app and Chrome extension support Japanese and English. The macOS app follows macOS per-app language settings, the Chrome extension follows Chrome’s display language, and other languages fall back to English. Restart the app or Chrome after changing language. Bookmark titles and folder names appear as stored.
 

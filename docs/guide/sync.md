@@ -34,13 +34,13 @@ After writing to Safari, BookmarkBridge requests another check from the extensio
 
 When the same bookmark is renamed differently in both browsers, sync pauses until you choose which version to keep. The value you do not choose is overwritten.
 
-When conflicts exist, **Needs Your Attention** lists the count for each conflict type along with **Choose…**.
+When conflicts exist, **Needs Your Attention** lists each conflict type with its count and **Resolve**, with **Resolve All** above the list.
 
 ![Sync view showing conflicts waiting for selection](../assets/screen-sync-conflicts-ja.png)
 
-1. Check the conflict types and counts under **Needs Your Attention** on **Sync**, then click **Choose…**.
+1. Check the conflict types and counts under **Needs Your Attention** on **Sync**, then click **Resolve All**. To go through one type at a time, click **Resolve** on its row.
 2. Compare the left and right columns and click **Use Safari** or **Use Chrome**. Conflicts appear one after another. Click **Later** to resume from the remaining items next time.
-3. The sheet closes after the last conflict. Review your choices with **Review Conflict Choices** or **Details…** under **Changes to Review**, then click **Approve and Sync**. On the first sync, click **Start Sync**.
+3. The sheet closes after the last conflict. Review your choices with **Review Choices** or **Details…** under **Changes to Review**, then click **Approve and Sync**. On the first sync, click **Start Sync**.
 
 If a conflicting value changes before approval, choose again.
 For order conflicts, items in different positions and items on only one side are marked. Runs of three or more matching items can be expanded with **Show Full Order**.
@@ -50,14 +50,14 @@ If a folder was deleted on one side while items inside it were edited on the oth
 
 ## Approve deletions
 
-1. Under **Changes to Review** on **Sync**, click the button with the deletion count, such as **Review 4 Deletions…**.
+1. Under **Changes to Review** on **Sync**, click the button with the deletion count, such as **Review Deletions (4)…**.
 2. Check the target browser, path, and URL. If all deletions are intended, check the approval box and click **Done**.
 3. Once deletions are approved, click **Approve and Sync**. If the changes update before approval, the checkbox resets so you can review them again.
 
 ## Approve large changes
 
 Changes affecting 25 or more items per target browser, or 2 or more items covering at least 10% of the synced items before sync, require approval. This includes adding 2 or more items to an empty browser.
-Open **Details…** and review **Change Scope** for the per-browser counts, percentages, and re-approval reason, then click **Approve and Sync**. On the first sync, click **Start Sync**.
+Open **Details…** and review **Scale of Changes** for the per-browser counts, percentages, and re-approval reason, then click **Approve and Sync**. On the first sync, click **Start Sync**.
 
 ## Cancel an approved sync
 
@@ -65,13 +65,13 @@ While an approved sync is waiting, the status heading on **Sync** reads **Syncin
 
 ## Pause and resume
 
-After the first sync starts, turn off the **Auto Sync** switch in the toolbar or choose **Pause Sync** from the menu to pause sync. Sync stays paused after restarting the app.
+After the first sync starts, turn off the **Automatic Sync** switch in the toolbar or choose **Pause Sync** from the menu to pause sync. Sync stays paused after restarting the app.
 While paused, BookmarkBridge does not send sync writes, run scheduled Safari reads, or build sync plans. Manual edits in **Bookmarks** still work while paused.
 Commands already sent before pausing may still run afterward, so check [History](history.md) and Chrome.
 
 ### Preview changes before resuming
 
-While paused, click **Check Current Contents** on **Sync** to read Safari again and view per-browser change counts under **Changes on Resume**. If counts cannot be finalized, BookmarkBridge shows the number of conflicts or items that need fixing instead.
+While paused, click **Check Current Contents** on **Sync** to read Safari again and view per-browser change counts under **Contents to Sync When Resumed**. If counts cannot be finalized, BookmarkBridge shows the number of conflicts or items that need fixing instead.
 Click **Details…** to inspect the change list and scope. Even when counts are not finalized, you can still inspect ID differences against the sync baseline. You cannot approve changes or resolve conflicts from this preview.
 
 Pausing marks the Chrome read as stale, so a waiting notice appears until a fresh read arrives. If the extension is connected, clicking **Check Current Contents** fetches it within seconds; otherwise it arrives on the next extension check (within about 2 minutes).

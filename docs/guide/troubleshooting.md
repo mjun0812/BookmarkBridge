@@ -52,7 +52,7 @@ Roots cannot be determined if a root is missing in either browser, if two roots 
 
 When signing in to or out of Chrome changes the synced Chrome folders, BookmarkBridge stops syncing instead of restarting automatically with the new folders.
 
-Click the status line under the menu bar attention icon to open **Sync**, then click **Start First Sync** under **Needs Your Attention** to prepare a first sync with the new folders. Signing out and clearing Google Account bookmarks in Chrome does not delete Safari bookmarks; instead, the drop is held for confirmation as a sharp decrease even if zero device-only bookmarks remain.
+Click the status line under the menu bar attention icon to open **Sync**, then click **Start a New First Sync** under **Needs Your Attention** to prepare a first sync with the new folders. Signing out and clearing Google Account bookmarks in Chrome does not delete Safari bookmarks; instead, the drop is held for confirmation as a sharp decrease even if zero device-only bookmarks remain.
 
 ## Cannot verify an item created in Chrome
 
@@ -60,7 +60,7 @@ To prevent duplicate bookmarks, BookmarkBridge pauses retries until the creation
 
 1. Open the synced Chrome profile and check the item and temporary title listed under **Needs Your Attention**.
 2. If an item with the temporary title remains, verify whether it is the intended item, then rename it to the final title or clean up unwanted items in Chrome.
-3. Click **Verify…** on the notice, enter what you found or cleaned up, and click **Record Verification and Hold Plan**.
+3. Click **Check…** on the notice, enter what you found or cleaned up, and click **Record Findings and Close Plan for Review**.
 4. Run **Sync Now** from the menu and **Read and Send to App** from the Chrome extension to refresh both sides, then review the rebuilt plan and click **Approve and Sync**.
 
 The plan’s operation ID, attempt records, verification notes, and pre-sync backup remain on that sync row in **History**.
