@@ -5,7 +5,6 @@ private extension WindowPage {
     var title: LocalizedStringKey {
         switch self {
         case .sync: "Sync"
-        case .scope: "Sync Scope"
         case .bookmarks: "Bookmarks"
         case .history: "History"
         case .settings: "Settings"
@@ -15,7 +14,6 @@ private extension WindowPage {
     var icon: String {
         switch self {
         case .sync: "arrow.triangle.2.circlepath"
-        case .scope: "folder.badge.gearshape"
         case .bookmarks: "book"
         case .history: "clock"
         case .settings: "gearshape"
@@ -53,7 +51,6 @@ struct PreviewView: View {
                 ActionErrorBar(model: model)
                 switch model.page {
                 case .sync: SyncPage(model: model)
-                case .scope: SyncScopePage(model: model)
                 case .bookmarks: BookmarksPage(model: model, differencesOnly: $differencesOnly, base: $base)
                 case .history: HistoryPage(model: model)
                 case .settings: SettingsPage(model: model, appearance: $appearance)
@@ -530,13 +527,13 @@ private struct TreeRow: View {
                     }
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(mark.tint.opacity(0.35), in: Capsule())
+                    .background(mark.tint.opacity(0.20), in: Capsule())
                 }
                 if excluded {
                     Text("Not Synced")
                         .font(.caption.weight(.medium))
                         .padding(.horizontal, 6).padding(.vertical, 1)
-                        .background(.orange.opacity(0.35), in: Capsule())
+                        .background(.orange.opacity(0.20), in: Capsule())
                 }
             }
             if let url = node.url { Text(url).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
@@ -546,7 +543,7 @@ private struct TreeRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         // Negative padding lets the tint reach past the content without shifting differing rows against their uncolored ancestors.
         .background {
-            if let mark { RoundedRectangle(cornerRadius: 5).fill(mark.tint.opacity(0.12)).padding(.horizontal, -6) }
+            if let mark { RoundedRectangle(cornerRadius: 5).fill(mark.tint.opacity(0.09)).padding(.horizontal, -6) }
         }
     }
 }
@@ -629,62 +626,73 @@ private struct HistoryPage: View {
 
     private var latestBookmarks: some View {
         TitledSection(title: Text("Latest Bookmarks")) {
-            GroupBox {
-                HStack(spacing: 16) {
-                    Image(systemName: "square.and.arrow.down").font(.title2).foregroundStyle(Color.accentColor)
-                    VStack(alignment: .leading, spacing: 5) {
-                        if model.hasFreshReads {
-                            Text("Saves all bookmarks from both browsers, including exclusions.")
-                        } else if model.pausedContentsWaitForChrome {
-                            Text("Waiting for Chrome’s next read, within about 2 minutes.")
-                        } else {
-                            Text("Read both browsers to save a copy.")
+            SurfaceCard {
+                InteractiveRow(verticalPadding: 12, horizontalPadding: 14) {
+                    HStack(spacing: 14) {
+                        Image(systemName: "square.and.arrow.down").font(.title3).foregroundStyle(Color.accentColor)
+                        VStack(alignment: .leading, spacing: 4) {
+                            if model.hasFreshReads {
+                                Text("Saves all bookmarks from both browsers, including exclusions.")
+                            } else if model.pausedContentsWaitForChrome {
+                                Text("Waiting for Chrome’s next read, within about 2 minutes.")
+                            } else {
+                                Text("Read both browsers to save a copy.")
+                            }
+                            HStack(spacing: 16) {
+                                Text(verbatim: "Safari  \(model.safari.summary)")
+                                Text(verbatim: "Chrome  \(model.chrome.summary)")
+                            }.font(.callout).foregroundStyle(.secondary)
                         }
-                        HStack(spacing: 20) {
-                            Text(verbatim: "Safari  \(model.safari.summary)")
-                            Text(verbatim: "Chrome  \(model.chrome.summary)")
-                        }.font(.callout).foregroundStyle(.secondary)
+                        Spacer()
+                        if model.hasFreshReads {
+                            Button("Back Up Now") { Task { await model.saveCopy() } }
+                                .buttonStyle(.linearPrimary)
+                                .disabled(model.paused && model.busyApplying)
+                        } else if model.paused {
+                            Button("Check Current Contents") { Task { await model.checkContentsWhilePaused() } }
+                                .buttonStyle(.linearSecondary)
+                                .disabled(model.busyApplying || model.safari.phase == .loading)
+                        } else {
+                            Button("Go to Sync") { model.page = .sync }
+                                .buttonStyle(.linearSecondary)
+                        }
                     }
-                    Spacer()
-                    if model.hasFreshReads {
-                        Button("Save a Copy…") { Task { await model.saveCopy() } }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(model.paused && model.busyApplying)
-                    } else if model.paused {
-                        Button("Check Current Contents") { Task { await model.checkContentsWhilePaused() } }
-                            .disabled(model.busyApplying || model.safari.phase == .loading)
-                    } else {
-                        Button("Go to Sync") { model.page = .sync }
-                    }
-                }.padding(10)
+                }
             }
         }
     }
 
     private var recovery: some View {
         TitledSection(title: Text("Restore Bookmarks")) {
-            GroupBox {
-                VStack(alignment: .leading, spacing: 8) {
+            SurfaceCard {
+                VStack(alignment: .leading, spacing: 10) {
                     if model.approvedRun != nil || model.chromeEdit != nil || model.waitingSafariEdit != nil {
                         Text("Finish or cancel pending changes before importing a backup.").foregroundStyle(.orange)
                         if model.waitingSafariEdit != nil || model.chromeEdit != nil {
                             Button("Bookmarks") { model.page = .bookmarks }
+                                .buttonStyle(.linearSecondary)
                         } else {
                             Button("Go to Sync") { model.page = .sync }
+                                .buttonStyle(.linearSecondary)
                         }
                     } else {
                         if model.syncStarted && !model.paused {
-                            Button("Pause Sync") { Task { await model.setSyncOn(false) } }.disabled(!model.canToggleSync)
+                            Button("Pause Sync") { Task { await model.setSyncOn(false) } }
+                                .buttonStyle(.linearSecondary)
+                                .disabled(!model.canToggleSync)
                         } else if model.paused {
                             Label("Sync is paused", systemImage: "pause.circle")
+                                .foregroundStyle(.secondary)
                         }
                         Text("Turn sync off. Importing safari.html in Safari or chrome.html in Chrome adds bookmarks. Remove duplicates before resuming.")
+                            .foregroundStyle(.secondary)
                         if model.paused {
                             Button("Review Before Resuming") { Task { await model.reviewAfterImport() } }
+                                .buttonStyle(.linearPrimary)
                                 .disabled(model.busyApplying || model.safari.phase == .loading)
                         }
                     }
-                }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
             }
         }
     }
@@ -697,20 +705,23 @@ private struct HistoryPage: View {
             } else {
                 Text("Normally up to 30 backups and 100 MiB of snapshots. Records of unresolved changes are kept.")
                     .font(.callout).foregroundStyle(.secondary)
-                GroupBox {
+                SurfaceCard {
                     VStack(spacing: 0) {
                         ForEach(runs, id: \.run.id) { run, date in
-                            if run.id != runs.first?.run.id { Divider() }
-                            HStack(spacing: 12) {
-                                Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
-                                Text(date, format: .dateTime.year().month().day().hour().minute().second())
-                                if model.chromeConnection?.owns(run.scope) != true {
-                                    Text("Different Chrome connection").foregroundStyle(.secondary)
+                            if run.id != runs.first?.run.id { HairlineDivider() }
+                            InteractiveRow {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "clock.arrow.circlepath").foregroundStyle(.secondary)
+                                    Text(date, format: .dateTime.year().month().day().hour().minute().second()).monospacedDigit()
+                                    if model.chromeConnection?.owns(run.scope) != true {
+                                        Text("Different Chrome connection").foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Button("Show Details…") { shownSync = run.id }.buttonStyle(.linearGhost)
+                                    Button("Export Backup") { Task { await model.exportBackup(.beforeSync(run.id)) } }
+                                        .buttonStyle(.linearSmallSecondary)
                                 }
-                                Spacer()
-                                Button("Show Details…") { shownSync = run.id }.buttonStyle(.link)
-                                Button("Export Backup") { Task { await model.exportBackup(.beforeSync(run.id)) } }
-                            }.padding(8)
+                            }
                         }
                     }
                 }
@@ -725,7 +736,7 @@ private struct HistoryPage: View {
         } else if loadFailed {
             HStack {
                 Label("Could not load History", systemImage: "exclamationmark.circle").foregroundStyle(.red)
-                Button("Reload") { retry += 1 }
+                Button("Reload") { retry += 1 }.buttonStyle(.linearSecondary)
             }
         }
         if entries == nil, model.syncEvents != nil, !loadFailed {
@@ -739,10 +750,10 @@ private struct HistoryPage: View {
             LazyVStack(alignment: .leading, spacing: 20) {
                 ForEach(days(rows), id: \.day) { day in
                     TitledSection(title: Text(title(of: day.day))) {
-                        GroupBox {
+                        SurfaceCard {
                             LazyVStack(alignment: .leading, spacing: 0) {
                                 ForEach(Array(day.rows.enumerated()), id: \.element.id) { index, row in
-                                    if index > 0 { Divider() }
+                                    if index > 0 { HairlineDivider() }
                                     switch row {
                                     case .sync(let planID, let date, let status, _):
                                         if let run = model.applyHistory.first(where: { $0.id == planID }) {
@@ -796,27 +807,30 @@ private struct SyncHistoryRowView: View {
     let showDetails: () -> Void
 
     var body: some View {
-        let detailsButton = Button("Show Details…", action: showDetails).fixedSize()
+        let detailsButton = Button("Show Details…", action: showDetails)
+            .buttonStyle(.linearSmallSecondary)
+            .fixedSize()
         // With many change kinds the badges do not fit on one line, so they go on lines of their own.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                Text(date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
-                status.badge
-                HStack(spacing: 12) { destinations }
-                Spacer()
-                detailsButton
-            }
-            VStack(alignment: .leading, spacing: 6) {
+        InteractiveRow {
+            ViewThatFits(in: .horizontal) {
                 HStack(spacing: 12) {
-                    Text(date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
+                    Text(date.formatted(date: .omitted, time: .shortened)).monospacedDigit().foregroundStyle(.secondary)
                     status.badge
+                    HStack(spacing: 12) { destinations }
                     Spacer()
                     detailsButton
                 }
-                destinations
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 12) {
+                        Text(date.formatted(date: .omitted, time: .shortened)).monospacedDigit().foregroundStyle(.secondary)
+                        status.badge
+                        Spacer()
+                        detailsButton
+                    }
+                    destinations
+                }
             }
         }
-        .padding(.vertical, 6)
     }
 
     @ViewBuilder private var destinations: some View {
@@ -933,20 +947,21 @@ private struct HistoryEventRow: View {
 
     var body: some View {
         let text = entry.event.text
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(entry.date.formatted(date: .omitted, time: .shortened)).monospacedDigit()
-            if let mark { Image(systemName: mark.icon).foregroundStyle(mark.color) }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(text.title)
-                    if count > 1 {
-                        Text("\(count) times · first at \(firstAt.formatted(date: .omitted, time: .shortened))").font(.callout).foregroundStyle(.secondary)
+        InteractiveRow {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(entry.date.formatted(date: .omitted, time: .shortened)).monospacedDigit().foregroundStyle(.secondary)
+                if let mark { Image(systemName: mark.icon).foregroundStyle(mark.color) }
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(text.title)
+                        if count > 1 {
+                            Text("\(count) times · first at \(firstAt.formatted(date: .omitted, time: .shortened))").font(.callout).foregroundStyle(.secondary)
+                        }
                     }
+                    if let detail = text.detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
                 }
-                if let detail = text.detail { Text(detail).font(.callout).foregroundStyle(.secondary) }
             }
         }
-        .padding(.vertical, 8)
     }
 
     private var mark: (icon: String, color: Color)? {
@@ -1008,16 +1023,34 @@ private struct SyncPage: View {
     var body: some View {
         let counts = model.syncScopeCounts
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: DS.Space.xl) {
                 header(counts)
                 AttentionList(model: model)
                 if let summary = model.syncReviewSummary {
                     SyncReview(model: model, summary: summary)
                 }
                 ScopeSummary(model: model, counts: counts)
+                VStack(alignment: .leading, spacing: DS.Space.sm) {
+                    SyncedFoldersSection(counts: counts)
+                    if let deviceOnly = model.chromeDeviceOnlyItems {
+                        Text("Syncing the Chrome bookmarks saved to your Google Account. \(deviceOnly) items saved only on this device are not synced.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                }
+                TitledSection(title: Text("Exclusions")) {
+                    SurfaceCard {
+                        if let scope = model.scope {
+                            IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? [], counts: counts?.byRule).id(scope.id)
+                        } else {
+                            InteractiveRow {
+                                Text("Connect Chrome to add exclusions.").foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
             }
             .frame(maxWidth: 840)
-            .padding(24)
+            .padding(DS.Space.xl)
             .frame(maxWidth: .infinity)
         }
         .toolbar {
@@ -1114,7 +1147,6 @@ private struct SyncPage: View {
         }
         if model.needsSyncReview {
             if let approvalBlocker { return approvalBlocker }
-            if model.applyPlan?.sync?.initial == true { return SyncAttention.firstSync.detail }
             if model.applyPlan?.sync?.safariEdits.isEmpty == false { return String(localized: "Changes to Safari are written while Safari is closed.") }
             return nil
         }
@@ -1131,14 +1163,11 @@ private struct SyncPage: View {
 
     /// Why the approval button cannot be chosen yet.
     private var approvalBlocker: String? {
-        guard let plan = model.applyPlan, let batch = plan.sync, let preview = batch.preview else { return nil }
+        guard model.applyPlan?.sync?.preview != nil else { return nil }
         if model.buildingSyncContents { return String(localized: "Updating the contents…") }
         if model.busyApplying || model.safari.phase == .loading || model.chrome.phase == .loading {
             return String(localized: "Reading the browsers…")
         }
-        if preview.hasUnresolvedConflicts { return String(localized: "Choose which version to keep for each conflict.") }
-        if !plan.held.isEmpty { return String(localized: "Fix the items in Needs Your Attention to sync.") }
-        if batch.deletes, !model.deletesApproved { return String(localized: "Neither browser will change until you approve this sync.") }
         return nil
     }
 }
@@ -1149,20 +1178,18 @@ private struct SyncReview: View {
     let summary: SyncSummary
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text(model.paused ? LocalizedStringKey("Contents to Sync When Resumed") : "Changes to Review")
-                    .font(.title3.weight(.semibold))
-                Spacer()
+        VStack(alignment: .leading, spacing: DS.Space.sm) {
+            SectionHeader(Text(model.paused ? LocalizedStringKey("Contents to Sync When Resumed") : "Changes to Review")) {
                 if model.canOpenSheet(.choices) {
                     Button("Review Choices (\(summary.conflicts))…") { model.openSheet(.choices) }
+                        .buttonStyle(.linearGhost)
                 }
             }
             if summary.hasChangeCounts {
-                GroupBox {
+                SurfaceCard {
                     DestinationCounts(summary: summary, alreadyInBoth: model.applyPlan?.sync?.initial == true ? summary.alreadyInBoth : nil)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(10)
+                        .padding(14)
                 }
             }
             if model.paused {
@@ -1177,19 +1204,18 @@ private struct SyncReview: View {
                     Label("The contents changed. Review them again.", systemImage: "exclamationmark.circle").foregroundStyle(.orange)
                 }
             }
-            if #available(macOS 26.0, *) {
-                actions.padding(6).glassEffect()
-            } else {
-                actions
-            }
+            actions
+                .padding(.top, 2)
         }
     }
 
     private var actions: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: DS.Space.sm) {
             Button("Details…") { model.openSheet(.contents) }
+                .buttonStyle(.linearSecondary)
             if model.applyPlan?.sync?.initial == true, model.hasFreshReads {
-                Button("Save a Copy…") { Task { await model.saveCopy() } }
+                Button("Back Up Now") { Task { await model.saveCopy() } }
+                    .buttonStyle(.linearSecondary)
                     .disabled(model.paused && model.busyApplying)
             }
             if !model.paused && summary.hasChangeCounts {
@@ -1197,23 +1223,21 @@ private struct SyncReview: View {
                 reviewActions
             }
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.capsule)
-        .controlSize(.large)
     }
 
     @ViewBuilder private var reviewActions: some View {
         if summary.deletions > 0 && !model.deletesApproved {
             Button("Review Deletions (\(summary.deletions))…") { model.openSheet(.deletions) }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.linearPrimary)
         } else {
             if summary.deletions > 0 {
                 Button("Show Deletions…") { model.openSheet(.deletions) }
+                    .buttonStyle(.linearSecondary)
             }
             Button(model.applyPlan?.sync?.initial == true ? LocalizedStringKey("Start Sync") : "Approve and Sync") {
                 Task { await model.approveSync() }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.linearPrimary)
             .disabled(!model.canApproveSync)
         }
     }
@@ -1255,13 +1279,24 @@ private struct AttentionList: View {
 
     var body: some View {
         let items = model.attention.filter { $0.sheet != .contents && $0.sheet != .deletions }
-        if !items.isEmpty {
+        if items.count == 1, case .conflicts = items[0], items[0].title == model.statusLine,
+           let preview = model.applyPlan?.sync?.preview {
+            VStack(alignment: .leading, spacing: DS.Space.sm) {
+                SectionHeader(Text("Needs Your Attention")) {
+                    action(items[0]).fixedSize()
+                }
+                SurfaceCard {
+                    conflictList(preview)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if !items.isEmpty {
             TitledSection(title: Text("Needs Your Attention")) {
-                GroupBox {
+                SurfaceCard {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                            if index > 0 { Divider() }
-                            row(item).padding(8)
+                            if index > 0 { HairlineDivider() }
+                            InteractiveRow { row(item) }
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -1293,6 +1328,28 @@ private struct AttentionList: View {
         }
     }
 
+    private func conflictList(_ preview: SyncPreview) -> some View {
+        let counts = preview.pendingConflictCounts
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(counts.enumerated()), id: \.element.kind) { index, entry in
+                if index > 0 { HairlineDivider() }
+                InteractiveRow {
+                    HStack(spacing: 10) {
+                        StatusDot(color: entry.kind.dotColor)
+                        Text(entry.kind.shortLabel)
+                        Spacer(minLength: 0)
+                        CountPill(entry.count)
+                        Button("Resolve") { model.openConflicts(kind: entry.kind) }
+                            .buttonStyle(.linearSmallSecondary)
+                            .disabled(!model.canOpenSheet(.conflicts))
+                    }
+                }
+                .accessibilityElement(children: .contain)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     @ViewBuilder private func summary(_ item: SyncAttention) -> some View {
         switch item {
         case .uncertainCreate:
@@ -1304,18 +1361,7 @@ private struct AttentionList: View {
             ChromeExtensionSetup(onOpenFloatingGuide: { model.requestChromeExtensionGuide() })
         case .conflicts:
             if let preview = model.applyPlan?.sync?.preview {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 214), spacing: 12)], spacing: 8) {
-                    ForEach(preview.pendingConflictCounts, id: \.kind) { entry in
-                        HStack(spacing: 8) {
-                            Text(entry.kind.shortLabel)
-                            Spacer(minLength: 0)
-                            Text(entry.count, format: .number).monospacedDigit().fontWeight(.semibold)
-                        }
-                        .padding(.horizontal, 10).padding(.vertical, 6)
-                        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-                        .accessibilityElement(children: .combine)
-                    }
-                }
+                conflictList(preview)
             }
         case .heldChanges:
             if let plan = model.applyPlan {
@@ -1355,9 +1401,15 @@ private struct AttentionList: View {
             }
         default:
             if let sheet = item.sheet {
-                Button(sheet == .conflicts ? LocalizedStringKey("Choose…") : "Check…") { model.openSheet(sheet) }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!model.canOpenSheet(sheet))
+                if sheet == .conflicts {
+                    Button("Resolve All") { model.openConflicts() }
+                        .buttonStyle(.linearPrimary)
+                        .disabled(!model.canOpenSheet(.conflicts))
+                } else {
+                    Button("Check…") { model.openSheet(sheet) }
+                        .buttonStyle(.linearPrimary)
+                        .disabled(!model.canOpenSheet(sheet))
+                }
             }
         }
     }
@@ -1372,6 +1424,16 @@ private extension SyncConflict.Kind {
         case .order: "Order"
         case .deletion: "Deletion vs. edit"
         case .subtree: "Folder deletion vs. edit inside"
+        }
+    }
+
+    var dotColor: Color {
+        switch self {
+        case .deletion, .subtree: .red
+        case .parent: .purple
+        case .order: .teal
+        case .title: .orange
+        case .url: .blue
         }
     }
 }
@@ -1450,51 +1512,53 @@ private extension SyncSheet {
 private struct ScopeSummary: View {
     @ObservedObject var model: PreviewModel
     let counts: SyncScopeCounts?
+    @State private var unmatchedHovered = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if model.page == .sync {
-                HStack {
-                    Text("Sync Scope").font(.title3.weight(.semibold))
-                    Spacer()
-                    let showScope = Button("Show Scope") { model.page = .scope }
-                    if #available(macOS 26.0, *) {
-                        showScope.buttonStyle(.glass).controlSize(.large)
-                    } else {
-                        showScope
-                    }
-                }
-            }
+        VStack(alignment: .leading, spacing: DS.Space.sm) {
+            SectionHeader(Text("Sync Scope"))
             if let counts {
-                GroupBox {
-                    HStack(spacing: 20) {
-                        count(counts.syncedTotal, Text("In scope"), tint: .primary)
-                        Divider()
-                        count(counts.excluded, Text("Excluded by rules"), tint: .secondary)
-                        Divider()
-                        count(counts.unmatched, Text("Unmatched"), tint: counts.unmatched == 0 ? .secondary : .orange)
+                SurfaceCard {
+                    HStack(spacing: 0) {
+                        metric(counts.syncedTotal, Text("In scope"), tint: .primary)
+                        Rectangle().fill(DS.Palette.divider).frame(width: 1)
+                        metric(counts.excluded, Text("Excluded by rules"), tint: .secondary)
+                        Rectangle().fill(DS.Palette.divider).frame(width: 1)
                         if counts.unmatched > 0 {
-                            Button("Show Items…") { model.openSheet(.unmatched) }.fixedSize()
+                            Button { model.openSheet(.unmatched) } label: {
+                                metric(counts.unmatched, Text("Unmatched"), tint: .orange, showChevron: true)
+                                    .background(unmatchedHovered ? DS.Palette.rowHover : .clear)
+                            }
+                            .buttonStyle(.plain)
+                            .onHover { unmatchedHovered = $0 }
+                        } else {
+                            metric(counts.unmatched, Text("Unmatched"), tint: .secondary)
                         }
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(10)
-                }
-                if counts.unmatched > 0 {
-                    Text("Unmatched items won’t sync.").font(.callout)
+                    .clipShape(RoundedRectangle(cornerRadius: DS.Radius.card, style: .continuous))
                 }
             } else {
-                Text("Counts appear once the sync contents are ready.")
+                Text("Counts appear once the sync contents are ready.").foregroundStyle(.secondary)
             }
         }
     }
 
-    private func count(_ value: Int, _ label: Text, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+    private func metric(_ value: Int, _ label: Text, tint: Color, showChevron: Bool = false) -> some View {
+        VStack(alignment: .center, spacing: 4) {
             Text(value, format: .number).font(.title.weight(.semibold)).monospacedDigit().foregroundStyle(tint)
-            label
+            HStack(spacing: 3) {
+                label.font(.callout).foregroundStyle(.secondary)
+                if showChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 14).padding(.horizontal, 12)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 }
@@ -1540,11 +1604,12 @@ private struct SyncSheetView: View {
         .frame(minWidth: 620, idealWidth: 760, minHeight: 360, idealHeight: 560)
     }
 
-    /// Where the conflict on show stands among all the conflicts of the contents, such as "1 / 3".
+    /// Where the conflict on show stands among the conflicts being resolved, such as "1 / 3".
     private var conflictPosition: String? {
-        guard let conflict = model.conflictToChoose, let conflicts = model.applyPlan?.sync?.preview?.conflicts,
-              let index = conflicts.firstIndex(where: { $0.id == conflict.id }) else { return nil }
-        return "\(index + 1) / \(conflicts.count)"
+        guard let conflict = model.conflictToChoose, let conflicts = model.applyPlan?.sync?.preview?.conflicts else { return nil }
+        let scope = model.conflictKindFilter.map { kind in conflicts.filter { $0.id.kind == kind } } ?? conflicts
+        guard let index = scope.firstIndex(where: { $0.id == conflict.id }) else { return nil }
+        return "\(index + 1) / \(scope.count)"
     }
 
     @ViewBuilder private var content: some View {
@@ -1704,117 +1769,139 @@ private struct SettingsPage: View {
     @Binding var appearance: AppAppearance
 
     var body: some View {
-        Form {
-            Section {
-                Picker("Appearance", selection: $appearance) {
-                    Text("System").tag(AppAppearance.system)
-                    Text("Light").tag(AppAppearance.light)
-                    Text("Dark").tag(AppAppearance.dark)
+        ScrollView {
+            VStack(alignment: .leading, spacing: DS.Space.xl) {
+                TitledSection(title: Text("Appearance")) {
+                    SurfaceCard {
+                        InteractiveRow {
+                            HStack {
+                                Text("Appearance")
+                                Spacer()
+                                Picker("Appearance", selection: $appearance) {
+                                    Text("System").tag(AppAppearance.system)
+                                    Text("Light").tag(AppAppearance.light)
+                                    Text("Dark").tag(AppAppearance.dark)
+                                }
+                                .labelsHidden()
+                                .pickerStyle(.segmented)
+                                .fixedSize()
+                            }
+                        }
+                    }
                 }
-                .pickerStyle(.segmented)
+                TitledSection(title: Text("Chrome Connection")) {
+                    SurfaceCard {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Group {
+                                switch model.chromeProfiles {
+                                case .unread:
+                                    InteractiveRow {
+                                        Text("Reading Chrome profiles…").foregroundStyle(.secondary)
+                                    }
+                                case .unreadable(let reason):
+                                    InteractiveRow {
+                                        Label(reason, systemImage: "exclamationmark.circle").foregroundStyle(.red)
+                                    }
+                                case .listed(let profiles) where profiles.isEmpty:
+                                    ChromeExtensionSetup(onOpenFloatingGuide: { model.requestChromeExtensionGuide() })
+                                        .padding(14)
+                                case .listed:
+                                    ChromeProfileList(model: model)
+                                }
+                            }
+                            if let outcome = model.chromePairingOutcome {
+                                HairlineDivider()
+                                InteractiveRow {
+                                    Text(outcome.message).font(.callout).foregroundStyle(.secondary)
+                                }
+                            }
+                            if let error = model.chrome.error {
+                                HairlineDivider()
+                                InteractiveRow {
+                                    Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red)
+                                }
+                            }
+                            if let connection = model.chromeConnection {
+                                HairlineDivider()
+                                InteractiveRow {
+                                    Text("Installation ID  \(connection.installationID.uuidString)")
+                                        .font(.caption).monospaced().foregroundStyle(.secondary)
+                                        .textSelection(.enabled)
+                                }
+                            }
+                        }
+                    }
+                }
+                TitledSection(title: Text("Open at Login")) {
+                    SurfaceCard {
+                        VStack(alignment: .leading, spacing: 0) {
+                            InteractiveRow {
+                                HStack {
+                                    Text("Open at Login")
+                                    Spacer()
+                                    Toggle("Open at Login", isOn: Binding(get: { model.loginEnabled }, set: { value in Task { await model.setLoginEnabled(value) } }))
+                                        .labelsHidden()
+                                        .toggleStyle(.switch)
+                                        .controlSize(.small)
+                                }
+                            }
+                            let needsSystemSettings = model.loginStatus == .requiresApproval
+                            if needsSystemSettings || model.loginError != nil {
+                                HairlineDivider()
+                                InteractiveRow {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 4) {
+                                            if needsSystemSettings { Text(model.loginDescription).font(.callout).foregroundStyle(.secondary) }
+                                            if let error = model.loginError { Text(error).font(.callout).foregroundStyle(.red) }
+                                        }
+                                        Spacer()
+                                        Button("Login Items…") { model.openLoginSettings() }
+                                            .buttonStyle(.linearSmallSecondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            Section("Chrome Connection") {
-                switch model.chromeProfiles {
-                case .unread:
-                    Text("Reading Chrome profiles…").foregroundStyle(.secondary)
-                case .unreadable(let reason):
-                    Label(reason, systemImage: "exclamationmark.circle").foregroundStyle(.red)
-                case .listed(let profiles) where profiles.isEmpty:
-                    ChromeExtensionSetup(onOpenFloatingGuide: { model.requestChromeExtensionGuide() })
-                case .listed:
-                    ChromeProfileList(model: model)
-                }
-                if let outcome = model.chromePairingOutcome {
-                    Text(outcome.message).foregroundStyle(.secondary)
-                }
-                if let error = model.chrome.error {
-                    Label(error, systemImage: "exclamationmark.circle").foregroundStyle(.red)
-                }
-                if let connection = model.chromeConnection {
-                    Text("Installation ID  \(connection.installationID.uuidString)")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-            }
-            Section {
-                Toggle("Open at Login", isOn: Binding(get: { model.loginEnabled }, set: { value in Task { await model.setLoginEnabled(value) } }))
-                    .toggleStyle(.switch)
-                let needsSystemSettings = model.loginStatus == .requiresApproval || model.loginStatus == .notFound
-                if needsSystemSettings { Text(model.loginDescription).foregroundStyle(.secondary) }
-                if let error = model.loginError { Text(error).foregroundStyle(.red) }
-                if needsSystemSettings || model.loginError != nil {
-                    Button("Login Items…") { model.openLoginSettings() }
-                }
-            }
+            .frame(maxWidth: 840)
+            .padding(DS.Space.xl)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
         .onAppear { model.refreshLoginStatus() }
         .task { await model.refreshChromeProfiles() }
     }
 }
 
-/// What sync covers: how many items take part and how many the rules leave out, the fixed folder pairs, and the rules.
-private struct SyncScopePage: View {
-    @ObservedObject var model: PreviewModel
+/// Fixed folder pairs synced between Safari and Chrome.
+private struct SyncedFoldersSection: View {
+    let counts: SyncScopeCounts?
 
     var body: some View {
-        let counts = model.syncScopeCounts
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                ScopeSummary(model: model, counts: counts)
-                VStack(alignment: .leading, spacing: 8) {
-                    pairs(counts)
-                    if let deviceOnly = model.chromeDeviceOnlyItems {
-                        Text("Syncing the Chrome bookmarks saved to your Google Account. \(deviceOnly) items saved only on this device are not synced.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                }
-                TitledSection(title: Text("Exclusions")) {
-                    GroupBox {
-                        Group {
-                            if let scope = model.scope {
-                                IgnoreRulesView(model: model, rules: scope.ignore?.rules ?? [], counts: counts?.byRule).id(scope.id)
-                            } else {
-                                Text("Connect Chrome to add exclusions.").foregroundStyle(.secondary)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
-                        .padding(10)
-                    }
-                }
-            }
-            .frame(maxWidth: 840)
-            .padding(24)
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func pairs(_ counts: SyncScopeCounts?) -> some View {
         TitledSection(title: Text("Synced Folders")) {
-            GroupBox {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
-                    GridRow {
-                        Text(verbatim: BrowserSource.safari.label)
-                        Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
-                        Text(verbatim: BrowserSource.chrome.label)
-                    }
-                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    pair(.bar, safari: "Favorites", chrome: "Bookmarks Bar", counts: counts)
-                    Divider()
-                    pair(.menu, safari: "Bookmarks Menu", chrome: "Other Bookmarks", counts: counts)
+            SurfaceCard {
+                VStack(alignment: .leading, spacing: 0) {
+                    pair(.bar, safari: "Favorites", chrome: "Bookmarks Bar")
+                    HairlineDivider()
+                    pair(.menu, safari: "Bookmarks Menu", chrome: "Other Bookmarks")
                 }
-                .padding(10)
             }
         }
     }
 
-    private func pair(_ root: SyncRoot, safari: LocalizedStringKey, chrome: LocalizedStringKey, counts: SyncScopeCounts?) -> some View {
-        GridRow {
-            Label(safari, systemImage: "folder").frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "arrow.left.arrow.right").foregroundStyle(.secondary)
-            Label(chrome, systemImage: "folder").frame(maxWidth: .infinity, alignment: .leading)
-            if let count = counts?.synced[root] {
-                Text("\(count) items").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+    private func pair(_ root: SyncRoot, safari: LocalizedStringKey, chrome: LocalizedStringKey) -> some View {
+        InteractiveRow {
+            HStack(spacing: 12) {
+                Label(safari, systemImage: "folder")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Label(chrome, systemImage: "folder")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if let count = counts?.synced[root] {
+                    CountPill(text: String(localized: "\(count) items"))
+                }
             }
         }
     }
@@ -1829,44 +1916,57 @@ private struct IgnoreRulesView: View {
     @FocusState private var patternFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Right-click an item in Bookmarks to exclude it.").font(.callout).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
             ForEach(rules, id: \.self) { rule in
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Image(systemName: rule.symbol).foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(rule.label).textSelection(.enabled)
-                        Text(rule.explanation).font(.caption).foregroundStyle(.secondary)
+                InteractiveRow {
+                    HStack(alignment: .center, spacing: 10) {
+                        Image(systemName: rule.symbol).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(rule.label).textSelection(.enabled)
+                            Text(rule.explanation).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if let count = counts?[rule] {
+                            CountPill(text: String(localized: "\(count) items"), tint: .orange)
+                        }
+                        Button("Sync Again") { Task { await model.editIgnoreRule(rule, adding: false) } }
+                            .buttonStyle(.linearGhost)
+                            .accessibilityLabel(String(localized: "Sync “\(rule.label)” Again"))
                     }
-                    Spacer()
-                    if let count = counts?[rule] { Text("\(count) items").foregroundStyle(.orange) }
-                    Button("Sync Again") { Task { await model.editIgnoreRule(rule, adding: false) } }
-                        .accessibilityLabel(String(localized: "Sync “\(rule.label)” Again"))
                 }
+                HairlineDivider()
             }
             if model.approvedRun != nil {
-                Text("Finish or cancel the approved sync to edit rules.")
-                    .foregroundStyle(.secondary)
-            }
-            HStack {
-                Text("URL or Domain")
-                TextField("URL or Domain", text: $pattern, prompt: Text(verbatim: "*.example.com"))
-                    .labelsHidden()
-                    .textFieldStyle(.plain)
-                    .focused($patternFocused)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background {
-                        RoundedRectangle(cornerRadius: 6)
-                            .fill(.fill.tertiary)
-                            .strokeBorder(Color(nsColor: patternFocused ? .keyboardFocusIndicatorColor : .separatorColor),
-                                          lineWidth: patternFocused ? 2 : 1)
-                    }
-                Button("Add") {
-                    Task { if await model.addIgnorePattern(pattern) { pattern = "" } }
+                InteractiveRow {
+                    Text("Finish or cancel the approved sync to edit rules.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
-                .disabled(pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityLabel(String(localized: "Add URL or Domain Exclusion"))
+                HairlineDivider()
             }
+            VStack(alignment: .leading, spacing: DS.Space.sm) {
+                Text("Right-click an item in Bookmarks to exclude it.").font(.callout).foregroundStyle(.secondary)
+                HStack(spacing: DS.Space.sm) {
+                    Text("URL or Domain").foregroundStyle(.secondary)
+                    TextField("URL or Domain", text: $pattern, prompt: Text(verbatim: "*.example.com"))
+                        .labelsHidden()
+                        .textFieldStyle(.plain)
+                        .focused($patternFocused)
+                        .padding(.horizontal, 10).padding(.vertical, 6)
+                        .background {
+                            RoundedRectangle(cornerRadius: DS.Radius.control, style: .continuous)
+                                .fill(DS.Palette.controlFill)
+                                .strokeBorder(patternFocused ? Color.accentColor : DS.Palette.border,
+                                              lineWidth: patternFocused ? 1.5 : 1)
+                        }
+                    Button("Add") {
+                        Task { if await model.addIgnorePattern(pattern) { pattern = "" } }
+                    }
+                    .buttonStyle(.linearPrimary)
+                    .disabled(pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .accessibilityLabel(String(localized: "Add URL or Domain Exclusion"))
+                }
+            }
+            .padding(12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(!model.canEditIgnoreRules)
@@ -1893,14 +1993,14 @@ private extension SyncIgnoreRule {
     }
 }
 
-/// A heading above the cards it covers. A GroupBox label is set smaller than the body text, so sections title their cards from outside instead.
+/// A heading above the cards it covers, using the quiet Linear-style section header hierarchy.
 private struct TitledSection<Content: View>: View {
     let title: Text
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            title.font(.title3.weight(.semibold))
+        VStack(alignment: .leading, spacing: DS.Space.sm) {
+            SectionHeader(title)
             content
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1960,8 +2060,9 @@ private struct StatusBadge: View {
             Image(systemName: icon).foregroundStyle(color)
         }
         .font(.caption.weight(.semibold))
-        .padding(.horizontal, 7).padding(.vertical, 4)
-        .background(color.opacity(0.15), in: Capsule())
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(color.opacity(0.13), in: Capsule())
+        .overlay(Capsule().strokeBorder(color.opacity(0.22), lineWidth: 1))
         .fixedSize()
     }
 }
@@ -2199,15 +2300,22 @@ private struct ChromeProfileList: View {
 
     var body: some View {
         if case .listed(let profiles) = model.chromeProfiles {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(profiles) { profile in
-                    HStack(spacing: 8) {
-                        if profiles.count == 1 { Text("Profile").foregroundStyle(.secondary) }
-                        row(profile)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(profiles.enumerated()), id: \.element.id) { index, profile in
+                    if index > 0 { HairlineDivider() }
+                    InteractiveRow {
+                        HStack(spacing: 10) {
+                            if profiles.count == 1 { Text("Profile").foregroundStyle(.secondary) }
+                            row(profile)
+                        }
                     }
                 }
                 if !model.canChangeChromeConnection {
-                    Text("Finish or cancel the approved sync to change the profile.").foregroundStyle(.secondary)
+                    HairlineDivider()
+                    InteractiveRow {
+                        Text("Finish or cancel the approved sync to change the profile.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                 }
             }
             .confirmationDialog(change.map { confirmation($0) } ?? "", isPresented: Binding(get: { change != nil }, set: { if !$0 { change = nil } }),
@@ -2222,22 +2330,25 @@ private struct ChromeProfileList: View {
     @ViewBuilder private func row(_ profile: ChromeProfile) -> some View {
         let connected = model.chromeConnection?.profileDirectory == profile.directory
         let connecting = model.chromePairing.map { $0.isWaiting && $0.profileDirectory == profile.directory } ?? false
-        Image(systemName: connected ? (model.chromeConnectionNeedsRepair ? "exclamationmark.triangle" : "checkmark.circle.fill") : "circle")
-            .foregroundStyle(connected ? (model.chromeConnectionNeedsRepair ? Color.orange : .green) : .secondary)
-        Text(profile.name)
+        StatusDot(color: connected ? (model.chromeConnectionNeedsRepair ? .orange : .green) : .secondary.opacity(0.35))
+        Text(profile.name).fontWeight(connected ? .medium : .regular)
         if connected, let contact = model.chromeLastContact {
-            Text("Last contact  \(contact.shortDisplay)").foregroundStyle(.secondary)
+            Text("Last contact  \(contact.shortDisplay)").font(.callout).foregroundStyle(.secondary).monospacedDigit()
         }
         Spacer()
         if connecting {
             ProgressView().controlSize(.small)
-            Text("Connecting…").foregroundStyle(.secondary)
+            Text("Connecting…").font(.callout).foregroundStyle(.secondary)
         } else if connected {
             if model.chromeConnectionNeedsRepair {
-                Button("Reconnect") { choose(profile, reconnecting: true) }.disabled(!model.canChangeChromeConnection)
+                Button("Reconnect") { choose(profile, reconnecting: true) }
+                    .buttonStyle(.linearSmallSecondary)
+                    .disabled(!model.canChangeChromeConnection)
             }
         } else {
-            Button("Sync with This Profile") { choose(profile, reconnecting: false) }.disabled(!model.canChangeChromeConnection)
+            Button("Sync with This Profile") { choose(profile, reconnecting: false) }
+                .buttonStyle(.linearSmallSecondary)
+                .disabled(!model.canChangeChromeConnection)
         }
     }
 

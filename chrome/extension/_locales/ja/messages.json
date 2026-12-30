@@ -40,7 +40,7 @@
     "message": "同期を確認中…"
   },
   "readAccepted": {
-    "message": "アプリが$value$件を受信しました。ブックマークは変更していません。",
+    "message": "アプリが$value$件を受信しました。",
     "placeholders": {
       "value": {
         "content": "$1"

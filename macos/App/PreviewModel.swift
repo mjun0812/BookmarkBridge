@@ -37,7 +37,7 @@ extension Date {
 }
 
 enum WindowPage: CaseIterable, Hashable {
-    case sync, scope, bookmarks, history, settings
+    case sync, bookmarks, history, settings
 }
 
 /// Details shared by the Sync and Sync Scope pages.
@@ -144,8 +144,7 @@ enum SyncAttention: Equatable {
                 .compactMap { $0 }.joined(separator: " ")
         case .uncertainCreate: nil
         case .chromeRootsChanged: String(localized: "Chrome now has a different bookmarks bar or Other bookmarks folder to sync, for example after you signed in to or out of Chrome. Choose Start a New First Sync to start again from a first sync.")
-        case .firstSync: String(localized: "Changes won’t apply until you choose Start Sync.")
-        case .conflicts, .heldChanges, .deletions, .reviewChanges: nil
+        case .firstSync, .conflicts, .heldChanges, .deletions, .reviewChanges: nil
         }
     }
 }
@@ -487,7 +486,13 @@ final class PreviewModel: ObservableObject {
     @Published private(set) var syncFailure: SyncFailure?
     @Published var page = WindowPage.sync
     /// The open sheet of the Sync page. Kept in memory only.
-    @Published var sheet: SyncSheet?
+    @Published var sheet: SyncSheet? {
+        didSet {
+            if sheet != .conflicts { conflictKindFilter = nil }
+        }
+    }
+    /// When set, the conflicts sheet steps only through unresolved conflicts of this kind.
+    @Published private(set) var conflictKindFilter: SyncConflict.Kind?
     @Published private var pollStatus: SyncPollStatus?
     @Published private var scopeSyncedAt: Date?
     /// The Chrome roots the scope last synced, nil before its first sync.
@@ -1817,7 +1822,9 @@ final class PreviewModel: ObservableObject {
     /// Paused contents cannot be approved, so their conflicts are not chosen.
     var conflictToChoose: SyncConflict? {
         guard !paused else { return nil }
-        return applyPlan?.sync?.preview?.conflicts.first { conflictChoices[$0.id] == nil }
+        return applyPlan?.sync?.preview?.conflicts.first {
+            conflictChoices[$0.id] == nil && (conflictKindFilter == nil || $0.id.kind == conflictKindFilter)
+        }
     }
 
     /// Whether `sheet` has something to show now.
@@ -1834,8 +1841,18 @@ final class PreviewModel: ObservableObject {
     }
 
     func openSheet(_ sheet: SyncSheet) {
+        if sheet == .conflicts { conflictKindFilter = nil }
         guard canOpenSheet(sheet) else { return }
         self.sheet = sheet
+    }
+
+    func openConflicts(kind: SyncConflict.Kind? = nil) {
+        conflictKindFilter = kind
+        guard canOpenSheet(.conflicts) else {
+            conflictKindFilter = nil
+            return
+        }
+        sheet = .conflicts
     }
 
     /// Keeps a sheet whose subject is gone open while new contents are on their way, showing that they are being updated,

@@ -621,6 +621,16 @@
         }
       }
     },
+    "Back Up Now": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今すぐバックアップ"
+          }
+        }
+      }
+    },
     "Backups": {
       "localizations": {
         "ja": {
@@ -1051,16 +1061,6 @@
         }
       }
     },
-    "Changes won’t apply until you choose Start Sync.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「同期を開始」を押すまで変更は反映されません。"
-          }
-        }
-      }
-    },
     "Changes • Safari: %lld • Chrome: %lld": {
       "localizations": {
         "ja": {
@@ -1247,26 +1247,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "両ブラウザから最後に読み取ったブックマークの保存先を選んでください。"
-          }
-        }
-      }
-    },
-    "Choose which version to keep for each conflict.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "競合ごとに採用する内容を選んでください。"
-          }
-        }
-      }
-    },
-    "Choose…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選ぶ…"
           }
         }
       }
@@ -2391,16 +2371,6 @@
         }
       }
     },
-    "Fix the items in Needs Your Attention to sync.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「確認が必要なこと」の事柄を直すと同期できます。"
-          }
-        }
-      }
-    },
     "Folder": {
       "localizations": {
         "ja": {
@@ -2827,16 +2797,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "確認が必要なこと"
-          }
-        }
-      }
-    },
-    "Neither browser will change until you approve this sync.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期を承認するまで、どちらのブラウザにも変更を反映しません。"
           }
         }
       }
@@ -3381,12 +3341,32 @@
         }
       }
     },
+    "Resolve All": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて解決"
+          }
+        }
+      }
+    },
     "Resolve pending item matches and conflicts.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "保留中の対応付けや競合を解決してください。"
+          }
+        }
+      }
+    },
+    "Resolve": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解決"
           }
         }
       }
@@ -3701,16 +3681,6 @@
         }
       }
     },
-    "Save a Copy…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "コピーを保存…"
-          }
-        }
-      }
-    },
     "Save any work in Safari first. You can also leave it open and apply the changes the next time you quit.": {
       "localizations": {
         "ja": {
@@ -3847,26 +3817,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "並び全体を見る"
-          }
-        }
-      }
-    },
-    "Show Items…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "項目を見る…"
-          }
-        }
-      }
-    },
-    "Show Scope": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "範囲を見る"
           }
         }
       }
@@ -4937,16 +4887,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "対応付け待ち"
-          }
-        }
-      }
-    },
-    "Unmatched items won’t sync.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "対応付け待ちの項目は同期しません。"
           }
         }
       }
