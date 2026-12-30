@@ -61,7 +61,7 @@ Items deleted from both browsers do not appear in the first sync if deleted befo
 
 ## When editing is unavailable
 
-Editing is disabled in any of the following states. When a list is visible, click **Read-only** or **Previous Data** next to the browser name to see the reason.
+Editing is disabled in any of the following states. When a list is visible, click **Read Only** or **Saved Copy** next to the browser name to see the reason.
 
 - An approved sync is waiting
 - That browser’s read failed or is waiting for large-drop confirmation

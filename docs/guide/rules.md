@@ -30,7 +30,7 @@ While sync is not paused, BookmarkBridge reads `~/Library/Safari/Bookmarks.plist
 
 BookmarkBridge compares file size, modification time, and inode before and after reading. Because Safari’s plist is a private format, BookmarkBridge does not update diffs if unknown items are detected.
 
-Both **Sync** and **Bookmarks** show per-browser read status in the header: a checkmark, item count, and last read time when valid, or **Cannot read** with the reason under **Needs Your Attention**. While **Bookmarks** shows **Previous Data**, it displays the last saved tree and refreshes diffs once a valid read succeeds.
+Both **Sync** and **Bookmarks** show per-browser read status in the header: a checkmark, item count, and last read time when valid, or **Can’t read** with the reason under **Needs Your Attention**. While **Bookmarks** shows **Saved Copy**, it displays the last saved tree and refreshes diffs once a valid read succeeds.
 
 If no valid Chrome read arrives for 5 minutes, the next scheduled check marks Chrome as waiting for a fresh read. When a scheduled read returns identical data, BookmarkBridge keeps the prior changes and plan and updates only the last observed time. The initial read is saved as the baseline with no changes.
 
@@ -40,7 +40,7 @@ BookmarkBridge does not update diffs if all URLs disappear from a browser or if 
 
 Even when the tree is valid, if 25 or more items disappear—or more than `max(2, floor(previous count / 10))` items—the read is held for confirmation while preserving the last valid observation and pausing sync.
 
-Check the missing counts for the whole browser and for synced items under **Needs Your Attention**. Only if the deletion was intentional, click **Confirm as Intended Deletion and Save Pre-Read Backup**. BookmarkBridge exports the previous observation as HTML to `~/Library/Application Support/BookmarkBridge/Acquisition Backups/` and rebuilds the sync plan. Deletions still require approval under **Changes to Review**.
+Check the missing counts for the whole browser and for synced items under **Needs Your Attention**. Only if the deletion was intentional, click **Confirm Deletion and Save Backup Before Read**. BookmarkBridge exports the previous observation as HTML to `~/Library/Application Support/BookmarkBridge/Acquisition Backups/` and rebuilds the sync plan. Deletions still require approval under **Changes to Review**.
 
 ## Item pairing
 
@@ -52,7 +52,7 @@ Within each matching parent folder, pairing follows this priority order.
 2. Among remaining items, treat items with the same type and either the same title or the same URL as similar, and pair them if unique on both sides.
 3. Items present on only one side become candidates to add to the other browser.
 
-If two or more similar candidates exist in the same folder on either side, BookmarkBridge cannot pair them. Unpaired items (and their contents if folders) are skipped while other items continue syncing. Inspect skipped items via **View Items…** on **Sync Scope**. Sync does not pause and the menu bar icon does not change.
+If two or more similar candidates exist in the same folder on either side, BookmarkBridge cannot pair them. Unpaired items (and their contents if folders) are skipped while other items continue syncing. Click the **Unmatched** count under **Sync Scope** to inspect skipped items. Sync does not pause and the menu bar icon does not change.
 
 To resolve pairing, remove exact duplicates in your browser or edit items so only one similar item exists on each side, then refresh. Moving a synced item into an unpaired folder holds sync until you move it out or resolve the folder duplicates.
 

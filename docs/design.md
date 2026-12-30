@@ -32,8 +32,8 @@ The BookmarkBridge macOS app UI follows a hybrid of **Linear's dense, quiet visu
 - **`StatusDot` / `CountPill` / `StatusBadge`**: 8pt semantic status dots, tabular-numeral count capsules, and status badges.
 - **Button Hierarchy (`LinearButtonStyle`)**:
   - `linearPrimary`: System accent fill for the primary action
-  - `linearSecondary`: Subtle surface fill with `1pt` hairline border for row actions (`Resolve`, `Details`, `Show Items…`)
-  - `linearGhost`: Transparent idle state with `.secondary` label, tinted on hover for auxiliary links (`Show Scope`)
+  - `linearSecondary`: Subtle surface fill with `1pt` hairline border for row actions (`Resolve`, `Details`)
+  - `linearGhost`: Transparent idle state with `.secondary` label, tinted on hover for auxiliary links (`Sync Again`)
   - `linearDestructive`: Restrained red action for deletion and cancellation
 
 ## Semantic Colors

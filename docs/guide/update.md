@@ -25,7 +25,7 @@ Distributed builds use ad-hoc signing, so Full Disk Access must be granted again
 
 **Export any [backups you need](backups.md) before uninstalling.** Deleting app data removes sync history and automatic backups. Bookmarks already written to Safari and Chrome remain in your browsers.
 
-1. Turn off **Launch at Login** in **Settings**, then quit BookmarkBridge.
+1. Turn off **Open at Login** in **Settings**, then quit BookmarkBridge.
 2. Remove the BookmarkBridge extension on `chrome://extensions` in Chrome.
 3. For Homebrew, run `brew uninstall --cask --zap mjun0812/tap/bookmarkbridge`. For the install script, delete `~/Applications/BookmarkBridge/` and [BookmarkBridge’s data storage](connection.md#data-storage).
 4. Revoke Full Disk Access for BookmarkBridge in System Settings.
@@ -45,5 +45,5 @@ Updates from those older versions do not carry over saved Chrome reads, folder p
 If a previous sync is still open, resolve it as follows.
 
 - If **History** shows a sync as **Waiting to sync** or **Stopped**, let it finish or click **Cancel Approved Sync** on **Sync**. A plan waiting to verify writes cannot be canceled, so refresh both browsers to let it complete.
-- If a plan cannot verify a Chrome creation, click **Verify…** on **Need to verify items created in Chrome**, record what you verified, and hold the plan.
-- If you already updated with an approved sync still open, **A sync from a previous connection is still open** appears and Chrome stays disconnected. Click **Cancel Approved Sync** on that notice to cancel even a plan waiting for verification and allow Chrome to connect. Any partially written changes or temporary items starting with `BookmarkBridge pending` will appear in the next first sync so you can review and clean them up in Chrome.
+- If a plan cannot verify a Chrome creation, click **Check…** on **Check the item created in Chrome**, record what you verified, and hold the plan.
+- If you already updated with an approved sync still open, **A sync from the previous connection remains** appears and Chrome stays disconnected. Click **Cancel Approved Sync** on that notice to cancel even a plan waiting for verification and allow Chrome to connect. Any partially written changes or temporary items starting with `BookmarkBridge pending` will appear in the next first sync so you can review and clean them up in Chrome.

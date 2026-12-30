@@ -41,7 +41,7 @@ The following diagram shows how to turn on BookmarkBridge under Full Disk Access
    If it is not listed, click **+** and add the `BookmarkBridge.app` you launched. If you are not sure where the app is located, click **Copy App Path** in the prompt, click **+**, press Command-Shift-G, and paste the path. You can also click **Show in Finder** to locate it.
 3. Return to BookmarkBridge. Once access is confirmed, the prompt closes and **Sync** opens automatically so you can check the Safari read status.
 
-If the prompt does not close after granting access, click **Relaunch BookmarkBridge**.
+If the prompt does not close after granting access, click **Restart BookmarkBridge**.
 If Safari cannot be read after updating the app, [grant Full Disk Access again](guide/update.md#re-grant-access-and-reload-the-extension).
 
 ## Load the Chrome extension
@@ -68,7 +68,7 @@ If BookmarkBridge displays the `ChromeExtension` folder in its setup guide, you 
 If **Sync** is not already open, open **BookmarkBridge** from the menu bar.
 If only one profile has the extension loaded, BookmarkBridge connects automatically. A Chrome tab opens briefly and closes during connection.
 
-If more than one profile has the extension loaded, click **Sync This Profile** next to the profile you want under **Needs Your Attention**.
+If more than one profile has the extension loaded, click **Sync with This Profile** next to the profile you want under **Needs Your Attention**.
 When **Sync** shows checkmarks and item counts for both Safari and Chrome, continue to [First sync](guide/first-sync.md).
 
 If Chrome does not connect, see [Chrome does not connect](guide/troubleshooting.md#chrome-does-not-connect). For switching profiles, reconnecting, or registration and communication details, see [Chrome connection and data storage](guide/connection.md).

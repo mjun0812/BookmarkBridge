@@ -175,7 +175,7 @@ The verification instance behaves as follows.
 - It sends Chrome fixture trees through the Native Host and resends the latest tree every 60 seconds while running.
 - It uses Calculator (`com.apple.calculator`) in place of Safari so launching and quitting Calculator tests the waiting-for-Safari UI.
 
-Quit your regular BookmarkBridge before running `verify-app.sh`, and relaunch it afterward. Do not toggle **Launch at Login** during verification because login item registration is not isolated.
+Quit your regular BookmarkBridge before running `verify-app.sh`, and relaunch it afterward. Do not toggle **Open at Login** during verification because login item registration is not isolated.
 
 Run the verification steps in order.
 
@@ -185,10 +185,10 @@ Run the verification steps in order.
    scripts/verify-app.sh start .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
    ```
 
-2. Open **BookmarkBridge** from the menu bar, click **Details…** under **Changes to Review**, confirm **Sync Scope** shows 62 synced, 0 excluded, and 3 waiting to pair, then return to **Sync** and click **Start Sync**.
+2. Open **BookmarkBridge** from the menu bar, click **Details…** under **Changes to Review**, confirm **Sync Scope** shows 62 in scope, 0 excluded, and 3 unmatched, then click **Start Sync**.
 3. Run `scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-baseline.json --poll` and confirm `syncPhase` becomes `synced`.
 4. Run `scripts/verify-app.sh safari macos/Tests/Fixtures/verify-safari-changed.plist` and `scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-changed.json --poll`. Six conflict types appear under **Needs Your Attention**.
-5. Click **Choose…**, pick **Use Chrome** for all conflicts, approve deletions via **Review 4 Deletions…** → **Done**, and click **Approve and Sync** (do not pass `--poll` afterward).
+5. Click **Resolve All**, pick **Use Chrome** for all conflicts, approve deletions via **Review Deletions (4)…** → **Done**, and click **Approve and Sync** (do not pass `--poll` afterward).
 6. Verify **History** lists both the waiting sync and the completed first sync.
 7. Verify `safariSHA256` from `scripts/verify-app.sh status` matches the `safari` output from step 4.
 8. Run `scripts/verify-app.sh stop` to quit and clean up the temporary directory and settings domain.
