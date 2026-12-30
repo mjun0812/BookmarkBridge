@@ -2848,7 +2848,7 @@ final class BookmarkTests: XCTestCase {
         let result = String(localized: "Synced: \(counts.syncedTotal) · Unmatched: \(counts.unmatched)")
         let lastSync = try XCTUnwrap(model.lastSyncedAt)
         XCTAssertEqual(model.statusLine, String(localized: "\(result) · Last sync \(lastSync.shortDisplay)"))
-        model.page = .scope
+        model.page = .bookmarks
         model.openSheet(.unmatched)
         XCTAssertEqual(model.sheet, .unmatched)
     }
@@ -3391,8 +3391,8 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
-    func testSyncScopeIsItsOwnPage() async throws {
-        XCTAssertEqual(WindowPage.allCases, [.sync, .scope, .bookmarks, .history, .settings])
+    func testWindowPages() async throws {
+        XCTAssertEqual(WindowPage.allCases, [.sync, .bookmarks, .history, .settings])
         let (model, _, _) = try syncModel(safari: safariSample())
         XCTAssertEqual(model.page, .sync)
         let identity = UUID()
@@ -3400,7 +3400,7 @@ final class BookmarkTests: XCTestCase {
         try await sendChrome(chromeSample(removing: ["9"]), to: model, installationID: identity)
         await model.syncContentsSettled()
         XCTAssertEqual(model.attention.first, .deletions(1))
-        model.page = .scope
+        model.page = .bookmarks
         model.performStatusLineAction()
         XCTAssertEqual(model.page, .sync)
     }

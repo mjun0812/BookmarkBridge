@@ -70,12 +70,11 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 
 Click the bookmarks icon in the menu bar to check sync status. If you see a warning sign, click the first line of the menu to see what needs attention.
 
-The window switches between these five pages in the sidebar.
+The window switches between these four pages in the sidebar.
 
 | Page       | Purpose                                                                                                    |
 | ---------- | ---------------------------------------------------------------------------------------------------------- |
-| Sync       | The current status, the read status of both browsers, changes to review and sync scope, starting and approving syncs, and pausing |
-| Sync Scope | The folder pairs that sync and their counts, and the list of exclusion rules where you add more            |
+| Sync       | The current status, the read status of both browsers, changes to review, sync scope, synced folder pairs, exclusion rules, starting and approving syncs, and pausing |
 | Bookmarks  | Both browsers' trees. **Differences Only** narrows them to the items that differ. Right-click to delete or leave out items, and drag to move them |
 | History    | Sync log, browser changes, backups and recovery instructions                                               |
 | Settings   | Appearance, the Chrome connection (to choose another profile), and **Open at Login**                       |

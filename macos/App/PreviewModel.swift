@@ -37,7 +37,7 @@ extension Date {
 }
 
 enum WindowPage: CaseIterable, Hashable {
-    case sync, scope, bookmarks, history, settings
+    case sync, bookmarks, history, settings
 }
 
 /// Details shared by the Sync and Sync Scope pages.
