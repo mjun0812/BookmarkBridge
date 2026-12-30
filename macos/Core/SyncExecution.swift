@@ -168,7 +168,7 @@ extension SyncCoordinator {
         syncLog.notice("Sync closed after reviewing uncertain Chrome create")
     }
 
-    func approveSync(_ plan: ApplyPlan, largeApproved: Bool, deletesApproved: Bool) throws {
+    func approveSync(_ plan: ApplyPlan, largeApproved: Bool, deletesApproved: Bool, confirming drops: [AcquisitionDrop] = []) throws {
         guard let batch = plan.sync, let preview = batch.preview, plan.held.isEmpty, !preview.hasUnresolvedConflicts else {
             throw ApplyError.stopped(String(localized: "Resolve pending item matches and conflicts."), reason: .bookmarkMismatch)
         }
@@ -176,7 +176,7 @@ extension SyncCoordinator {
         guard batch.safariEdits.isEmpty || safariTarget != nil else {
             throw ApplyError.stopped(String(localized: "Writing to Safari is disabled. Make the Safari changes manually and refresh bookmarks."), reason: .writebackDisabled)
         }
-        try approveApply(plan, largeApproved: largeApproved)
+        try approveApply(plan, largeApproved: largeApproved, confirming: drops)
     }
 
     /// `editResult` is true when `tree` is the result of a Chrome edit's command, which is then kept like a confirmed change.

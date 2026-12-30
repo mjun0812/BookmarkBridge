@@ -3756,12 +3756,220 @@ final class BookmarkTests: XCTestCase {
 
         let countBeforeApply = model.backups.count
         model.page = .backups
-        let approved = await model.approveRestore(restorePlan)
-        XCTAssertTrue(approved)
+        try await model.approveRestore(restorePlan)
         XCTAssertEqual(model.page, .sync)
         XCTAssertNotNil(model.approvedRun)
         // Approving a restore saves a pre-sync automatic backup of the current state.
         XCTAssertEqual(model.backups.count, countBeforeApply + 1)
+    }
+
+    /// A model in sync, with a backup of both browsers. Each holds the same four links in Bookmarks Menu / Other Bookmarks,
+    /// enough that losing them together waits for confirmation while losing one does not.
+    @MainActor
+    private func syncedModelWithBackup() async throws
+        -> (model: PreviewModel, input: URL, chrome: Data, identity: UUID, backup: BackupRecord) {
+        let (model, input, _) = try syncModel(safari: safariSample(menu: backupLinks.map { safariLeaf("s-\($0)", $0, "https://\($0).test/") }))
+        let identity = UUID()
+        let chrome = try chromeSample(other: backupLinks.enumerated().map { chromeLeaf("c-\($1)", $1, "https://\($1).test/", index: $0) })
+        try await finishFirstSync(model, chrome: chrome, installationID: identity)
+        await model.saveCopy()
+        return (model, input, chrome, identity, try XCTUnwrap(model.backups.first { $0.origin == .manual }))
+    }
+
+    private let backupLinks = ["one", "two", "three", "four"]
+    private var backupURLs: Set<String> { Set(backupLinks.map { "https://\($0).test/" }) }
+
+    /// The URLs of the bookmarks in Safari's Bookmarks Menu.
+    private func safariMenuURLs(_ file: URL) throws -> Set<String> {
+        let nodes = try SafariReader.read(file).nodes
+        let menu = try XCTUnwrap(nodes.first { $0.title == "BookmarksMenu" })
+        return Set(nodes.filter { $0.parentID == menu.externalID }.compactMap(\.url))
+    }
+
+    @MainActor
+    func testRestorePreviewComparesWithTheSafariReadWaitingForConfirmation() async throws {
+        let (model, input, _, _, backup) = try await syncedModelWithBackup()
+        let trusted = try store().observation(for: SourceKey(source: .safari, profile: "default"))?.current
+        try safariSample().write(to: input)
+        await model.refreshSafari()
+        let pending = try XCTUnwrap(model.pendingDrop(for: .safari))
+        XCTAssertNil(model.restoreBlocker)
+
+        let plan = try await model.previewRestore(from: backup, source: .safari)
+        let batch = try XCTUnwrap(plan.sync)
+        XCTAssertEqual(batch.safariEdits.map(\.kind), [.added, .added, .added, .added])
+        XCTAssertEqual(Set(batch.safariEdits.compactMap(\.after?.url)), backupURLs)
+        XCTAssertTrue(batch.chromeEdits.isEmpty)
+        XCTAssertEqual(model.pendingDrop(for: .safari)?.drop.id, pending.drop.id)
+        XCTAssertEqual(try store().observation(for: SourceKey(source: .safari, profile: "default"))?.current, trusted)
+
+        // A read that failed has no contents to compare the backup with.
+        try Data("not a plist".utf8).write(to: input)
+        await model.refreshSafari()
+        XCTAssertNil(model.pendingDrop(for: .safari))
+        XCTAssertNotNil(model.restoreBlocker)
+    }
+
+    @MainActor
+    func testApprovingARestoreAcceptsTheWaitingSafariReadAndBringsItsItemsBack() async throws {
+        let (model, input, chrome, identity, backup) = try await syncedModelWithBackup()
+        try safariSample().write(to: input)
+        await model.refreshSafari()
+        let drop = try XCTUnwrap(model.pendingDrop(for: .safari)).drop
+
+        try await model.approveRestore(model.previewRestore(from: backup, source: .safari))
+        XCTAssertNil(model.pendingDrop(for: .safari))
+        XCTAssertFalse(model.needsAttention)
+        XCTAssertNotNil(model.approvedRun)
+        let previous = directory.appendingPathComponent("Acquisition Backups/Safari-\(drop.id.uuidString).html")
+        let html = try String(contentsOf: previous, encoding: .utf8)
+        for url in backupURLs { XCTAssertTrue(html.contains(url)) }
+        XCTAssertEqual(try XCTUnwrap(model.syncEvents).entries().prefix(2).map(\.event), [.approved, .acquisitionConfirmed(.safari)])
+
+        let written = try await sendChrome(chrome, to: model, installationID: identity)
+        XCTAssertEqual(written.syncPhase, .waitingForChrome)
+        XCTAssertEqual(try safariMenuURLs(input), backupURLs)
+        let finished = try await sendChrome(chrome, to: model, installationID: identity)
+        XCTAssertEqual(finished.syncPhase, .synced)
+    }
+
+    @MainActor
+    func testApprovingARestoreAcceptsTheWaitingChromeReadAndCreatesItsItemsAgain() async throws {
+        let (model, _, _, identity, backup) = try await syncedModelWithBackup()
+        let reduced = try chromeSample()
+        let held = try await sendChrome(reduced, to: model, installationID: identity)
+        XCTAssertEqual(held.syncPhase, .acquisitionReview)
+        XCTAssertNil(model.restoreBlocker)
+
+        let plan = try await model.previewRestore(from: backup, source: .chrome)
+        let batch = try XCTUnwrap(plan.sync)
+        XCTAssertEqual(batch.chromeEdits.map(\.kind), [.added, .added, .added, .added])
+        XCTAssertEqual(Set(batch.chromeEdits.compactMap(\.after?.url)), backupURLs)
+        XCTAssertTrue(batch.safariEdits.isEmpty)
+        XCTAssertNotNil(model.pendingDrop(for: .chrome))
+        try await model.approveRestore(plan)
+        XCTAssertNil(model.pendingDrop(for: .chrome))
+        XCTAssertFalse(model.needsAttention)
+
+        let next = try await sendChrome(reduced, to: model, installationID: identity)
+        XCTAssertEqual(next.command?.phase, "create")
+        XCTAssertEqual(next.command?.parentID, "2")
+        XCTAssertEqual(next.command?.url, "https://one.test/")
+    }
+
+    @MainActor
+    func testApprovingARestoreAcceptsTheWaitingReadsOfBothBrowsers() async throws {
+        let (model, input, _, identity, backup) = try await syncedModelWithBackup()
+        try await sendChrome(chromeSample(), to: model, installationID: identity)
+        try safariSample().write(to: input)
+        await model.refreshSafari()
+        let waiting = BrowserSource.allCases.filter { model.pendingDrop(for: $0) != nil }
+        XCTAssertEqual(waiting, [.safari, .chrome])
+
+        let plan = try await model.previewRestore(from: backup, source: .safari)
+        XCTAssertEqual(plan.sync?.safariEdits.map(\.kind), [.added, .added, .added, .added])
+        XCTAssertEqual(plan.sync?.chromeEdits.map(\.kind), [.added, .added, .added, .added])
+        try await model.approveRestore(plan)
+        XCTAssertFalse(model.needsAttention)
+        XCTAssertNotNil(model.approvedRun)
+
+        let written = try await sendChrome(chromeSample(), to: model, installationID: identity)
+        XCTAssertEqual(written.syncPhase, .waitingForChrome)
+        XCTAssertEqual(try safariMenuURLs(input), backupURLs)
+        let next = try await sendChrome(chromeSample(), to: model, installationID: identity)
+        XCTAssertEqual(next.command?.url, "https://one.test/")
+    }
+
+    @MainActor
+    func testRestoreGoesOnWhenTheSameDropWithANewItemIsReadAgain() async throws {
+        let (model, input, chrome, identity, backup) = try await syncedModelWithBackup()
+        try safariSample(menu: [safariLeaf("s-new", "New", "https://new.test/")]).write(to: input)
+        await model.refreshSafari()
+        XCTAssertNotNil(model.pendingDrop(for: .safari))
+        let plan = try await model.previewRestore(from: backup, source: .safari)
+
+        // The scheduled read finds the same contents while the person looks at the preview.
+        await model.refreshSafari()
+        XCTAssertNotNil(model.pendingDrop(for: .safari))
+        try await model.approveRestore(plan)
+        let written = try await sendChrome(chrome, to: model, installationID: identity)
+        XCTAssertEqual(written.syncPhase, .waitingForChrome)
+        XCTAssertEqual(try safariMenuURLs(input), backupURLs)
+        let finished = try await sendChrome(chrome, to: model, installationID: identity)
+        XCTAssertEqual(finished.syncPhase, .synced)
+    }
+
+    @MainActor
+    func testRestoreIsRefusedWhenBookmarksChangedAfterThePreview() async throws {
+        let (model, input, _, _, backup) = try await syncedModelWithBackup()
+        func assertRefused(_ plan: ApplyPlan, line: UInt = #line) async {
+            do {
+                try await model.approveRestore(plan)
+                XCTFail("A preview of other contents must not be approved", line: line)
+            } catch { XCTAssertEqual((error as? ApplyError)?.logReason, .superseded, "Unexpected error: \(error)", line: line) }
+            XCTAssertNil(model.approvedRun, line: line)
+        }
+        let kept = backupLinks.dropLast().map { safariLeaf("s-\($0)", $0, "https://\($0).test/") }
+        try safariSample(menu: kept).write(to: input)
+        await model.refreshSafari()
+        XCTAssertTrue(model.hasFreshReads)
+        let beforeDrop = try await model.previewRestore(from: backup, source: .safari)
+
+        try safariSample().write(to: input)
+        await model.refreshSafari()
+        XCTAssertNotNil(model.pendingDrop(for: .safari))
+        await assertRefused(beforeDrop)
+        XCTAssertNotNil(model.pendingDrop(for: .safari), "A read the preview did not show stays unconfirmed")
+
+        let duringDrop = try await model.previewRestore(from: backup, source: .safari)
+        try safariSample(menu: [safariLeaf("s-new", "New", "https://new.test/")]).write(to: input)
+        await model.refreshSafari()
+        await assertRefused(duringDrop)
+        XCTAssertNotNil(model.pendingDrop(for: .safari))
+
+        try safariSample(menu: kept).write(to: input)
+        await model.refreshSafari()
+        XCTAssertTrue(model.hasFreshReads)
+        await assertRefused(duringDrop)
+        try await model.approveRestore(beforeDrop)
+        XCTAssertNotNil(model.approvedRun, "The same contents as in the preview can still be approved")
+    }
+
+    @MainActor
+    func testRestoreThatCannotBeSavedLeavesTheDropWaitingForConfirmation() async throws {
+        let (model, input, _, _, backup) = try await syncedModelWithBackup()
+        let trusted = try store().observation(for: SourceKey(source: .safari, profile: "default"))?.current
+        try safariSample().write(to: input)
+        await model.refreshSafari()
+        let plan = try await model.previewRestore(from: backup, source: .safari)
+        try await DatabaseQueue(path: directory.appendingPathComponent("observations.sqlite").path).write {
+            try $0.execute(sql: "CREATE TRIGGER full BEFORE INSERT ON apply_backups BEGIN SELECT RAISE(ABORT, 'full'); END")
+        }
+
+        do {
+            try await model.approveRestore(plan)
+            XCTFail("A restore needs its backup")
+        } catch {}
+        XCTAssertNil(model.approvedRun)
+        XCTAssertNotNil(model.pendingDrop(for: .safari))
+        XCTAssertEqual(try store().observation(for: SourceKey(source: .safari, profile: "default"))?.current, trusted)
+        XCTAssertFalse(try XCTUnwrap(model.syncEvents).entries().contains { $0.event == .acquisitionConfirmed(.safari) })
+    }
+
+    @MainActor
+    func testRestorePreviewIsRefusedWhenTheSyncedChromeFoldersDisappeared() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample())
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(extraRoots: chromeAccountRoots()), installationID: identity)
+        await model.saveCopy()
+        let backup = try XCTUnwrap(model.backups.first { $0.origin == .manual })
+        let held = try await sendChrome(chromeSample(), to: model, installationID: identity)
+        XCTAssertEqual(held.syncPhase, .acquisitionReview)
+        do {
+            _ = try await model.previewRestore(from: backup, source: .chrome)
+            XCTFail("The folders to restore into are gone")
+        } catch { XCTAssertEqual((error as? ApplyError)?.logReason, .chromeRootsChanged, "Unexpected error: \(error)") }
+        XCTAssertNotNil(model.pendingDrop(for: .chrome))
     }
 
     @MainActor
