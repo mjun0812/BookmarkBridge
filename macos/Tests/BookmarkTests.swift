@@ -668,6 +668,7 @@ final class BookmarkTests: XCTestCase {
             .init(directory: "Default", name: "Work", extensionIn: "Preferences"),
             .init(directory: "Profile 1", name: "Personal"),
             .init(directory: "Profile 3", name: "Alpha", extensionIn: nil),
+            .init(directory: "Profile 4", name: "Beta", extensionRemoved: true),
         ])
         XCTAssertEqual(try ChromeProfileReader.profiles(in: fakeChrome.userData), [
             ChromeProfile(directory: "Profile 1", name: "Personal"),
@@ -718,13 +719,16 @@ final class BookmarkTests: XCTestCase {
 
     @MainActor
     func testChromeProfilesWithoutTheExtensionAskToInstallIt() async throws {
-        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
         let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
-        await model.refreshChromeProfiles()
-        XCTAssertEqual(model.chromeProfiles, .listed([]))
-        XCTAssertEqual(model.attention, [.installExtension])
-        XCTAssertTrue(model.needsAttention)
-        XCTAssertTrue(fakeChrome.launches.isEmpty)
+        for profile in [FakeChrome.Profile(directory: "Default", name: "Person 1", extensionIn: nil),
+                        FakeChrome.Profile(directory: "Default", name: "Person 1", extensionRemoved: true)] {
+            try fakeChrome.write([profile])
+            await model.refreshChromeProfiles()
+            XCTAssertEqual(model.chromeProfiles, .listed([]), "\(profile)")
+            XCTAssertEqual(model.attention, [.installExtension], "\(profile)")
+            XCTAssertTrue(model.needsAttention, "\(profile)")
+            XCTAssertTrue(fakeChrome.launches.isEmpty, "\(profile)")
+        }
         // Once the extension is added, the next read pairs with it.
         try fakeChrome.write([.init(directory: "Default", name: "Person 1")])
         await model.refreshChromeProfiles()
@@ -760,7 +764,7 @@ final class BookmarkTests: XCTestCase {
         try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
         XCTAssertNotNil(model.chromeConnection)
 
-        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionRemoved: true)])
         await model.refreshChromeProfiles()
 
         XCTAssertEqual(model.attention, [.installExtension])
@@ -774,7 +778,7 @@ final class BookmarkTests: XCTestCase {
         try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
         model.page = .settings
 
-        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionRemoved: true)])
         await model.refreshChromeProfiles()
 
         XCTAssertEqual(model.page, .sync)
@@ -871,7 +875,7 @@ final class BookmarkTests: XCTestCase {
         let (model, _, _) = try syncModel(safari: safariSample())
         try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
 
-        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
+        try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionRemoved: true)])
         await model.refreshChromeProfiles()
         XCTAssertEqual(model.attention, [.installExtension])
         XCTAssertTrue(model.canShowChromeExtensionGuide)
@@ -4406,6 +4410,8 @@ final class FakeChrome: @unchecked Sendable {
         let name: String
         /// The settings file that lists the BookmarkBridge extension, or nil for a profile without it.
         var extensionIn: String? = "Secure Preferences"
+        /// Chrome empties the extension's entry when it is removed, and keeps the entry.
+        var extensionRemoved = false
     }
 
     let userData: URL
@@ -4427,8 +4433,9 @@ final class FakeChrome: @unchecked Sendable {
             let folder = userData.appendingPathComponent(profile.directory, isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             for file in ["Secure Preferences", "Preferences"] {
-                var settings: [String: Any] = ["aapocclcgogkmnckokdopfmhonfmgoek": ["state": 1]]
-                if profile.extensionIn == file { settings[BridgePaths.extensionID] = ["state": 1] }
+                let installed: [String: Any] = ["location": 4, "path": "/ChromeExtension"]
+                var settings = ["aapocclcgogkmnckokdopfmhonfmgoek": installed]
+                if profile.extensionIn == file { settings[BridgePaths.extensionID] = profile.extensionRemoved ? [:] : installed }
                 try JSONSerialization.data(withJSONObject: ["extensions": ["settings": settings]]).write(to: folder.appendingPathComponent(file))
             }
         }

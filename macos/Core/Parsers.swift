@@ -148,7 +148,9 @@ enum ChromeProfileReader {
                 let url = userData.appendingPathComponent(directory).appendingPathComponent(file)
                 // A newly made profile may not have written its settings yet.
                 guard FileManager.default.fileExists(atPath: url.path) else { return false }
-                return ((try object(at: url)["extensions"] as? [String: Any])?["settings"] as? [String: Any])?[BridgePaths.extensionID] != nil
+                let settings = (try object(at: url)["extensions"] as? [String: Any])?["settings"] as? [String: Any]
+                // Chrome leaves an empty entry when the extension is removed. Only an installed extension's entry has its folder.
+                return (settings?[BridgePaths.extensionID] as? [String: Any])?["path"] != nil
             }
             if hasExtension { found.append((directory, (info as? [String: Any])?["name"] as? String ?? directory)) }
         }
