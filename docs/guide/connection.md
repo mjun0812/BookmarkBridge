@@ -72,7 +72,7 @@ BookmarkBridge stores its data in the per-user directory `~/Library/Application 
 | Path | Contents |
 | --- | --- |
 | `observations.sqlite` | SQLite database in WAL mode managed via GRDB: UUIDs assigned per browser, profile, and external ID; prior and latest observations; exclusion rules; item pairings; sync baseline; approved plans; operation journals; pre-sync snapshots; and event history |
-| `Acquisition Backups/` | HTML snapshot of the prior observation saved when confirming a large bookmark drop |
+| `Acquisition Backups/` | HTML snapshot of the prior observation saved when accepting a read with a large bookmark drop |
 | `Safari Backups/` | Copy of the original Safari plist saved before writing to Safari |
 
 SQLite data and exported backups contain bookmark titles and URLs. Appearance, Chrome connection (profile directory name and extension installation ID), and pause state are stored in app preferences. The Chrome extension stores its installation ID and write attempt records inside Chrome.

@@ -1170,8 +1170,12 @@ private struct BackupDetailSheet: View {
                 if plan.held.isEmpty && hasChanges {
                     Button("Apply Now") {
                         Task {
-                            if await model.approveRestore(plan) {
+                            do {
+                                try await model.approveRestore(plan)
                                 onDismiss()
+                            } catch {
+                                restorePlan = nil
+                                restoreError = error.localizedDescription
                             }
                         }
                     }

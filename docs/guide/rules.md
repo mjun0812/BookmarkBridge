@@ -36,11 +36,13 @@ If no valid Chrome read arrives for 5 minutes, the next scheduled check marks Ch
 
 ## When bookmarks drop sharply
 
-BookmarkBridge does not update diffs if all URLs disappear from a browser or if it detects invalid formatting, unknown items, or a missing protected root.
+BookmarkBridge does not update diffs if all URLs disappear from a browser or if it detects invalid formatting, unknown items, or a missing protected root. If every URL disappeared, restore a backup [manually](backups.md#manual-restore-from-exported-html).
 
 Even when the tree is valid, if 25 or more items disappear—or more than `max(2, floor(previous count / 10))` items—the read is held for confirmation while preserving the last valid observation and pausing sync.
 
 Check the missing counts for the whole browser and for synced items under **Needs Your Attention**. Only if the deletion was intentional, click **Confirm Deletion and Save Backup Before Read**. BookmarkBridge exports the previous observation as HTML to `~/Library/Application Support/BookmarkBridge/Acquisition Backups/` and rebuilds the sync plan. Deletions still require approval under **Changes to Review**.
+
+If the deletion was not intentional, do not confirm it. [Apply a backup](backups.md#inspect-and-apply-from-the-backup-list) instead. The planned changes compare the backup with the bookmarks left after the drop. Applying accepts the new read and exports the previous observation as HTML to the same folder. Missing items that are not synced do not come back, so import them from that HTML if you need them.
 
 ## Item pairing
 

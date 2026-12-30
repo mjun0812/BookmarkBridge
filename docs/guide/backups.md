@@ -18,6 +18,8 @@ Manual backups and automatic pre-sync backups appear together in newest-first or
 
 BookmarkBridge automatically saves a backup of your current bookmarks before applying, so you can always go back. Restoring updates synced folders and leaves excluded items untouched.
 
+You can also apply a backup while a [sharp drop in bookmarks](rules.md#when-bookmarks-drop-sharply) is held for confirmation.
+
 To save a copy as files on disk, open a backup and click **Export**. The exported folder contains `safari.html` and `chrome.html` with the full bookmark trees, along with `safari.json` and `chrome.json` (plus `journal.json` for pre-sync backups).
 
 ## Save a manual copy

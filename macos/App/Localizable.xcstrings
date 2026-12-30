@@ -831,6 +831,16 @@
         }
       }
     },
+    "Bookmarks changed after the preview. Choose Apply This Backup again to see the current differences.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "差分を表示した後にブックマークが変わりました。もう一度「このバックアップを反映」を押して今の差分を確かめてください。"
+          }
+        }
+      }
+    },
     "Bookmarks changed during confirmation. Review the items again before deleting.": {
       "localizations": {
         "ja": {

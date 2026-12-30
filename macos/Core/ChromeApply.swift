@@ -257,8 +257,10 @@ extension SnapshotStore {
         }
     }
 
-    func saveRun(_ run: ApplyPlan, backup: Bool = false, baseline: [SyncItem]? = nil) throws {
+    /// `drops` are the waiting reads `run` was made from. They are accepted only together with it.
+    func saveRun(_ run: ApplyPlan, backup: Bool = false, baseline: [SyncItem]? = nil, confirming drops: [AcquisitionDrop] = []) throws {
         try database.write { db in
+            for drop in drops { try confirmDrop(drop, in: db) }
             var run = run
             if backup {
                 run.backupObservedAt = max(run.safari.observedAt, run.chrome.observedAt)
@@ -495,15 +497,16 @@ extension SyncCoordinator {
         return scope
     }
 
-    func approveApply(_ plan: ApplyPlan, largeApproved: Bool) throws {
+    func approveApply(_ plan: ApplyPlan, largeApproved: Bool, confirming drops: [AcquisitionDrop] = []) throws {
         guard !paused else { throw ApplyError.stopped(String(localized: "Sync is paused. Resume it and refresh both browsers.")) }
         guard try store.activeRun() == nil, let scope = try store.savedScope(), scope.id == plan.scope.id,
               scope.ignore == plan.scope.ignore else {
             throw ApplyError.stopped(String(localized: "The sync settings, exclusion rules, or approved plan changed. Review the new contents on the Sync page."), reason: .scopeChanged)
         }
         guard !plan.requiresLargeApproval || largeApproved else { throw ApplyError.stopped(String(localized: "Approve the large changes again."), reason: .largeApproval) }
-        do { try store.saveRun(plan, backup: true) }
+        do { try store.saveRun(plan, backup: true, confirming: drops) }
         catch { applyLog.error("Approval failed; backup and journal unchanged"); throw error }
+        for drop in drops { events.record(.acquisitionConfirmed(drop.previous.key.source)) }
         events.record(.approved, planID: plan.id)
         let count = plan.sync.map { $0.safariEdits.count + $0.chromeEdits.count } ?? 0
         applyLog.notice("Approved operations=\(count) held=\(plan.held.count)")

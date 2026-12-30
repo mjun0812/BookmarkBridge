@@ -12,6 +12,14 @@ struct SourceViewState {
     var pendingDrop: (drop: AcquisitionDrop, installationID: UUID?)?
     var needsFullDiskAccess = false
     var canPreview: Bool { phase == .fresh }
+    /// What the browser held at its latest read, including a read whose missing items wait for confirmation. Nil after a failed read.
+    var latestRead: BrowserSnapshot? {
+        switch phase {
+        case .fresh: observation?.current
+        case .failed: pendingDrop?.drop.current
+        case .waiting, .saved, .loading: nil
+        }
+    }
     /// The read state in a few words: the item count and time of the latest read, or why there is none.
     var summary: String {
         if phase == .failed { return pendingDrop == nil ? String(localized: "Can’t read") : String(localized: "Waiting for confirmation") }
@@ -1600,25 +1608,27 @@ final class PreviewModel: ObservableObject {
 
     func confirmDrop(for browser: BrowserSource, id: UUID) async {
         guard !busyApplying, !stopped, let actor = applyCoordinator,
-              let pending = pendingDrop(for: browser), pending.drop.id == id else { return }
-        let epoch = sourceEpoch
-        let generation = browser == .safari ? safariGeneration : chromeGeneration
+              let drop = pendingDrop(for: browser)?.drop, drop.id == id else { return }
         busyApplying = true
         defer { busyApplying = false; rebuildSyncContentsIfNeeded() }
         do {
-            let observation = try await actor.confirmDrop(pending.drop)
-            syncEvents?.record(.acquisitionConfirmed(browser))
-            guard !stopped, epoch == sourceEpoch,
-                  generation == (browser == .safari ? safariGeneration : chromeGeneration) else { return }
-            switch browser {
-            case .safari: acceptSafari(observation)
-            case .chrome: acceptChrome(observation)
-            }
+            _ = try await actor.confirmDrop(drop)
+            acceptConfirmed([drop])
             pollStatus = nil
             actionError = nil
         } catch {
             syncEvents?.record(.error(.acquisitionConfirmation, SyncLogReason(error)))
             actionError = error.localizedDescription
+        }
+    }
+
+    /// Shows the reads of `drops` as the browsers' contents, except one that a newer read replaced while it was confirmed.
+    private func acceptConfirmed(_ drops: [AcquisitionDrop]) {
+        for drop in drops where pendingDrop(for: drop.previous.key.source)?.drop.id == drop.id {
+            switch drop.previous.key.source {
+            case .safari: acceptSafari(drop.confirmed)
+            case .chrome: acceptChrome(drop.confirmed)
+            }
         }
     }
 
@@ -2062,7 +2072,7 @@ final class PreviewModel: ObservableObject {
         if chromeEdit != nil || waitingSafariEdit != nil {
             return String(localized: "Finish or cancel pending changes before applying a backup.")
         }
-        if !hasFreshReads || chromeConnection == nil {
+        if safari.latestRead == nil || chrome.latestRead == nil || chromeConnection == nil {
             return String(localized: "Read both browsers before applying a backup.")
         }
         if let issue = syncRootIssue { return issue }
@@ -2074,19 +2084,29 @@ final class PreviewModel: ObservableObject {
 
     func previewRestore(from record: BackupRecord, source: BrowserSource) async throws -> ApplyPlan {
         guard let actor = applyCoordinator, let installationID = chromeConnection?.installationID,
-              let safari = safari.observation?.current, let chrome = chrome.observation?.current else {
+              let safari = safari.latestRead, let chrome = chrome.latestRead else {
             throw ApplyError.stopped(restoreBlocker ?? String(localized: "Read both browsers before applying a backup."))
         }
         return try await actor.previewRestore(backupID: record.id, origin: record.origin, source: source,
                                               safari: safari, chrome: chrome, installationID: installationID)
     }
 
-    func approveRestore(_ plan: ApplyPlan) async -> Bool {
-        guard restoreBlocker == nil, !busyApplying, let actor = applyCoordinator else { return false }
+    /// Approves a restore as previewed. A read that waits for confirmation is accepted with it, because the preview showed
+    /// what the backup changes from that read.
+    func approveRestore(_ plan: ApplyPlan) async throws {
+        guard restoreBlocker == nil, !busyApplying, let actor = applyCoordinator else {
+            throw ApplyError.stopped(restoreBlocker ?? String(localized: "Wait for the current task to finish, then try again."))
+        }
         busyApplying = true
         defer { busyApplying = false; settleSheet() }
         do {
-            try await actor.approveSync(plan, largeApproved: true, deletesApproved: true)
+            guard plan.safari.nodes == safari.latestRead?.nodes, plan.chrome.nodes == chrome.latestRead?.nodes else {
+                throw ApplyError.stopped(String(localized: "Bookmarks changed after the preview. Choose Apply This Backup again to see the current differences."),
+                                         reason: .superseded)
+            }
+            let drops = BrowserSource.allCases.compactMap { pendingDrop(for: $0)?.drop }
+            try await actor.approveSync(plan, largeApproved: true, deletesApproved: true, confirming: drops)
+            acceptConfirmed(drops)
             deletesApproved = false
             contentsChangedSinceReview = false
             clearSyncContents()
@@ -2096,11 +2116,9 @@ final class PreviewModel: ObservableObject {
             await restoreApplyState()
             page = .sync
             requestChromeCheck()
-            return true
         } catch {
             syncEvents?.record(.error(.approval, SyncLogReason(error)), planID: plan.id)
-            actionError = error.localizedDescription
-            return false
+            throw error
         }
     }
 
