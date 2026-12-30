@@ -3444,6 +3444,44 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    func testOpenConflictsByKindFiltersAndClosesWhenThatKindIsResolved() async throws {
+        let (model, input, _) = try syncModel(safari: safariSample(menu: [safariLeaf("m1", "First", "https://first.test/"),
+                                                                           safariLeaf("m2", "Second", "https://second.test/")]))
+        let identity = UUID()
+        try await finishFirstSync(model, chrome: chromeSample(other: [chromeLeaf("20", "First", "https://first.test/"),
+                                                                     chromeLeaf("21", "Second", "https://second.test/", index: 1)]),
+                                  installationID: identity)
+        try safariSample(menu: [safariLeaf("m1", "Safari title", "https://first.test/"),
+                                safariLeaf("m2", "Second", "https://safari-url.test/")]).write(to: input)
+        await model.refreshSafari()
+        try await sendChrome(chromeSample(other: [chromeLeaf("20", "Chrome title", "https://first.test/"),
+                                                  chromeLeaf("21", "Second", "https://chrome-url.test/", index: 1)]),
+                             to: model, .snapshot, installationID: identity)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.attention, [.conflicts(2)])
+
+        model.openConflicts(kind: .url)
+        XCTAssertEqual(model.sheet, .conflicts)
+        XCTAssertEqual(model.conflictKindFilter, .url)
+        let urlConflict = try XCTUnwrap(model.conflictToChoose)
+        XCTAssertEqual(urlConflict.id.kind, .url)
+
+        model.chooseConflict(urlConflict.id, browser: .safari)
+        XCTAssertNil(model.sheet)
+        XCTAssertNil(model.conflictKindFilter)
+        await model.syncContentsSettled()
+        XCTAssertEqual(model.attention, [.conflicts(1)])
+
+        model.openConflicts()
+        XCTAssertEqual(model.sheet, .conflicts)
+        XCTAssertNil(model.conflictKindFilter)
+        let titleConflict = try XCTUnwrap(model.conflictToChoose)
+        XCTAssertEqual(titleConflict.id.kind, .title)
+        model.chooseConflict(titleConflict.id, browser: .chrome)
+        XCTAssertNil(model.sheet)
+    }
+
+    @MainActor
     func testSheetOpensOnlyWithItsItemAndClosesWhenTheItemLeaves() async throws {
         let (model, _, _) = try syncModel(safari: safariSample())
         let identity = UUID()

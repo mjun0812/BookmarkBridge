@@ -1321,9 +1321,13 @@ private struct AttentionList: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 2)
                         .background(.quaternary, in: Capsule())
+                    Button("Resolve…") { model.openConflicts(kind: entry.kind) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .disabled(!model.canOpenSheet(.conflicts))
                 }
                 .padding(.horizontal, 10).padding(.vertical, 8)
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .contain)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1380,9 +1384,15 @@ private struct AttentionList: View {
             }
         default:
             if let sheet = item.sheet {
-                Button(sheet == .conflicts ? LocalizedStringKey("Choose…") : "Check…") { model.openSheet(sheet) }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!model.canOpenSheet(sheet))
+                if sheet == .conflicts {
+                    Button("Resolve All…") { model.openConflicts() }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!model.canOpenSheet(.conflicts))
+                } else {
+                    Button("Check…") { model.openSheet(sheet) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!model.canOpenSheet(sheet))
+                }
             }
         }
     }
@@ -1575,11 +1585,12 @@ private struct SyncSheetView: View {
         .frame(minWidth: 620, idealWidth: 760, minHeight: 360, idealHeight: 560)
     }
 
-    /// Where the conflict on show stands among all the conflicts of the contents, such as "1 / 3".
+    /// Where the conflict on show stands among the conflicts being resolved, such as "1 / 3".
     private var conflictPosition: String? {
-        guard let conflict = model.conflictToChoose, let conflicts = model.applyPlan?.sync?.preview?.conflicts,
-              let index = conflicts.firstIndex(where: { $0.id == conflict.id }) else { return nil }
-        return "\(index + 1) / \(conflicts.count)"
+        guard let conflict = model.conflictToChoose, let conflicts = model.applyPlan?.sync?.preview?.conflicts else { return nil }
+        let scope = model.conflictKindFilter.map { kind in conflicts.filter { $0.id.kind == kind } } ?? conflicts
+        guard let index = scope.firstIndex(where: { $0.id == conflict.id }) else { return nil }
+        return "\(index + 1) / \(scope.count)"
     }
 
     @ViewBuilder private var content: some View {

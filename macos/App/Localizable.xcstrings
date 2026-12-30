@@ -1251,16 +1251,6 @@
         }
       }
     },
-    "Choose…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "選ぶ…"
-          }
-        }
-      }
-    },
     "Chrome Connection": {
       "localizations": {
         "ja": {
@@ -3361,12 +3351,32 @@
         }
       }
     },
+    "Resolve All…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて解決…"
+          }
+        }
+      }
+    },
     "Resolve pending item matches and conflicts.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "保留中の対応付けや競合を解決してください。"
+          }
+        }
+      }
+    },
+    "Resolve…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解決…"
           }
         }
       }
