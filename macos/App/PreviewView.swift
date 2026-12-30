@@ -1321,7 +1321,7 @@ private struct AttentionList: View {
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 8).padding(.vertical, 2)
                         .background(.quaternary, in: Capsule())
-                    Button("Resolve…") { model.openConflicts(kind: entry.kind) }
+                    Button("Resolve") { model.openConflicts(kind: entry.kind) }
                         .buttonStyle(.bordered)
                         .controlSize(.small)
                         .disabled(!model.canOpenSheet(.conflicts))
@@ -1385,7 +1385,7 @@ private struct AttentionList: View {
         default:
             if let sheet = item.sheet {
                 if sheet == .conflicts {
-                    Button("Resolve All…") { model.openConflicts() }
+                    Button("Resolve All") { model.openConflicts() }
                         .buttonStyle(.borderedProminent)
                         .disabled(!model.canOpenSheet(.conflicts))
                 } else {

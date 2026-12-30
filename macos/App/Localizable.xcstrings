@@ -3351,12 +3351,12 @@
         }
       }
     },
-    "Resolve All…": {
+    "Resolve All": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "すべて解決…"
+            "value": "すべて解決"
           }
         }
       }
@@ -3371,12 +3371,12 @@
         }
       }
     },
-    "Resolve…": {
+    "Resolve": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "解決…"
+            "value": "解決"
           }
         }
       }
