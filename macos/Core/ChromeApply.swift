@@ -182,7 +182,6 @@ struct BackupSnapshotPair: Sendable {
 }
 
 enum BookmarkBackup: Sendable {
-    case latest(safari: BrowserSnapshot, chrome: BrowserSnapshot)
     case beforeSync(UUID)
     case manual(UUID)
 }
@@ -397,9 +396,6 @@ extension SnapshotStore {
         let chrome: BrowserSnapshot
         var files: [String: Data] = [:]
         switch backup {
-        case .latest(let left, let right):
-            safari = left
-            chrome = right
         case .beforeSync(let id):
             // The run's own snapshots advance during sync. Only apply_backups keeps the original pair.
             (safari, chrome, files["journal.json"]) = try database.read { db in

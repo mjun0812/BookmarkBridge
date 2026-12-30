@@ -3392,7 +3392,7 @@ final class BookmarkTests: XCTestCase {
 
     @MainActor
     func testWindowPages() async throws {
-        XCTAssertEqual(WindowPage.allCases, [.sync, .bookmarks, .history, .settings])
+        XCTAssertEqual(WindowPage.allCases, [.sync, .bookmarks, .history, .backups, .settings])
         let (model, _, _) = try syncModel(safari: safariSample())
         XCTAssertEqual(model.page, .sync)
         let identity = UUID()
@@ -3643,14 +3643,14 @@ final class BookmarkTests: XCTestCase {
         _ = await model.editIgnoreRule(try .init(pattern: "https://private.test/"), adding: true)
         await model.syncContentsSettled()
         XCTAssertEqual(model.syncScopeCounts?.excluded, 1)
-        let prepared = await model.prepareLatestBackup()
-        let backup = try XCTUnwrap(prepared)
         let before = model.chrome.observation?.current
+        await model.saveCopy()
+        let backup = try XCTUnwrap(model.backups.first)
 
-        // A newer read arrives while the person chooses a destination.
+        // A newer read leaves the saved backup as it was.
         try await sendChrome(chromeSample(other: [chromeLeaf("90", "Later", "https://later.test/")]), to: model, .snapshot, installationID: identity)
         await model.syncContentsSettled()
-        let folder = try store().exportBackup(backup, to: directory)
+        let folder = try store().exportBackup(.manual(backup.id), to: directory)
         XCTAssertEqual(Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)),
                        ["safari.html", "chrome.html", "safari.json", "chrome.json"])
         let html = try String(contentsOf: folder.appendingPathComponent("safari.html"), encoding: .utf8)
@@ -3679,9 +3679,9 @@ final class BookmarkTests: XCTestCase {
         let chrome = try chromeSample(other: [chromeLeaf("90", "Restored", "https://restored.test/")])
         try await sendChrome(chrome, to: model, installationID: identity)
         await model.syncContentsSettled()
-        let prepared = await model.prepareLatestBackup()
-        let backup = try XCTUnwrap(prepared)
-        let folder = try store().exportBackup(backup, to: directory)
+        await model.saveCopy()
+        let backups = model.backups
+        let folder = try store().exportBackup(.manual(XCTUnwrap(backups.first).id), to: directory)
         for name in ["safari.html", "chrome.html"] {
             let html = try String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)
             XCTAssertTrue(html.contains("https://restored.test/"), name)
@@ -3689,38 +3689,9 @@ final class BookmarkTests: XCTestCase {
         XCTAssertTrue(model.paused)
 
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
-        let unreadable = await model.prepareLatestBackup()
-        XCTAssertNil(unreadable)
+        await model.saveCopy()
+        XCTAssertEqual(model.backups.map(\.id), backups.map(\.id))
         XCTAssertFalse(model.hasFreshReads)
-    }
-
-    @MainActor
-    func testRecoveryReviewWaitsForChromeEvenIfItReportedBeforeImport() async throws {
-        let (model, input, _) = try syncModel(safari: safariSample())
-        let identity = UUID()
-        try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
-        await model.setSyncOn(false)
-        await model.checkContentsWhilePaused()
-        try await sendChrome(chromeSample(), to: model, installationID: identity)
-        await model.syncContentsSettled()
-        XCTAssertNotNil(model.applyPlan)
-
-        model.page = .history
-        try safariSample(menu: [safariLeaf("new", "Restored", "https://restored.test/")]).write(to: input)
-        await model.reviewAfterImport()
-        await model.syncContentsSettled()
-        XCTAssertEqual(model.page, .sync)
-        XCTAssertNil(model.applyPlan)
-        XCTAssertNil(model.recoveryIDChanges)
-        XCTAssertTrue(model.pausedContentsWaitForChrome)
-        let restored = try chromeSample(other: [chromeLeaf("90", "From Chrome", "https://restored-chrome.test/")])
-        let response = try await sendChrome(restored, to: model, installationID: identity)
-        await model.syncContentsSettled()
-        XCTAssertEqual(response.syncPhase, .paused)
-        XCTAssertNil(response.command)
-        XCTAssertTrue(model.paused)
-        XCTAssertFalse(model.canApproveSync)
-        XCTAssertEqual(Set(try XCTUnwrap(model.recoveryIDChanges).map(\.externalID)), ["new", "90"])
     }
 
     @MainActor
@@ -3784,7 +3755,7 @@ final class BookmarkTests: XCTestCase {
         XCTAssertTrue(batch.chromeEdits.contains { $0.kind == .deleted && $0.before?.url == "https://changed.test/" })
 
         let countBeforeApply = model.backups.count
-        model.page = .history
+        model.page = .backups
         let approved = await model.approveRestore(restorePlan)
         XCTAssertTrue(approved)
         XCTAssertEqual(model.page, .sync)

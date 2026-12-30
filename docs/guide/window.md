@@ -61,13 +61,14 @@ Clicking **Resolve**, **Resolve All**, **Verify…**, **Details…**, or **View 
 
 ## Sidebar views
 
-Switch between four views in the sidebar. **Sync** opens by default.
+Switch between five views in the sidebar. **Sync** opens by default.
 
 | View | Contents and actions |
 | --- | --- |
 | Sync | Current status, browser read statuses, primary actions, **Needs Your Attention**, **Changes to Review**, **Sync Scope**, **Synced Folders**, and **Exclusion Rules** |
 | Bookmarks | Side-by-side browser trees, **Differences Only** and **Base** controls, delete, move, create folder, and exclude |
-| History | **Sync Log**, **Browser Changes**, and **Backups** tabs |
+| History | **Sync Log** and **Browser Changes** tabs |
+| Backups | **Back Up Now** and the list of saved backups. Open one to inspect, apply, or export it, or to delete a manual backup |
 | Settings | **Appearance**, **Chrome Connection**, and **Launch at Login** |
 
 ### Settings and display language
@@ -88,5 +89,4 @@ Use the following locations when inspecting sync details or reporting issues.
 | Extension installation ID | **Chrome Connection** on **Settings** |
 | Creation verification operation ID | Creation verification sheet on **Sync** |
 | Change scope percentage | **Details…** under **Changes to Review** on **Sync** |
-| Backup retention limit | **Backups** tab on **History** |
 | ID differences from sync baseline | **Details…** after clicking **Check Current Contents** while paused |

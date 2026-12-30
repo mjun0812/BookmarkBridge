@@ -2,7 +2,7 @@
 
 [English](design.md)
 
-BookmarkBridgeのmacOSアプリUIは、Linearの高密度で端正な設計思想とApple Human Interface Guidelines (macOS)を掛け合わせたハイブリッド方針で統一します。デザインシステムの実体は`macos/App/DesignSystem.swift`に集約し、全4画面とシートで共通のトークンとUIパーツを使います。
+BookmarkBridgeのmacOSアプリUIは、Linearの高密度で端正な設計思想とApple Human Interface Guidelines (macOS)を掛け合わせたハイブリッド方針で統一します。デザインシステムの実体は`macos/App/DesignSystem.swift`に集約し、全画面とシートで共通のトークンとUIパーツを使います。
 
 ## 基本原則
 

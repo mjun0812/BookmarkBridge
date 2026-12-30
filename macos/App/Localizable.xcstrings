@@ -371,16 +371,6 @@
         }
       }
     },
-    "After the first sync, small changes without deletions or conflicts sync automatically.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最初の同期の後は削除と競合を含まない少しの変更を自動で同期します。"
-          }
-        }
-      }
-    },
     "Allow Access to Safari Bookmarks": {
       "localizations": {
         "ja": {
@@ -607,16 +597,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期を承認しました"
-          }
-        }
-      }
-    },
-    "Automatic Backups Before Sync": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期前の自動バックアップ"
           }
         }
       }
@@ -1297,16 +1277,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "両ブラウザのバックアップを書き出す先を選んでください。"
-          }
-        }
-      }
-    },
-    "Choose where to save the latest bookmarks read from both browsers.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "両ブラウザから最後に読み取ったブックマークの保存先を選んでください。"
           }
         }
       }
@@ -2431,16 +2401,6 @@
         }
       }
     },
-    "Finish or cancel pending changes before importing a backup.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "処理中の変更を完了するか取り消してから、バックアップを取り込んでください。"
-          }
-        }
-      }
-    },
     "Finish or cancel the active sync before applying a backup.": {
       "localizations": {
         "ja": {
@@ -2961,16 +2921,6 @@
         }
       }
     },
-    "No automatic backups yet.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "自動バックアップはまだありません。"
-          }
-        }
-      }
-    },
     "No backups yet.": {
       "localizations": {
         "ja": {
@@ -3057,16 +3007,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期しているプロファイルの拡張から連絡がありません"
-          }
-        }
-      }
-    },
-    "Normally up to 30 backups and 100 MiB of snapshots. Records of unresolved changes are kept.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "通常は30世代、合計100 MiBまで。未解決の変更の記録は残ります。"
           }
         }
       }
@@ -3531,16 +3471,6 @@
         }
       }
     },
-    "Restore Bookmarks": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ブックマークの復旧"
-          }
-        }
-      }
-    },
     "Resume Sync": {
       "localizations": {
         "ja": {
@@ -3567,16 +3497,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期を再開しました"
-          }
-        }
-      }
-    },
-    "Review Before Resuming": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "再開前に内容を確認"
           }
         }
       }
@@ -5061,16 +4981,6 @@
         }
       }
     },
-    "Turn sync off. Importing safari.html in Safari or chrome.html in Chrome adds bookmarks. Remove duplicates before resuming.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期を止めてSafariにsafari.html、Chromeにchrome.htmlを取り込みます。項目が追加されるので、重複を整理してから再開してください。"
-          }
-        }
-      }
-    },
     "URL": {
       "localizations": {
         "ja": {
@@ -5381,16 +5291,6 @@
         }
       }
     },
-    "When you turn sync back on, these contents are synced. Deletions and conflicts still need your review then.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期をオンに戻すとこの内容を同期します。削除と競合はそのときに確認を求めます。"
-          }
-        }
-      }
-    },
     "Will write to Safari when you quit it": {
       "localizations": {
         "ja": {
@@ -5477,16 +5377,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chromeで確かめた内容を記録して同期を閉じました。両方のブラウザを読み直した後で「同期」のページで新しい内容を承認してください。"
-          }
-        }
-      }
-    },
-    "Your current bookmarks will be backed up automatically before applying.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "反映前の現在の状態も自動でバックアップされます。"
           }
         }
       }

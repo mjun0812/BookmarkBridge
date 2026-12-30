@@ -7,11 +7,11 @@ You can also save manual backups inside the app, inspect their contents from the
 
 ## Inspect and apply from the backup list
 
-Manual backups and automatic pre-sync backups appear together in newest-first order under **Backups** in **History**.
+Manual backups and automatic pre-sync backups appear together in newest-first order under **Backups** in the sidebar.
 
-![Backups tab in History](../assets/screen-backups-ja.png)
+![Backups view](../assets/screen-backups-ja.png)
 
-1. Open **History**, switch to **Backups**, and select a backup from the list.
+1. Open **Backups** and select a backup from the list.
 2. Switch between the **Safari** and **Chrome** tabs to inspect the bookmark tree at that point in time.
 3. Click **Apply This Backup** to review the planned changes against your current bookmarks.
 4. Confirm the changes and click **Apply Now**.
@@ -22,7 +22,7 @@ To save a copy as files on disk, open a backup and click **Export**. The exporte
 
 ## Save a manual copy
 
-To save a backup of both browsers at any time, open **Backups** in **History** and click **Back Up Now**. Before the first sync, you can also click **Back Up Now** under **Changes to Review** on **Sync**.
+To save a backup of both browsers at any time, open **Backups** and click **Back Up Now**. Before the first sync, you can also click **Back Up Now** under **Changes to Review** on **Sync**.
 
 Backups are stored automatically inside the app and appear immediately at the top of the backup list. You can delete manual backups you no longer need from their detail sheet.
 
@@ -41,7 +41,7 @@ Follow these four steps to restore from a backup.
 
 1. Finish or cancel any active sync or edit. Commands already sent may still run after pausing, so check [History](history.md) and Chrome. If [an item created in Chrome cannot be verified](troubleshooting.md#cannot-verify-an-item-created-in-chrome), record the verification and hold the plan first.
 2. Choose **Pause Sync** from the menu bar and confirm sync is paused.
-3. [Export the automatic backup](#export-an-automatic-pre-sync-backup) from the date you want to restore, or use a manual copy folder.
+3. In **Backups**, open the backup from the date you want to restore and [export it](#inspect-and-apply-from-the-backup-list).
 
 ### 2. Import into the browser
 
@@ -51,11 +51,11 @@ Compare the imported items with existing bookmarks and clean up duplicates.
 
 ### 3. Review before resuming
 
-1. While still paused, open the **Backups** tab in **History** and click **Review Before Resuming**.
-2. If a sharp drop appears, check the [missing item count](rules.md#when-bookmarks-drop-sharply). Click **Confirm as Intended Deletion and Save Pre-Read Backup** only if the cleanup was intentional.
-3. Open **Details…** under **Changes on Resume** and inspect **ID Differences from Sync Baseline** along with the planned changes for both browsers.
+1. While still paused, click **Check Current Contents** on **Sync**. If the Chrome read time is earlier than your import, wait about 2 minutes for it to update.
+2. If a sharp drop appears, check the [missing item count](rules.md#when-bookmarks-drop-sharply). Click **Confirm Deletion and Save Backup Before Read** only if the cleanup was intentional.
+3. Open **Details…** under **Contents to Sync When Resumed** and inspect **ID Differences from the Baseline** along with the planned changes for both browsers.
 
-Because importing assigns new IDs, bookmarks with the same title and URL appear under both **IDs Not in Baseline** and **Baseline IDs Missing on Re-read**. That results in deletions and additions in the other browser, so stay paused if anything looks unintended. There is no option to rebuild the sync baseline from scratch.
+Because importing assigns new IDs, bookmarks with the same title and URL appear under both **ID absent from baseline** and **Baseline ID missing from latest read**. That results in deletions and additions in the other browser, so stay paused if anything looks unintended. There is no option to rebuild the sync baseline from scratch.
 
 ### 4. Resume sync
 
@@ -66,4 +66,4 @@ If the preview looks right, choose **Resume Sync** from the menu. If you held a 
 Automatic backups store full pre-sync snapshots of both browsers in SQLite, normally keeping the latest 30 generations. When the total exceeds 100 MiB, BookmarkBridge removes the oldest finalized records first.
 
 Active plans and evidence for unconfirmed operations are protected from deletion, so more than 30 generations may remain. If protected records alone reach the size limit, BookmarkBridge stops creating new backups and blocks new sync approvals.
-This limit applies to SQLite snapshots; pre-write Safari plists are stored separately in `Safari Backups/`.
+This limit applies to automatic backups. Manual backups stay until you delete them. Pre-write Safari plists are stored separately in `Safari Backups/`.

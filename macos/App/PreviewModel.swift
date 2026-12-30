@@ -37,7 +37,7 @@ extension Date {
 }
 
 enum WindowPage: CaseIterable, Hashable {
-    case sync, bookmarks, history, settings
+    case sync, bookmarks, history, backups, settings
 }
 
 /// Details shared by the Sync and Sync Scope pages.
@@ -1875,14 +1875,6 @@ final class PreviewModel: ObservableObject {
         requestChromeCheck()
     }
 
-    func reviewAfterImport() async {
-        guard paused, !busyApplying, safariReadTask == nil else { return }
-        // Chrome may have checked in while paused but before the import. Wait for another read from both browsers.
-        invalidateSyncInputs()
-        page = .sync
-        await checkContentsWhilePaused()
-    }
-
     /// Contents were asked for while paused, and they wait for a fresh Chrome read.
     var pausedContentsWaitForChrome: Bool { paused && pausedContentsRequested && applyPlan == nil && !chrome.canPreview }
 
@@ -2023,6 +2015,7 @@ final class PreviewModel: ObservableObject {
         }
     }
 
+    /// While paused, Chrome keeps reporting but Safari has no scheduled reads, so Safari is read again before saving.
     func saveCopy() async {
         guard let actor = applyCoordinator else { return }
         if paused {
@@ -2038,16 +2031,6 @@ final class PreviewModel: ObservableObject {
         } catch {
             actionError = error.localizedDescription
         }
-    }
-
-    /// While paused, Chrome keeps reporting but Safari has no scheduled reads. Refresh it before freezing the pair for the save panel.
-    func prepareLatestBackup() async -> BookmarkBackup? {
-        if paused {
-            guard !busyApplying else { return nil }
-            await refreshSafari()
-        }
-        guard hasFreshReads, let safari = safari.observation?.current, let chrome = chrome.observation?.current else { return nil }
-        return .latest(safari: safari, chrome: chrome)
     }
 
     func loadBackup(_ record: BackupRecord) async -> BackupSnapshotPair? {
@@ -2129,7 +2112,7 @@ final class PreviewModel: ObservableObject {
         panel.canCreateDirectories = true
         panel.allowsMultipleSelection = false
         switch backup {
-        case .latest, .manual: panel.message = String(localized: "Choose where to save the backup of both browsers’ bookmarks.")
+        case .manual: panel.message = String(localized: "Choose where to save the backup of both browsers’ bookmarks.")
         case .beforeSync: panel.message = String(localized: "Choose where to save the backup of both browsers’ bookmarks and the record of this sync.")
         }
         guard await panel.begin() == .OK, let parent = panel.url else { return }
