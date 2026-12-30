@@ -22,6 +22,6 @@ features:
     details: Leave out specific folders, URLs, or domains from sync.
     link: ./guide/exclusions
   - title: Backups and restore
-    details: Export a pre-sync backup and import it back into your browser.
+    details: Save bookmarks from both browsers, then choose a backup to apply.
     link: ./guide/backups
 ---

@@ -22,6 +22,6 @@ features:
     details: フォルダ、URL、ドメインを指定して同期対象から外します。
     link: ./guide/exclusions
   - title: バックアップと復旧
-    details: 同期前のバックアップを書き出し、ブラウザに取り込んで戻します。
+    details: 両ブラウザのブックマークを保存し、一覧から選んで反映します。
     link: ./guide/backups
 ---

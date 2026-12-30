@@ -57,7 +57,7 @@
   <text class="num" text-anchor="middle" x="444" y="52">3</text>
   <text class="bold" lang="ja" x="462" y="52">再開前に確認</text>
   <text class="bold" lang="en" x="462" y="52">Preview diff</text>
-  <text class="sub" lang="ja" x="434" y="84">「再開前に内容を確認」</text>
+  <text class="sub" lang="ja" x="434" y="84">「今の内容を確認」</text>
   <text class="sub" lang="ja" x="434" y="102">で ID の差と変更予定を</text>
   <text class="sub" lang="ja" x="434" y="120">チェックする</text>
   <text class="sub" lang="en" x="434" y="84">Review ID differences</text>
