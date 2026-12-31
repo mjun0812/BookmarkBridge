@@ -55,7 +55,7 @@ Compare the imported items with existing bookmarks and clean up duplicates.
 
 1. While still paused, click **Check Current Contents** on **Sync**. If the Chrome read time is earlier than your import, wait about 2 minutes for it to update.
 2. If a sharp drop appears, check the [missing item count](rules.md#when-bookmarks-drop-sharply). Click **Confirm Deletion and Save Backup Before Read** only if the cleanup was intentional.
-3. Open **Details…** under **Contents to Sync When Resumed** and inspect **ID Differences from the Baseline** along with the planned changes for both browsers.
+3. Open **Details** under **Contents to Sync When Resumed** and inspect **ID Differences from the Baseline** along with the planned changes for both browsers.
 
 Because importing assigns new IDs, bookmarks with the same title and URL appear under both **ID absent from baseline** and **Baseline ID missing from latest read**. That results in deletions and additions in the other browser, so stay paused if anything looks unintended. There is no option to rebuild the sync baseline from scratch.
 

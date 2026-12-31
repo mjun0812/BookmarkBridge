@@ -25,7 +25,7 @@ The five possible statuses are as follows.
 | Canceled | The approved sync was canceled. |
 | Verified and closed | The Chrome creation check was recorded and the sync was closed. |
 
-Click **Show Details…** to view the stop reason, change list, and timestamped timeline from approval to verification. The same sheet includes **Export Backup** and **Details** (hold reason, plan ID, operation ID, and pre-sync read time).
+Click **Show Details** to view the stop reason, change list, and timestamped timeline from approval to verification. The same sheet includes **Export Backup** and **Details** (hold reason, plan ID, operation ID, and pre-sync read time).
 
 ### Event rows
 

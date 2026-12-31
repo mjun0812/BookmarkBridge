@@ -677,12 +677,12 @@
         }
       }
     },
-    "Backing up…": {
+    "Backing up": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バックアップ中…"
+            "value": "バックアップ中"
           }
         }
       }
@@ -1187,6 +1187,16 @@
         }
       }
     },
+    "Check": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確かめる"
+          }
+        }
+      }
+    },
     "Check Current Contents": {
       "localizations": {
         "ja": {
@@ -1297,22 +1307,12 @@
         }
       }
     },
-    "Checking access…": {
+    "Checking access": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "許可を確認しています…"
-          }
-        }
-      }
-    },
-    "Check…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "確かめる…"
+            "value": "許可を確認しています"
           }
         }
       }
@@ -1617,22 +1617,22 @@
         }
       }
     },
-    "Connecting to Chrome…": {
+    "Connecting": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeに接続しています…"
+            "value": "接続しています"
           }
         }
       }
     },
-    "Connecting…": {
+    "Connecting to Chrome": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "接続しています…"
+            "value": "Chromeに接続しています"
           }
         }
       }
@@ -2047,16 +2047,6 @@
         }
       }
     },
-    "Delete from %@…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@から削除…"
-          }
-        }
-      }
-    },
     "Delete from Both Browsers": {
       "localizations": {
         "ja": {
@@ -2067,12 +2057,18 @@
         }
       }
     },
-    "Delete from Both Browsers…": {
+    "Delete from Both Browsers (menu)": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "両方のブラウザから削除…"
+            "value": "両方のブラウザから削除"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Delete from Both Browsers"
           }
         }
       }
@@ -2213,16 +2209,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "詳細"
-          }
-        }
-      }
-    },
-    "Details…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "詳細…"
           }
         }
       }
@@ -2837,12 +2823,12 @@
         }
       }
     },
-    "Login Items…": {
+    "Login Items": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ログイン項目…"
+            "value": "ログイン項目"
           }
         }
       }
@@ -2963,16 +2949,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "新しいフォルダ"
-          }
-        }
-      }
-    },
-    "New Folder…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "新しいフォルダ…"
           }
         }
       }
@@ -3367,16 +3343,6 @@
         }
       }
     },
-    "Quit Safari…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Safariを終了…"
-          }
-        }
-      }
-    },
     "Read Only": {
       "localizations": {
         "ja": {
@@ -3427,22 +3393,22 @@
         }
       }
     },
-    "Reading Chrome profiles…": {
+    "Reading Chrome profiles": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeのプロファイルを読み取っています…"
+            "value": "Chromeのプロファイルを読み取っています"
           }
         }
       }
     },
-    "Reading the browsers…": {
+    "Reading the browsers": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ブラウザを読み取っています…"
+            "value": "ブラウザを読み取っています"
           }
         }
       }
@@ -3587,22 +3553,22 @@
         }
       }
     },
-    "Review Choices (%lld)…": {
+    "Review Choices (%lld)": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "競合の選択を見直す（%lld件）…"
+            "value": "競合の選択を見直す（%lld件）"
           }
         }
       }
     },
-    "Review Deletions (%lld)…": {
+    "Review Deletions (%lld)": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "削除する%lld件を確認…"
+            "value": "削除する%lld件を確認"
           }
         }
       }
@@ -3967,22 +3933,22 @@
         }
       }
     },
-    "Show Deletions…": {
+    "Show Deletions": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "削除を見る…"
+            "value": "削除を見る"
           }
         }
       }
     },
-    "Show Details…": {
+    "Show Details": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "詳細を見る…"
+            "value": "詳細を見る"
           }
         }
       }
@@ -4447,22 +4413,22 @@
         }
       }
     },
+    "Syncing": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期しています"
+          }
+        }
+      }
+    },
     "Syncing the Chrome bookmarks saved to your Google Account. %lld items saved only on this device are not synced.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "Googleアカウントに保存したChromeのブックマークを同期します。このデバイスだけに保存した%lld件は同期しません。"
-          }
-        }
-      }
-    },
-    "Syncing…": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期しています…"
           }
         }
       }
@@ -5187,12 +5153,12 @@
         }
       }
     },
-    "Updating the contents…": {
+    "Updating the contents": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "内容を更新しています…"
+            "value": "内容を更新しています"
           }
         }
       }
@@ -5307,12 +5273,12 @@
         }
       }
     },
-    "Waiting for the extension in Chrome…": {
+    "Waiting for the extension in Chrome": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeでの読み込みを待っています…"
+            "value": "Chromeでの読み込みを待っています"
           }
         }
       }
@@ -5417,12 +5383,12 @@
         }
       }
     },
-    "Writing the change to Chrome…": {
+    "Writing the change to Chrome": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeに書き込んでいます…"
+            "value": "Chromeに書き込んでいます"
           }
         }
       }
@@ -5497,12 +5463,12 @@
         }
       }
     },
-    "“%@” was deleted from Safari but not from Chrome. In the Chrome pane, delete it with Delete from Chrome….": {
+    "“%@” was deleted from Safari but not from Chrome. In the Chrome pane, delete it with Delete from Chrome.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%@」はSafariからは削除しましたがChromeからは削除できませんでした。Chromeのペインでこの項目を「Chromeから削除…」で削除してください。"
+            "value": "「%@」はSafariからは削除しましたがChromeからは削除できませんでした。Chromeのペインでこの項目を「Chromeから削除」で削除してください。"
           }
         }
       }

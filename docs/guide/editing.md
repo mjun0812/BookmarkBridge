@@ -26,11 +26,11 @@ This view does not infer item identity or sync direction and ignores ordering di
 
 ## Delete items and create folders
 
-Right-clicking an item shows **Delete from Safari…** or **Delete from Chrome…**, and right-clicking a folder also shows **New Folder…**.
+Right-clicking an item shows **Delete from Safari** or **Delete from Chrome**, and right-clicking a folder also shows **New Folder**.
 
 Before deleting, BookmarkBridge shows the browser name, path, URL (for bookmarks), or item count (for folders). If the item is paired with one in the other browser, it also notes what will happen next: before the first sync, the item will be restored during the first sync; after sync has started, the next sync will ask you to approve deleting it from the other browser.
 
-**New Folder…** creates an empty folder at the end of the selected folder. Leading and trailing spaces are trimmed, and blank names are rejected. Duplicate folder names are allowed.
+**New Folder** creates an empty folder at the end of the selected folder. Leading and trailing spaces are trimmed, and blank names are rejected. Duplicate folder names are allowed.
 
 ## Move and reorder items
 
@@ -51,11 +51,11 @@ After sync has started, manual edits are treated as changes in that browser on t
 
 ## Delete from both browsers
 
-**Delete from Both Browsers…** appears only for items paired in the current sync plan. It does not appear when no sync plan is available (such as while paused before clicking **Check Current Contents**).
+**Delete from Both Browsers** appears only for items paired in the current sync plan. It does not appear when no sync plan is available (such as while paused before clicking **Check Current Contents**).
 
 Review both paths and URLs (or item counts for folders) in **Confirm Deletion** and click **Delete from Both**. If the title or URL differs, a warning appears. If either browser changes during confirmation, deletion is canceled.
 
-BookmarkBridge first verifies that Chrome can accept the deletion, deletes from Safari, and then writes the Chrome deletion on the next extension check. If Safari fails, neither browser is changed. If Safari is running, BookmarkBridge cancels without queuing and asks you to quit Safari first. If Chrome fails after Safari succeeds, BookmarkBridge instructs you to remove the Chrome item using **Delete from Chrome…**.
+BookmarkBridge first verifies that Chrome can accept the deletion, deletes from Safari, and then writes the Chrome deletion on the next extension check. If Safari fails, neither browser is changed. If Safari is running, BookmarkBridge cancels without queuing and asks you to quit Safari first. If Chrome fails after Safari succeeds, BookmarkBridge instructs you to remove the Chrome item using **Delete from Chrome**.
 
 Items deleted from both browsers do not appear in the first sync if deleted beforehand, and after sync starts they are treated as already matching without prompting for deletion approval.
 
@@ -76,7 +76,7 @@ If another operation is running, a banner at the top of the window asks you to t
 
 When Safari is closed, edits are written immediately after copying the original plist to `Safari Backups/`. If Safari’s file changed since the last read, BookmarkBridge refreshes Safari without writing and asks you to retry. When the Chrome extension is connected, BookmarkBridge requests an immediate Chrome check after writing.
 
-When Safari is running, BookmarkBridge queues at most one edit in memory without changing the file. A bar above the lists shows the pending change with **Quit Safari…** and **Cancel Change**, while the lists keep showing the pre-edit state. While an edit is pending, neither browser can accept further edits and sync does not advance.
+When Safari is running, BookmarkBridge queues at most one edit in memory without changing the file. A bar above the lists shows the pending change with **Quit Safari** and **Cancel Change**, while the lists keep showing the pre-edit state. While an edit is pending, neither browser can accept further edits and sync does not advance.
 
 When Safari quits, BookmarkBridge writes the pending edit and requests a Chrome check. If Safari’s bookmarks changed in the meantime, the pending edit is discarded with a notice at the top of the window. Clicking **Cancel Change** discards the pending edit and resumes sync. Pending edits are not saved if you quit BookmarkBridge.
 

@@ -34,10 +34,10 @@
     "message": "最終同期: 記録なし"
   },
   "reading": {
-    "message": "取得中…"
+    "message": "取得中"
   },
   "checking": {
-    "message": "同期を確認中…"
+    "message": "同期を確認中"
   },
   "readAccepted": {
     "message": "アプリが$value$件を受信しました。",
@@ -99,7 +99,7 @@
     "message": "アプリから同期状態を取得できませんでした。アプリを更新し、拡張を再読み込みしてください。"
   },
   "pairConnecting": {
-    "message": "BookmarkBridgeに接続しています…"
+    "message": "BookmarkBridgeに接続しています"
   },
   "pairConnected": {
     "message": "BookmarkBridgeに接続しました。このタブは自動で閉じます。"

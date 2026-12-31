@@ -77,7 +77,7 @@ private struct MenuContent: View {
         Divider()
         Button("Open BookmarkBridge") { openSyncPage() }
         if model.canRequestSafariQuit {
-            Button("Quit Safari…") { model.confirmSafariQuit() }
+            Button("Quit Safari") { model.confirmSafariQuit() }
         }
         Button("Sync Now") { Task { await model.syncNow() } }
             .disabled(!model.canSyncNow)
@@ -409,7 +409,7 @@ private struct ChromeExtensionGuideView: View {
                     }
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text("Waiting for the extension in Chrome…")
+                        Text("Waiting for the extension in Chrome")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                     }
@@ -470,7 +470,7 @@ private struct AccessGuideView: View {
             } else {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("Checking access…")
+                    Text("Checking access")
                 }
             }
             VStack(alignment: .leading, spacing: 8) {

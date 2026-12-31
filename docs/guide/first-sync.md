@@ -33,7 +33,7 @@ Some items may still lack a unique [match](rules.md) after you resolve all confl
 1. Check the Safari and Chrome item counts on **Sync**. If Chrome counts do not appear, check [Load the Chrome extension](../start.md#load-the-chrome-extension).
 2. To skip a folder, right-click it in **Bookmarks** and choose **Don’t Sync**. You can also [exclude URLs or domains](exclusions.md).
 3. Return to **Sync**. If **Needs Your Attention** lists any [conflicts](sync.md#resolve-conflicts), choose which version to keep.
-4. Click **Details…** under **Changes to Review**.
+4. Click **Details** under **Changes to Review**.
 5. Review which items will be added or updated in Safari and Chrome, including their folder locations.
 
 To keep the current state before syncing, click **Back Up Now** under **Changes to Review** to [save a backup of both browsers](backups.md#save-a-manual-copy). A checkmark and the save time appear next to the button when the backup is saved.
@@ -43,7 +43,7 @@ To keep the current state before syncing, click **Back Up Now** under **Changes 
 When the changes look right, click **Start Sync**. If any items are unmatched, click the button showing the number to sync, such as **Sync 177 Items**. This also approves large changes.
 While Safari is open, writes to Safari wait [until you quit Safari](sync.md#waiting-for-safari-to-quit).
 
-After sync finishes, open **Show Details…** on the sync row in **History** to verify the result.
+After sync finishes, open **Show Details** on the sync row in **History** to verify the result.
 From then on, small changes without deletions or conflicts sync automatically.
 
 If the first sync does not appear, see [First sync does not appear](troubleshooting.md#first-sync-does-not-appear). For everyday sync operations, see [Daily sync and approvals](sync.md).
