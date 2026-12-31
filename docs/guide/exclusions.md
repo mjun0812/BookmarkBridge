@@ -71,7 +71,7 @@ The page shows three sections from top to bottom.
 
 | Section | Contents |
 | --- | --- |
-| Count breakdown | Counts for synced items, items excluded by rules, and items waiting to be paired |
+| Count breakdown | Counts for synced items, items excluded by rules, and unmatched items |
 | Synced folder pairs | A two-column diagram of the two folder pairs and their synced item counts. When Chrome has two folders of the same type, a note below the diagram explains that only the Google Account copy is synced and shows the device-only count |
 | Exclusion rules | Saved rules (type icon, name, description, excluded count, **Sync Again**) and the **URL or Domain** input field |
 

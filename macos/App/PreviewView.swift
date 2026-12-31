@@ -1296,7 +1296,7 @@ private struct SyncPage: View {
                 header(counts)
                 AttentionList(model: model)
                 if let summary = model.syncReviewSummary {
-                    SyncReview(model: model, summary: summary)
+                    SyncReview(model: model, summary: summary, counts: counts)
                 }
                 ScopeSummary(model: model, counts: counts)
                 VStack(alignment: .leading, spacing: DS.Space.sm) {
@@ -1368,7 +1368,7 @@ private struct SyncPage: View {
                         .disabled(model.busyApplying)
                 }
                 if model.chromeDeviceOnlyItems != nil, !model.syncStarted {
-                    Text("To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then choose Start Sync. If you start sync first, Chrome may show the same bookmarks twice.")
+                    Text("To sync bookmarks saved only on this device, save them to your Google Account in Chrome before starting sync. Otherwise, Chrome may show the same bookmarks twice.")
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -1445,6 +1445,7 @@ private struct SyncPage: View {
 private struct SyncReview: View {
     @ObservedObject var model: PreviewModel
     let summary: SyncSummary
+    let counts: SyncScopeCounts?
 
     var body: some View {
         VStack(alignment: .leading, spacing: DS.Space.sm) {
@@ -1455,10 +1456,9 @@ private struct SyncReview: View {
                 }
             }
             if summary.hasChangeCounts {
-                SurfaceCard {
-                    DestinationCounts(summary: summary, alreadyInBoth: model.applyPlan?.sync?.initial == true ? summary.alreadyInBoth : nil)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(14)
+                DestinationCounts(summary: summary, alreadyInBoth: model.applyPlan?.sync?.initial == true ? summary.alreadyInBoth : nil)
+                if let counts, counts.unmatched > 0 {
+                    unmatchedWarning(counts.unmatched)
                 }
             }
             if model.paused {
@@ -1476,6 +1476,28 @@ private struct SyncReview: View {
             actions
                 .padding(.top, 2)
         }
+    }
+
+    private func unmatchedWarning(_ count: Int) -> some View {
+        HStack(spacing: DS.Space.md) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.title3)
+                .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: DS.Space.xs) {
+                Text("\(count) items won’t sync").fontWeight(.semibold)
+                Text("These items can’t be paired one-to-one. They’ll stay where they are in each browser.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button("Review \(count) Items") { model.openSheet(.unmatched) }
+                .buttonStyle(.linearSecondary)
+                .fixedSize()
+        }
+        .padding(DS.Space.md)
+        .background(.orange.opacity(0.07), in: RoundedRectangle(cornerRadius: DS.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: DS.Radius.card).strokeBorder(.orange.opacity(0.35)))
     }
 
     private var actions: some View {
@@ -1503,12 +1525,18 @@ private struct SyncReview: View {
                 Button("Show Deletions…") { model.openSheet(.deletions) }
                     .buttonStyle(.linearSecondary)
             }
-            Button(model.applyPlan?.sync?.initial == true ? LocalizedStringKey("Start Sync") : "Approve and Sync") {
+            Button(approvalTitle) {
                 Task { await model.approveSync() }
             }
             .buttonStyle(.linearPrimary)
             .disabled(!model.canApproveSync)
         }
+    }
+
+    private var approvalTitle: LocalizedStringKey {
+        guard model.applyPlan?.sync?.initial == true else { return "Approve and Sync" }
+        guard let counts, counts.unmatched > 0 else { return "Start Sync" }
+        return counts.syncedTotal == 1 ? "Sync 1 Item" : "Sync \(counts.syncedTotal) Items"
     }
 }
 
@@ -1516,29 +1544,71 @@ private struct DestinationCounts: View {
     let summary: SyncSummary
     var alreadyInBoth: Int?
 
+    private static let icons = Dictionary(uniqueKeysWithValues: BrowserSource.allCases.compactMap { browser -> (BrowserSource, NSImage)? in
+        let bundleID = browser == .safari ? "com.apple.Safari" : "com.google.Chrome"
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        return (browser, NSWorkspace.shared.icon(forFile: url.path))
+    })
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 10) {
-                ForEach(BrowserSource.allCases, id: \.self) { destination in
-                    let counts = destination == .safari ? summary.safari : summary.chrome
-                    GridRow {
-                        Text("To \(destination.label)").fontWeight(.medium).fixedSize()
-                        HStack(spacing: 12) {
-                            if let deleted = counts[.deleted] { ChangeBadge(.deleted, count: deleted) }
-                            if counts.isEmpty {
-                                Text("No changes")
-                            }
-                            ForEach(ChangeKind.allCases, id: \.self) { kind in
-                                if kind != .deleted, let count = counts[kind] {
-                                    Text(verbatim: "\(kind.label) \(count)")
-                                }
+        let kinds = summary.changeKinds
+        SurfaceCard {
+            VStack(alignment: .leading, spacing: 0) {
+                if kinds.isEmpty {
+                    Text("No changes").foregroundStyle(.secondary).padding(DS.Space.md)
+                } else {
+                    Grid(horizontalSpacing: DS.Space.sm, verticalSpacing: 0) {
+                        GridRow {
+                            Text("Apply to").font(.callout).foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            ForEach(kinds, id: \.self) { kind in
+                                ChangeBadge(kind).frame(maxWidth: .infinity)
                             }
                         }
+                        .padding(.vertical, DS.Space.sm)
+                        ForEach(BrowserSource.allCases, id: \.self) { browser in
+                            HairlineDivider().gridCellUnsizedAxes(.horizontal)
+                            row(browser, kinds: kinds)
+                        }
                     }
+                    .padding(.horizontal, DS.Space.md)
+                }
+                if let alreadyInBoth {
+                    HairlineDivider()
+                    HStack(spacing: DS.Space.sm) {
+                        Image(systemName: "checkmark.circle").foregroundStyle(.green)
+                        Text("Already in both browsers: \(alreadyInBoth)")
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, DS.Space.md)
+                    .padding(.vertical, 10)
                 }
             }
-            if let alreadyInBoth { Text("Already in both browsers: \(alreadyInBoth)") }
         }
+    }
+
+    private func row(_ browser: BrowserSource, kinds: [ChangeKind]) -> some View {
+        let counts = browser == .safari ? summary.safari : summary.chrome
+        return GridRow {
+            HStack(spacing: DS.Space.sm) {
+                if let icon = Self.icons[browser] {
+                    Image(nsImage: icon).resizable().frame(width: 22, height: 22)
+                        .accessibilityHidden(true)
+                }
+                Text(browser.label).fontWeight(.semibold)
+            }
+            .fixedSize()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(kinds, id: \.self) { kind in
+                let count = counts[kind] ?? 0
+                let tint: Color = kind == .deleted ? .red : .primary
+                Text("\(count) changes")
+                    .font(.headline).monospacedDigit()
+                    .foregroundStyle(count == 0 ? .secondary : tint)
+                    .accessibilityLabel(Text(verbatim: "\(browser.label) · \(kind.label) · \(count)"))
+            }
+        }
+        .padding(.vertical, DS.Space.sm)
     }
 }
 
@@ -1905,7 +1975,7 @@ private struct SyncSheetView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         DestinationCounts(summary: summary, alreadyInBoth: batch.initial ? summary.alreadyInBoth : nil)
                         if plan.requiresLargeApproval, !model.paused {
-                            Label("Many items change. Start Sync or Approve and Sync on the Sync page approves them too.", systemImage: "info.circle")
+                            Label("Many items will change. Approving the sync on the Sync page also approves these changes.", systemImage: "info.circle")
                                 .foregroundStyle(.secondary)
                         }
                     }
@@ -2141,30 +2211,31 @@ private struct SyncedFoldersSection: View {
     var body: some View {
         TitledSection(title: Text("Synced Folders")) {
             SurfaceCard {
-                VStack(alignment: .leading, spacing: 0) {
+                Grid(horizontalSpacing: DS.Space.md, verticalSpacing: 0) {
                     pair(.bar, safari: "Favorites", chrome: "Bookmarks Bar")
-                    HairlineDivider()
+                    HairlineDivider().gridCellUnsizedAxes(.horizontal)
                     pair(.menu, safari: "Bookmarks Menu", chrome: "Other Bookmarks")
                 }
+                .padding(.horizontal, DS.Space.md)
             }
         }
     }
 
     private func pair(_ root: SyncRoot, safari: LocalizedStringKey, chrome: LocalizedStringKey) -> some View {
-        InteractiveRow {
-            HStack(spacing: 12) {
-                Label(safari, systemImage: "folder")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "arrow.left.arrow.right")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Label(chrome, systemImage: "folder")
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if let count = counts?.synced[root] {
-                    CountPill(text: String(localized: "\(count) items"))
-                }
+        GridRow {
+            Label(safari, systemImage: "folder")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "arrow.left.arrow.right")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Label(chrome, systemImage: "folder")
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if let count = counts?.synced[root] {
+                CountPill(text: String(localized: "\(count) items"))
+                    .gridColumnAlignment(.trailing)
             }
         }
+        .padding(.vertical, 9)
     }
 }
 

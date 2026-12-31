@@ -185,7 +185,7 @@ Run the verification steps in order.
    scripts/verify-app.sh start .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
    ```
 
-2. Open **BookmarkBridge** from the menu bar, click **Details…** under **Changes to Review**, confirm **Sync Scope** shows 62 in scope, 0 excluded, and 3 unmatched, then click **Start Sync**.
+2. Open **BookmarkBridge** from the menu bar, review **Details…** under **Changes to Review**, then click **Done**. Confirm **Sync Scope** shows 62 in scope, 0 excluded, and 3 unmatched. Click **Review 3 Items**, close the list with **Done**, then click **Sync 62 Items**.
 3. Run `scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-baseline.json --poll` and confirm `syncPhase` becomes `synced`.
 4. Run `scripts/verify-app.sh safari macos/Tests/Fixtures/verify-safari-changed.plist` and `scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-changed.json --poll`. Six conflict types appear under **Needs Your Attention**.
 5. Click **Resolve All**, pick **Use Chrome** for all conflicts, approve deletions via **Review Deletions (4)…** → **Done**, and click **Approve and Sync** (do not pass `--poll` afterward).

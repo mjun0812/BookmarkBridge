@@ -64,7 +64,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 
 1. [Allow Safari access](docs/start.md#allow-safari-access). Open the app and turn on Full Disk Access for BookmarkBridge.
 2. [Connect Chrome](docs/start.md#load-the-chrome-extension). Load the `ChromeExtension` folder at `chrome://extensions` in the profile you want to sync.
-3. [Review the first sync](docs/guide/first-sync.md). Check the changes planned for both browsers. Sync writes nothing until you click **Start Sync**.
+3. [Review the first sync](docs/guide/first-sync.md). Check the changes planned for both browsers. Sync writes nothing until you approve the first sync.
 
 ## Basic use
 

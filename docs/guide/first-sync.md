@@ -2,7 +2,7 @@
 
 [日本語](first-sync_ja.md)
 
-BookmarkBridge does not write to either browser until you click **Start Sync**.
+BookmarkBridge does not write to either browser until you approve the first sync.
 For example, if a bookmark named "Travel" exists only in Safari Favorites, it appears as an addition to the Chrome Bookmarks Bar.
 
 ## Check the synced folders
@@ -24,9 +24,11 @@ To include bookmarks saved only on this device without creating duplicates, [sav
 
 ## Review changes before writing
 
-On the first sync, **Sync** shows the planned changes along with synced and unpaired item counts.
+The **Changes to Review** table shows how many changes of each kind will be applied to Safari and Chrome.
 
-![First sync review screen](../assets/screen-first-sync-ja.png)
+Some items may still lack a unique [match](rules.md) after you resolve all conflicts. In this example, click **Review 4 Items** to inspect them. **Sync 177 Items** leaves those four in place and syncs the other 177.
+
+![First sync with 177 items in scope and four unmatched items](../assets/screen-first-sync-ja.png)
 
 1. Check the Safari and Chrome item counts on **Sync**. If Chrome counts do not appear, check [Load the Chrome extension](../start.md#load-the-chrome-extension).
 2. To skip a folder, right-click it in **Bookmarks** and choose **Don’t Sync**. You can also [exclude URLs or domains](exclusions.md).
@@ -38,7 +40,7 @@ To keep the current state before syncing, click **Back Up Now** under **Changes 
 
 ## Start syncing
 
-When the changes look right, click **Start Sync**. This also approves large changes.
+When the changes look right, click **Start Sync**. If any items are unmatched, click the button showing the number to sync, such as **Sync 177 Items**. This also approves large changes.
 While Safari is open, writes to Safari wait [until you quit Safari](sync.md#waiting-for-safari-to-quit).
 
 After sync finishes, open **Show Details…** on the sync row in **History** to verify the result.

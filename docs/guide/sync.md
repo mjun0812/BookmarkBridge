@@ -40,7 +40,7 @@ When conflicts exist, **Needs Your Attention** lists each conflict type with its
 
 1. Check the conflict types and counts under **Needs Your Attention** on **Sync**, then click **Resolve All**. To go through one type at a time, click **Resolve** on its row.
 2. Compare the left and right columns and click **Use Safari** or **Use Chrome**. Conflicts appear one after another. Click **Later** to resume from the remaining items next time.
-3. The sheet closes after the last conflict. Review your choices with **Review Choices** or **Details…** under **Changes to Review**, then click **Approve and Sync**. On the first sync, click **Start Sync**.
+3. The sheet closes after the last conflict. Review your choices with **Review Choices** or **Details…** under **Changes to Review**, then click **Approve and Sync**. For the first sync, follow the [first sync instructions](first-sync.md).
 
 If a conflicting value changes before approval, choose again.
 For order conflicts, items in different positions and items on only one side are marked. Runs of three or more matching items can be expanded with **Show Full Order**.
@@ -57,7 +57,7 @@ If a folder was deleted on one side while items inside it were edited on the oth
 ## Approve large changes
 
 Changes affecting 25 or more items per target browser, or 2 or more items covering at least 10% of the synced items before sync, require approval. This includes adding 2 or more items to an empty browser.
-Open **Details…** and review **Scale of Changes** for the per-browser counts, percentages, and re-approval reason, then click **Approve and Sync**. On the first sync, click **Start Sync**.
+Open **Details…** and review **Scale of Changes** for the per-browser counts, percentages, and re-approval reason, then click **Approve and Sync**. For the first sync, follow the [first sync instructions](first-sync.md).
 
 ## Cancel an approved sync
 

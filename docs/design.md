@@ -41,7 +41,7 @@ The BookmarkBridge macOS app UI follows a hybrid of **Linear's dense, quiet visu
 | Color | Meaning | Primary Usage |
 | --- | --- | --- |
 | Green (`.green`) | Healthy, synced, added | Fresh reads, synced status, added badges |
-| Orange (`.orange`) | Needs attention, title conflict | Attention icons, unmatched counts, title conflict dots |
+| Orange (`.orange`) | Needs attention, title conflict | Attention icons, unmatched counts and warning borders, title conflict dots |
 | Red (`.red`) | Deletion, failure | Deletion badges, deletion conflict dots, errors |
 | Blue (`.blue`) | Updated, URL conflict, primary | Updated badges, URL conflict dots, primary actions |
 | Purple (`.purple`) | Moved | Moved badges, destination conflict dots |

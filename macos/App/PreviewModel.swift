@@ -176,6 +176,10 @@ struct SyncSummary: Equatable {
     /// The planner leaves both edit lists empty during a hold or an unresolved conflict.
     let hasChangeCounts: Bool
 
+    var changeKinds: [ChangeKind] {
+        ChangeKind.allCases.filter { safari[$0] != nil || chrome[$0] != nil }
+    }
+
     var deletions: Int { (safari[.deleted] ?? 0) + (chrome[.deleted] ?? 0) }
 }
 
