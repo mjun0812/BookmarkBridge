@@ -22,7 +22,7 @@ Signing in to a Google Account in Chrome without turning on Chrome Sync produces
 
 BookmarkBridge syncs only the Google Account copy and does not read or write the device-only copy. **Sync Scope** displays a note with the device-only count below the folder pair diagram, and **Sync** shows the same note before the first sync starts.
 
-To include device-only bookmarks in sync, save them to your Google Account from Chrome’s profile menu before clicking **Start Sync**. Starting sync first can result in duplicate bookmarks in Chrome.
+To include device-only bookmarks in sync, save them to your Google Account from Chrome’s profile menu before starting sync. Starting sync first can result in duplicate bookmarks in Chrome.
 
 ## Reading Safari and Chrome
 
@@ -54,7 +54,7 @@ Within each matching parent folder, pairing follows this priority order.
 2. Among remaining items, treat items with the same type and either the same title or the same URL as similar, and pair them if unique on both sides.
 3. Items present on only one side become candidates to add to the other browser.
 
-If two or more similar candidates exist in the same folder on either side, BookmarkBridge cannot pair them. Unpaired items (and their contents if folders) are skipped while other items continue syncing. Click the **Unmatched** count under **Sync Scope** to inspect skipped items. Sync does not pause and the menu bar icon does not change.
+If two or more similar candidates exist in the same folder on either side, BookmarkBridge cannot pair them. Unpaired items (and their contents if folders) are skipped while other items continue syncing. Review skipped items from the warning before syncing or click the **Unmatched** count under **Sync Scope**. Sync does not pause and the menu bar icon does not change.
 
 To resolve pairing, remove exact duplicates in your browser or edit items so only one similar item exists on each side, then refresh. Moving a synced item into an unpaired folder holds sync until you move it out or resolve the folder duplicates.
 

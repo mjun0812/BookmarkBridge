@@ -64,7 +64,7 @@ curl -fsSL https://raw.githubusercontent.com/mjun0812/BookmarkBridge/main/script
 
 1. [Safariの読み取りを許可します](docs/start_ja.md#safariの読み取りを許可する)。アプリを開き、フルディスクアクセスでBookmarkBridgeをオンにします。
 2. [Chromeと接続します](docs/start_ja.md#chrome拡張機能を読み込む)。同期するプロファイルの`chrome://extensions`から`ChromeExtension`フォルダを読み込みます。
-3. [最初の同期](docs/guide/first-sync_ja.md)で両方のブラウザへの変更を確認します。「同期を開始」を押すまで、同期による書き込みはありません。
+3. [最初の同期](docs/guide/first-sync_ja.md)で両方のブラウザへの変更を確認します。最初の同期を承認するまで、同期による書き込みはありません。
 
 ## 基本の使い方
 

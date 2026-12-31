@@ -56,7 +56,7 @@ enum SyncLogReason: Codable, Equatable, Sendable {
         case .chromeRootsChanged: return String(localized: "The Chrome folders to sync changed. Start a new first sync on the Sync page.")
         case .deleteApproval: return String(localized: "Approve the deletions on the Sync page.")
         case .largeApproval: return String(localized: "Approve the large changes on the Sync page.")
-        case .firstApproval: return String(localized: "Review the first sync and choose Start Sync.")
+        case .firstApproval: return String(localized: "Review the changes and start the first sync.")
         case .rulesChanged: return String(localized: "Exclusion rules changed. Approve the new contents.")
         case .reviewClosed: return String(localized: "Approve new contents after closing the plan for review.")
         case .extensionVersion: return String(localized: "Update or reload the Chrome extension.")

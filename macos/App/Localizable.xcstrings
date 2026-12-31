@@ -41,12 +41,38 @@
         }
       }
     },
+    "%lld changes": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld件"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld"
+          }
+        }
+      }
+    },
     "%lld items": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "%lld 項目"
+          }
+        }
+      }
+    },
+    "%lld items won’t sync": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld件は同期されません"
           }
         }
       }
@@ -497,6 +523,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "このバックアップを反映"
+          }
+        }
+      }
+    },
+    "Apply to": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "反映先"
           }
         }
       }
@@ -2851,12 +2887,12 @@
         }
       }
     },
-    "Many items change. Start Sync or Approve and Sync on the Sync page approves them too.": {
+    "Many items will change. Approving the sync on the Sync page also approves these changes.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "多くの項目が変わります。「同期」のページの「同期を開始」か「承認して同期」でこの変更も承認します。"
+            "value": "多くの項目が変わります。「同期」画面で同期を承認すると、これらの変更も承認されます。"
           }
         }
       }
@@ -3541,6 +3577,16 @@
         }
       }
     },
+    "Review %lld Items": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld件を確認"
+          }
+        }
+      }
+    },
     "Review Choices (%lld)…": {
       "localizations": {
         "ja": {
@@ -3601,32 +3647,32 @@
         }
       }
     },
+    "Review the changes and start the first sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "変更内容を確認してから最初の同期を開始してください。"
+          }
+        }
+      }
+    },
+    "Review the changes on the Sync page and start the first sync.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「同期」画面で変更内容を確認してから最初の同期を開始してください。"
+          }
+        }
+      }
+    },
     "Review the first sync": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
             "value": "初回同期の確認"
-          }
-        }
-      }
-    },
-    "Review the first sync and choose Start Sync.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最初の同期の内容を確かめてから「同期を開始」を押してください。"
-          }
-        }
-      }
-    },
-    "Review the first sync on the Sync page and choose Start Sync.": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "「同期」のページで最初の同期の内容を確かめてから「同期を開始」を押してください。"
           }
         }
       }
@@ -4081,6 +4127,26 @@
         }
       }
     },
+    "Sync %lld Items": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld件を同期"
+          }
+        }
+      }
+    },
+    "Sync 1 Item": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1件を同期"
+          }
+        }
+      }
+    },
     "Sync Again": {
       "localizations": {
         "ja": {
@@ -4376,7 +4442,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld件を同期済み · %lld件は対応付け待ち"
+            "value": "%lld件を同期済み · %lld件は対応付け不可"
           }
         }
       }
@@ -4881,6 +4947,16 @@
         }
       }
     },
+    "These items can’t be paired one-to-one. They’ll stay where they are in each browser.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "対応する項目を特定できないため、各ブラウザで元の場所に残します。"
+          }
+        }
+      }
+    },
     "These profiles have the BookmarkBridge extension. When you choose one, Chrome opens a tab in that profile, and the tab closes automatically when the extension connects.": {
       "localizations": {
         "ja": {
@@ -4961,12 +5037,12 @@
         }
       }
     },
-    "To sync bookmarks saved only on this device, save them to your Google Account in Chrome first, then choose Start Sync. If you start sync first, Chrome may show the same bookmarks twice.": {
+    "To sync bookmarks saved only on this device, save them to your Google Account in Chrome before starting sync. Otherwise, Chrome may show the same bookmarks twice.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このデバイスだけのブックマークも同期するには先にChromeでGoogleアカウントに保存してから「同期を開始」を押してください。先に同期を始めるとChromeで同じブックマークが2つずつ並ぶことがあります。"
+            "value": "このデバイスだけのブックマークも同期するには、同期を始める前にChromeでGoogleアカウントに保存してください。先に同期を始めるとChromeで同じブックマークが2つずつ並ぶことがあります。"
           }
         }
       }
@@ -5046,7 +5122,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "対応付け待ち"
+            "value": "対応付け不可"
           }
         }
       }
@@ -5056,7 +5132,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "対応付け待ち%lld件"
+            "value": "対応付け不可%lld件"
           }
         }
       }

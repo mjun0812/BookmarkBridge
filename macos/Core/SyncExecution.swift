@@ -25,7 +25,7 @@ struct SyncPollStatus: Sendable {
 
     static let paused = Self(.paused, String(localized: "Sync is paused. Resume it from the menu."))
     static let waitingForChrome = Self(.waitingForChrome, String(localized: "Waiting for the next Chrome read. Keep Chrome open with the extension running."))
-    static let initialApproval = Self(.waitingForApproval, String(localized: "Review the first sync on the Sync page and choose Start Sync."),
+    static let initialApproval = Self(.waitingForApproval, String(localized: "Review the changes on the Sync page and start the first sync."),
                                       logEvent: .held(.firstApproval))
 }
 

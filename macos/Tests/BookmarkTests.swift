@@ -3072,10 +3072,43 @@ final class BookmarkTests: XCTestCase {
                              installationID: UUID())
         await model.syncContentsSettled()
         let summary = try XCTUnwrap(model.syncSummary)
+        XCTAssertEqual(summary.changeKinds, [.added, .reordered])
         XCTAssertEqual(summary.safari[.added], 1)
         XCTAssertEqual(summary.chrome[.added], 1)
         // Both samples hold Sample Folder with Guide A, Subfolder, Copy of Guide A, and Guide B below the two root pairs.
         XCTAssertEqual(summary.alreadyInBoth, 5)
+    }
+
+    @MainActor
+    func testFirstSyncKeepsUnmatchedItemsSeparateAfterConflictResolution() async throws {
+        let (model, _, _) = try syncModel(safari: safariSample(menu: [
+            safariLeaf("title", "Safari title", "https://title.test/"),
+            safariLeaf("dup-1", "Dup", "https://dup.test/"),
+            safariLeaf("dup-2", "Dup", "https://dup.test/")
+        ]))
+        let chrome = try chromeSample(other: [
+            chromeLeaf("20", "Chrome title", "https://title.test/"),
+            chromeLeaf("21", "Dup", "https://dup.test/", index: 1),
+            chromeLeaf("22", "Dup", "https://dup.test/", index: 2),
+            chromeLeaf("23", "Chrome only", "https://chrome-only.test/", index: 3)
+        ])
+        await model.refreshSafari()
+        try await sendChrome(chrome, to: model, .snapshot, installationID: UUID())
+        await model.syncContentsSettled()
+        XCTAssertFalse(model.canApproveSync)
+
+        model.chooseConflict(try XCTUnwrap(model.conflictToChoose).id, browser: .safari)
+        await model.syncContentsSettled()
+
+        let review = try XCTUnwrap(model.syncReviewSummary)
+        XCTAssertEqual(review.changeKinds, [.added, .updated])
+        XCTAssertEqual(review.safari, [.added: 1])
+        XCTAssertEqual(review.chrome, [.updated: 1])
+        XCTAssertEqual(model.syncScopeCounts?.syncedTotal, 7)
+        XCTAssertEqual(model.syncScopeCounts?.unmatched, 4)
+        XCTAssertTrue(model.canApproveSync)
+        model.openSheet(.unmatched)
+        XCTAssertEqual(model.sheet, .unmatched)
     }
 
     @MainActor
@@ -4259,6 +4292,7 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(model.attention, [.firstSync])
         XCTAssertEqual(model.syncScopeCounts?.syncedTotal, 62)
         XCTAssertEqual(model.syncScopeCounts?.unmatched, 3)
+        XCTAssertEqual(model.syncReviewSummary?.changeKinds, [])
         XCTAssertGreaterThan(try XCTUnwrap(model.syncSummary).alreadyInBoth, 0)
         XCTAssertEqual(model.applyPlan?.held.count, 0)
     }

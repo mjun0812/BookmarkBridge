@@ -8,7 +8,7 @@ This page describes BookmarkBridge’s menu bar items and main window views. For
 
 The menu bar menu lists a status line along with **Open BookmarkBridge**, **Sync Now**, and **Quit**. Depending on the current state, it also shows **Quit Safari…** and **Pause Sync** or **Resume Sync**.
 
-The status line displays only the highest-priority item. When action is needed, it shows that notice; otherwise it shows one of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, **Will write to Safari when you quit it**, or **Synced · Last sync time**. **Last sync** advances whenever both browsers are confirmed to match, even if no changes were needed. When items are waiting to be paired, the synced and waiting counts are also shown.
+The status line displays only the highest-priority item. When action is needed, it shows that notice; otherwise it shows one of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, **Will write to Safari when you quit it**, or **Synced · Last sync time**. **Last sync** advances whenever both browsers are confirmed to match, even if no changes were needed. If any items are unmatched, the status line also shows the synced and unmatched counts.
 
 When user action is required—including approving the first sync or when Chrome’s synced folder changes—the menu bar icon switches from a bookmark to an attention badge. Clicking the status line opens **Sync**, or opens the Full Disk Access guide if Safari permission is needed.
 
@@ -33,7 +33,7 @@ The sections on **Sync** serve the following roles.
 | Section | Contents |
 | --- | --- |
 | Needs Your Attention | Connection issues, conflicts, and other items requiring action; hidden when empty |
-| Changes to Review | Planned changes for Safari and Chrome once conflicts and holds are resolved; deletions are marked in red, followed by **Start Sync** or **Approve and Sync** |
+| Changes to Review | Counts by browser and change type, with deletions in red. A warning lets you review any unmatched items. |
 | Contents to Sync When Resumed | Shown when clicking **Check Current Contents** while paused; read-only preview |
 | Sync Scope | Counts for **In scope**, **Excluded by rules**, and **Unmatched** |
 | Synced Folders | The two folder pairs and their item counts |
