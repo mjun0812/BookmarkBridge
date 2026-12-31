@@ -66,7 +66,7 @@ Editing is disabled in any of the following states. When a list is visible, clic
 - An approved sync is waiting
 - That browser’s read failed or is waiting for large-drop confirmation
 - That browser has not been read yet or its roots cannot be determined
-- Chrome is disconnected or has not sent a read within 5 minutes
+- BookmarkBridge is not connected to Chrome or has not received a read from the extension in the last 5 minutes
 - A Chrome write is still in progress
 - A Safari edit is waiting for Safari to quit
 

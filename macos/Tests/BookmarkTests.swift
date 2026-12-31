@@ -1,10 +1,13 @@
 import XCTest
+import Combine
 import GRDB
 @testable import BookmarkBridge
 
 final class BookmarkTests: XCTestCase {
     private var directory: URL!
     private var fakeChrome: FakeChrome!
+    private var pageSubscription: AnyCancellable?
+    private var requestedPage: WindowPage?
     private let key = SourceKey(source: .chrome, profile: "profile-a")
 
     override func setUpWithError() throws {
@@ -776,12 +779,12 @@ final class BookmarkTests: XCTestCase {
     func testConnectedChromeMissingExtensionRequestsMainWindowOnce() async throws {
         let (model, _, _) = try syncModel(safari: safariSample())
         try await sendChrome(chromeSample(), to: model, .snapshot, installationID: UUID())
-        model.page = .settings
+        observePageRequests(model)
 
         try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionRemoved: true)])
         await model.refreshChromeProfiles()
 
-        XCTAssertEqual(model.page, .sync)
+        XCTAssertEqual(requestedPage, .sync)
         XCTAssertEqual(model.mainWindowRequestCount, 1)
 
         await model.refreshChromeProfiles()
@@ -789,15 +792,20 @@ final class BookmarkTests: XCTestCase {
     }
 
     @MainActor
+    private func observePageRequests(_ model: PreviewModel) {
+        pageSubscription = model.pageRequests.sink { [weak self] in self?.requestedPage = $0 }
+    }
+
+    @MainActor
     func testUnconnectedChromeMissingExtensionRequestsMainWindowOnce() async throws {
         try fakeChrome.write([.init(directory: "Default", name: "Person 1", extensionIn: nil)])
         let model = PreviewModel(directory: directory, defaults: try isolatedDefaults(), chrome: fakeChrome)
-        model.page = .settings
+        observePageRequests(model)
 
         await model.refreshChromeProfiles()
 
         XCTAssertEqual(model.attention, [.installExtension])
-        XCTAssertEqual(model.page, .sync)
+        XCTAssertEqual(requestedPage, .sync)
         XCTAssertEqual(model.mainWindowRequestCount, 1)
 
         await model.refreshChromeProfiles()
@@ -846,14 +854,14 @@ final class BookmarkTests: XCTestCase {
         let (model, input) = try modelReadingSafari(fixture("safari-sample", "plist"), permissions: 0o000)
         await model.refreshSafari()
         XCTAssertTrue(model.showsAccessGuide)
-        model.page = .settings
+        observePageRequests(model)
 
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: input.path)
         await model.checkAccess()
 
         XCTAssertTrue(model.accessGranted)
         XCTAssertFalse(model.showsAccessGuide)
-        XCTAssertEqual(model.page, .sync)
+        XCTAssertEqual(requestedPage, .sync)
         XCTAssertEqual(model.mainWindowRequestCount, 1)
     }
 
@@ -2852,7 +2860,6 @@ final class BookmarkTests: XCTestCase {
         let result = String(localized: "Synced: \(counts.syncedTotal) · Unmatched: \(counts.unmatched)")
         let lastSync = try XCTUnwrap(model.lastSyncedAt)
         XCTAssertEqual(model.statusLine, String(localized: "\(result) · Last sync \(lastSync.shortDisplay)"))
-        model.page = .bookmarks
         model.openSheet(.unmatched)
         XCTAssertEqual(model.sheet, .unmatched)
     }
@@ -2937,9 +2944,9 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(deleted.syncPhase, .waitingForApproval)
         await model.syncContentsSettled()
         XCTAssertEqual(model.attention.first, .deletions(1))
-        model.page = .settings
+        observePageRequests(model)
         model.performStatusLineAction()
-        XCTAssertEqual(model.page, .sync)
+        XCTAssertEqual(requestedPage, .sync)
         XCTAssertFalse(model.showsAccessGuide)
     }
 
@@ -3255,9 +3262,9 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(model.attention, [.chromeRootsChanged])
         XCTAssertTrue(model.needsAttention)
         XCTAssertEqual(model.statusLine, SyncAttention.chromeRootsChanged.title)
-        model.page = .settings
+        observePageRequests(model)
         model.performStatusLineAction()
-        XCTAssertEqual(model.page, .sync)
+        XCTAssertEqual(requestedPage, .sync)
         XCTAssertEqual(model.syncSetupState, .foldersChanged)
         XCTAssertFalse(model.showsSyncSwitch)
         XCTAssertTrue(model.canStartNewFirstSync)
@@ -3398,15 +3405,14 @@ final class BookmarkTests: XCTestCase {
     func testWindowPages() async throws {
         XCTAssertEqual(WindowPage.allCases, [.sync, .bookmarks, .history, .backups, .settings])
         let (model, _, _) = try syncModel(safari: safariSample())
-        XCTAssertEqual(model.page, .sync)
         let identity = UUID()
         try await finishFirstSync(model, chrome: chromeSample(), installationID: identity)
         try await sendChrome(chromeSample(removing: ["9"]), to: model, installationID: identity)
         await model.syncContentsSettled()
         XCTAssertEqual(model.attention.first, .deletions(1))
-        model.page = .bookmarks
+        observePageRequests(model)
         model.performStatusLineAction()
-        XCTAssertEqual(model.page, .sync)
+        XCTAssertEqual(requestedPage, .sync)
     }
 
     @MainActor
@@ -3650,6 +3656,9 @@ final class BookmarkTests: XCTestCase {
         let before = model.chrome.observation?.current
         await model.saveCopy()
         let backup = try XCTUnwrap(model.backups.first)
+        XCTAssertEqual(model.lastManualBackup?.id, backup.id)
+        XCTAssertEqual(model.lastManualBackup?.createdAt, backup.createdAt)
+        XCTAssertFalse(model.savingBackup)
 
         // A newer read leaves the saved backup as it was.
         try await sendChrome(chromeSample(other: [chromeLeaf("90", "Later", "https://later.test/")]), to: model, .snapshot, installationID: identity)
@@ -3691,9 +3700,13 @@ final class BookmarkTests: XCTestCase {
             XCTAssertTrue(html.contains("https://restored.test/"), name)
         }
         XCTAssertTrue(model.paused)
+        XCTAssertNotNil(model.lastManualBackup)
 
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
         await model.saveCopy()
+        XCTAssertNil(model.lastManualBackup)
+        XCTAssertFalse(model.savingBackup)
+        XCTAssertNotNil(model.actionError)
         XCTAssertEqual(model.backups.map(\.id), backups.map(\.id))
         XCTAssertFalse(model.hasFreshReads)
     }
@@ -3707,7 +3720,6 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(model.backups.first?.origin, .beforeSync)
 
         await model.saveCopy()
-        XCTAssertNotNil(model.lastManualBackupSavedAt)
         XCTAssertEqual(model.backups.count, 2)
         let manual = try XCTUnwrap(model.backups.first)
         XCTAssertEqual(manual.origin, .manual)
@@ -3723,6 +3735,7 @@ final class BookmarkTests: XCTestCase {
                        ["safari.html", "chrome.html", "safari.json", "chrome.json"])
 
         await model.deleteBackup(manual)
+        XCTAssertNil(model.lastManualBackup)
         XCTAssertEqual(model.backups.count, 1)
         XCTAssertEqual(model.backups.first?.origin, .beforeSync)
     }
@@ -3759,9 +3772,9 @@ final class BookmarkTests: XCTestCase {
         XCTAssertTrue(batch.chromeEdits.contains { $0.kind == .deleted && $0.before?.url == "https://changed.test/" })
 
         let countBeforeApply = model.backups.count
-        model.page = .backups
+        observePageRequests(model)
         try await model.approveRestore(restorePlan)
-        XCTAssertEqual(model.page, .sync)
+        XCTAssertEqual(requestedPage, .sync)
         XCTAssertNotNil(model.approvedRun)
         // Approving a restore saves a pre-sync automatic backup of the current state.
         XCTAssertEqual(model.backups.count, countBeforeApply + 1)

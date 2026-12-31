@@ -26,7 +26,7 @@ To save a copy as files on disk, open a backup and click **Export**. The exporte
 
 To save a backup of both browsers at any time, open **Backups** and click **Back Up Now**. Before the first sync, you can also click **Back Up Now** under **Changes to Review** on **Sync**.
 
-Backups are stored automatically inside the app and appear immediately at the top of the backup list. You can delete manual backups you no longer need from their detail sheet.
+When the backup is saved, a checkmark and the save time appear on both **Sync** and **Backups**. The app stores the backup internally and adds it to the top of the list. You can delete manual backups you no longer need from their detail sheet.
 
 Both browsers must be read before saving. If **Check Current Contents** appears while paused, click it first to refresh both browsers.
 Because scheduled Safari reads stop while paused, clicking **Back Up Now** reads Safari again and cancels if that read fails. Chrome bookmarks use the latest snapshot received from the extension.

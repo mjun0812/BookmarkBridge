@@ -102,7 +102,7 @@
     "message": "Connecting to BookmarkBridge…"
   },
   "pairConnected": {
-    "message": "Connected to BookmarkBridge. This tab closes on its own."
+    "message": "Connected to BookmarkBridge. This tab will close automatically."
   },
   "pairFailed": {
     "message": "Could not connect to BookmarkBridge."

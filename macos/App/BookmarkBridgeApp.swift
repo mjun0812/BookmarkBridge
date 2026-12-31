@@ -94,7 +94,7 @@ private struct MenuContent: View {
     }
 
     private func openSyncPage() {
-        model.page = .sync
+        model.pageRequests.send(.sync)
         openMainWindow()
     }
 

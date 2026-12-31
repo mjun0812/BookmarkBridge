@@ -55,7 +55,7 @@ Right-clicking a row labeled **Not Synced** shows an option to remove each rule 
 **Don’t Sync** and **Sync Again** are unavailable in the following states.
 
 - Before Chrome is connected and the sync scope is saved
-- After reconnecting to a different profile or extension before the new sync scope is saved
+- After BookmarkBridge reconnects to a different profile or extension, until the new sync scope is saved
 - While an approved sync is waiting
 - While BookmarkBridge is running another operation
 

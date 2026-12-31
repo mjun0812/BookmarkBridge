@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import SwiftUI
 import ServiceManagement
@@ -142,7 +143,7 @@ enum SyncAttention: Equatable {
         case .connectionChanged: String(localized: "Cancel it to connect to Chrome. Sync then starts again from a first sync.")
         case .installExtension: nil
         case .chooseChromeProfile:
-            String(localized: "These profiles have the BookmarkBridge extension. When you choose one, Chrome opens a tab in that profile, and the tab closes on its own once connected.")
+            String(localized: "These profiles have the BookmarkBridge extension. When you choose one, Chrome opens a tab in that profile, and the tab closes automatically when the extension connects.")
         case .chromeSilent(let profile):
             String(localized: "The extension in “\(profile)” has not reported. Open this profile in Chrome. If you reinstalled the extension or made the profile again, reconnect.")
         case .acquisitionReview(_, let removed, let synced, let folders):
@@ -492,7 +493,8 @@ final class PreviewModel: ObservableObject {
     /// Why the person's last action failed. Success is not announced; the page itself shows the new state.
     @Published var actionError: String?
     @Published private(set) var syncFailure: SyncFailure?
-    @Published var page = WindowPage.sync
+    /// The sidebar owns its selection. Other actions can ask the window to show a page.
+    let pageRequests = PassthroughSubject<WindowPage, Never>()
     /// The open sheet of the Sync page. Kept in memory only.
     @Published var sheet: SyncSheet? {
         didSet {
@@ -521,7 +523,8 @@ final class PreviewModel: ObservableObject {
     @Published private(set) var waitingSafariEdit: WaitingSafariEdit?
     @Published private(set) var paused: Bool
     @Published private(set) var backups: [BackupRecord] = []
-    @Published private(set) var lastManualBackupSavedAt: Date?
+    @Published private(set) var savingBackup = false
+    @Published private(set) var lastManualBackup: BackupRecord?
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published var loginError: String?
     /// The access guide window is open while this is true; closing the window sets it back to false.
@@ -1059,7 +1062,7 @@ final class PreviewModel: ObservableObject {
     /// Opens the access guide when Safari access comes first; otherwise selects the Sync page for the window to show.
     func performStatusLineAction() {
         if attention.first(where: \.needsAction) == .safariAccess { requestAccessGuide() }
-        else { page = .sync }
+        else { pageRequests.send(.sync) }
     }
 
     var syncIsOn: Bool { syncScopeMatches && !paused }
@@ -1204,7 +1207,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func requestMainWindow(page: WindowPage = .sync) {
-        self.page = page
+        pageRequests.send(page)
         mainWindowRequestCount += 1
     }
 
@@ -2025,19 +2028,23 @@ final class PreviewModel: ObservableObject {
         }
     }
 
+    var canSaveBackup: Bool { !savingBackup && !(paused && busyApplying) }
+
     /// While paused, Chrome keeps reporting but Safari has no scheduled reads, so Safari is read again before saving.
     func saveCopy() async {
-        guard let actor = applyCoordinator else { return }
-        if paused {
-            guard !busyApplying else { return }
-            await refreshSafari()
+        guard canSaveBackup, let actor = applyCoordinator else { return }
+        savingBackup = true
+        lastManualBackup = nil
+        actionError = nil
+        defer { savingBackup = false }
+        if paused { await refreshSafari() }
+        guard hasFreshReads, let safari = safari.observation?.current, let chrome = chrome.observation?.current else {
+            actionError = String(localized: "Could not save the backup. Read both browsers and try again.")
+            return
         }
-        guard hasFreshReads, let safari = safari.observation?.current, let chrome = chrome.observation?.current else { return }
         do {
-            let record = try await actor.saveManualBackup(safari: safari, chrome: chrome)
-            lastManualBackupSavedAt = record.createdAt
+            lastManualBackup = try await actor.saveManualBackup(safari: safari, chrome: chrome)
             backups = try await actor.backups()
-            actionError = nil
         } catch {
             actionError = error.localizedDescription
         }
@@ -2058,6 +2065,7 @@ final class PreviewModel: ObservableObject {
         guard record.origin == .manual, let actor = applyCoordinator else { return }
         do {
             try await actor.deleteManualBackup(record.id)
+            if lastManualBackup?.id == record.id { lastManualBackup = nil }
             backups = try await actor.backups()
             actionError = nil
         } catch {
@@ -2114,7 +2122,7 @@ final class PreviewModel: ObservableObject {
             pollStatus = .waitingForChrome
             actionError = nil
             await restoreApplyState()
-            page = .sync
+            pageRequests.send(.sync)
             requestChromeCheck()
         } catch {
             syncEvents?.record(.error(.approval, SyncLogReason(error)), planID: plan.id)

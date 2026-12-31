@@ -9,7 +9,7 @@ The following table lists where to start for each symptom.
 | Symptom or message | What to check first |
 | --- | --- |
 | Cannot read Safari | Grant [Full Disk Access](#cannot-read-safari). |
-| No response from Chrome | Check the [extension and profile](#chrome-does-not-connect). |
+| No response from Chrome | Check the [extension and profile](#cannot-connect-to-chrome). |
 | First sync does not appear | Check the [required conditions](#first-sync-does-not-appear). |
 | Will write to Safari when you quit it | [Save your work and quit Safari](sync.md#waiting-for-safari-to-quit). |
 | Waiting for deletion or conflict approval | [Review and approve changes](sync.md). |
@@ -22,7 +22,7 @@ For initial setup, see [Allow Safari access](../start.md#allow-safari-access). A
 
 Even after closing the Full Disk Access prompt, you can reopen it from the menu bar status line or **Allow Access to Safari Bookmarks** under **Needs Your Attention** while the error persists. Returning to BookmarkBridge with the prompt open checks access immediately; it also checks every 3 seconds while Settings is open and reloads Safari once granted.
 
-## Chrome does not connect
+## Cannot connect to Chrome
 
 1. Open `chrome://extensions` in the synced profile and verify the [BookmarkBridge extension](../start.md#load-the-chrome-extension) is enabled. Opening a different profile does not change the sync target.
 2. Reload the extension. If **Could not connect to Chrome** appears under **Needs Your Attention**, click **Connect Again**.
@@ -38,7 +38,7 @@ If **BookmarkBridge is not registered with Chrome** appears under **Needs Your A
 
 The first sync appears when all of the following conditions are met.
 
-- Chrome is connected
+- BookmarkBridge is connected to Chrome
 - Both browsers have been read
 - Two roots can be uniquely identified in each browser
 - Sync is not paused

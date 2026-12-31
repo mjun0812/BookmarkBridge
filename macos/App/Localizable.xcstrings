@@ -426,7 +426,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "承認した同期が残っているのでつなぎ直しませんでした。同期を終えるか中止してからもう一度つないでください。"
+            "value": "承認済みの同期が残っているため接続先を変更できませんでした。同期を完了するか中止してからもう一度接続してください。"
           }
         }
       }
@@ -637,6 +637,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "今すぐバックアップ"
+          }
+        }
+      }
+    },
+    "Backing up…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップ中…"
+          }
+        }
+      }
+    },
+    "Backup saved at %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@にバックアップを保存しました"
           }
         }
       }
@@ -956,7 +976,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "中止するとChromeとつなげます。その後は最初の同期からやり直します。"
+            "value": "中止するとChromeに接続できます。その後は最初の同期からやり直します。"
           }
         }
       }
@@ -1361,12 +1381,12 @@
         }
       }
     },
-    "Chrome opens a tab in the “%@” profile, and the tab closes on its own once connected.": {
+    "Chrome opens a tab in the “%@” profile, and the tab closes automatically when the extension connects.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeで「%@」のプロファイルにタブが開きます。つながるとタブは自動で閉じます。"
+            "value": "Chromeで「%@」のプロファイルにタブが開きます。接続が完了するとタブは自動で閉じます。"
           }
         }
       }
@@ -1526,7 +1546,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "もう一度つなぐ"
+            "value": "もう一度接続する"
           }
         }
       }
@@ -1546,7 +1566,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "新しい拡張とつながりました。最初の同期からやり直します。"
+            "value": "新しい拡張機能に接続しました。最初の同期からやり直します。"
           }
         }
       }
@@ -1556,7 +1576,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "同じ拡張とつながりました。同期はそのまま続きます。"
+            "value": "同じ拡張機能に接続しました。同期はそのまま続きます。"
           }
         }
       }
@@ -1566,7 +1586,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeとつないでいます…"
+            "value": "Chromeに接続しています…"
           }
         }
       }
@@ -1576,7 +1596,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "つないでいます…"
+            "value": "接続しています…"
           }
         }
       }
@@ -1746,7 +1766,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeとつなげませんでした"
+            "value": "Chromeに接続できませんでした"
           }
         }
       }
@@ -1877,6 +1897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "BookmarkBridgeを再起動できません。アプリを終了してからもう一度開いてください。%@"
+          }
+        }
+      }
+    },
+    "Could not save the backup. Read both browsers and try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップを保存できませんでした。両ブラウザのブックマークを読み直してからもう一度お試しください。"
           }
         }
       }
@@ -2516,7 +2546,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Google Chromeが見つかりません。Google Chromeを入れてからもう一度つないでください。"
+            "value": "Google Chromeが見つかりません。Google Chromeをインストールしてからもう一度接続してください。"
           }
         }
       }
@@ -3386,7 +3416,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "つなぎ直す"
+            "value": "再接続する"
           }
         }
       }
@@ -3396,7 +3426,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%@」とつなぎ直します。同じ拡張とつながったときは同期がそのまま続きます。拡張を入れ直して新しい拡張とつながったときは最初の同期からやり直します。除外ルールは引き継ぎません。"
+            "value": "「%@」に再接続します。同じ拡張機能に接続した場合は同期をそのまま続けます。拡張機能の再インストールで接続先が変わった場合は除外ルールを引き継がずに最初の同期からやり直します。"
           }
         }
       }
@@ -3831,16 +3861,6 @@
         }
       }
     },
-    "Saved at %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@に保存しました"
-          }
-        }
-      }
-    },
     "Saved the Chrome findings in History.": {
       "localizations": {
         "ja": {
@@ -3866,7 +3886,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chromeの定期の読み取りが途切れました。Chromeが開いていて拡張がつながっているかを確かめてください。"
+            "value": "Chromeの定期的な読み取りが途切れました。Chromeが開いていて拡張機能に接続しているか確認してください。"
           }
         }
       }
@@ -4586,7 +4606,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%@」のプロファイルの拡張から返事がありませんでした。そのプロファイルで chrome://extensions を開いてBookmarkBridgeの拡張が有効になっているか確かめてください。次に拡張を再読み込みしてこのアプリと同じ版にしてください。それでもつながらないときはBookmarkBridgeを Applications の下から起動し直してください。"
+            "value": "プロファイル「%@」の拡張機能から応答がありませんでした。そのプロファイルで「chrome://extensions」を開いてBookmarkBridgeの拡張機能が有効か確認してください。次に拡張機能を再読み込みしてこのアプリと同じバージョンにしてください。それでも接続できない場合は「/Applications」か「~/Applications」からBookmarkBridgeを起動し直してください。"
           }
         }
       }
@@ -4596,7 +4616,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "「%@」の拡張から連絡がありません。Chromeでこのプロファイルを開いてください。拡張を入れ直したときやプロファイルを作り直したときはつなぎ直してください。"
+            "value": "「%@」の拡張機能から連絡がありません。Chromeでこのプロファイルを開いてください。拡張機能を再インストールした場合やプロファイルを作り直した場合は再接続してください。"
           }
         }
       }
@@ -4861,12 +4881,12 @@
         }
       }
     },
-    "These profiles have the BookmarkBridge extension. When you choose one, Chrome opens a tab in that profile, and the tab closes on its own once connected.": {
+    "These profiles have the BookmarkBridge extension. When you choose one, Chrome opens a tab in that profile, and the tab closes automatically when the extension connects.": {
       "localizations": {
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "BookmarkBridgeの拡張が入っているプロファイルです。選ぶとChromeでそのプロファイルにタブが開きます。つながるとタブは自動で閉じます。"
+            "value": "BookmarkBridgeの拡張が入っているプロファイルです。選ぶとChromeでそのプロファイルにタブが開きます。接続が完了するとタブは自動で閉じます。"
           }
         }
       }
@@ -4896,7 +4916,7 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この結び付けのページは使えなくなりました。BookmarkBridgeからもう一度つないでください。"
+            "value": "この接続用ページは無効です。BookmarkBridgeからもう一度接続してください。"
           }
         }
       }

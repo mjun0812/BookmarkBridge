@@ -26,6 +26,7 @@ private extension WindowPage {
 struct PreviewView: View {
     @ObservedObject var model: PreviewModel
     @Binding var appearance: AppAppearance
+    @State private var page = WindowPage.sync
     // Kept here so the comparison settings survive switching to another page and back.
     @State private var differencesOnly = false
     @State private var base = BrowserSource.safari
@@ -44,14 +45,14 @@ struct PreviewView: View {
 
     private var navigation: some View {
         NavigationSplitView {
-            List(WindowPage.allCases, id: \.self, selection: $model.page) { page in
+            List(WindowPage.allCases, id: \.self, selection: $page) { page in
                 Label(page.title, systemImage: page.icon)
             }
             .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 240)
         } detail: {
             VStack(spacing: 0) {
                 ActionErrorBar(model: model)
-                switch model.page {
+                switch page {
                 case .sync: SyncPage(model: model)
                 case .bookmarks: BookmarksPage(model: model, differencesOnly: $differencesOnly, base: $base)
                 case .history: HistoryPage(model: model)
@@ -60,12 +61,13 @@ struct PreviewView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .navigationTitle(model.page.title)
+            .navigationTitle(page.title)
         }
+        .onReceive(model.pageRequests) { page = $0 }
         .sheet(item: $model.sheet) { SyncSheetView(model: model, sheet: $0) }
         // Every page but Bookmarks shows the saved plans or scope, so reload them whenever one of those opens.
-        .task(id: model.page) {
-            guard model.page != .bookmarks else { return }
+        .task(id: page) {
+            guard page != .bookmarks else { return }
             await model.restoreApplyState()
         }
     }
@@ -841,6 +843,29 @@ private struct SyncHistorySheet: View {
     }
 }
 
+private struct ManualBackupButton: View {
+    @ObservedObject var model: PreviewModel
+
+    var body: some View {
+        Button("Back Up Now") { Task { await model.saveCopy() } }
+            .disabled(!model.canSaveBackup)
+    }
+}
+
+private struct ManualBackupFeedback: View {
+    @ObservedObject var model: PreviewModel
+
+    var body: some View {
+        if model.savingBackup {
+            ProgressView("Backing up…").controlSize(.small)
+        } else if let backup = model.lastManualBackup {
+            let date = backup.createdAt
+            let time = date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .standard)
+            StatusBadge(String(localized: "Backup saved at \(time)"), icon: "checkmark.circle.fill", color: .green)
+        }
+    }
+}
+
 private struct BackupsPage: View {
     @ObservedObject var model: PreviewModel
     @State private var shownBackup: BackupRecord?
@@ -888,23 +913,18 @@ private struct BackupsPage: View {
                                 Text(verbatim: "Safari  \(model.safari.summary)")
                                 Text(verbatim: "Chrome  \(model.chrome.summary)")
                             }.font(model.hasFreshReads ? .body : .callout).foregroundStyle(model.hasFreshReads ? .primary : .secondary)
-                            if let savedAt = model.lastManualBackupSavedAt {
-                                Label("Saved at \(savedAt.shortDisplay)", systemImage: "checkmark.circle.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(.green)
-                            }
+                            ManualBackupFeedback(model: model)
                         }
                         Spacer()
                         if model.hasFreshReads {
-                            Button("Back Up Now") { Task { await model.saveCopy() } }
+                            ManualBackupButton(model: model)
                                 .buttonStyle(.linearPrimary)
-                                .disabled(model.paused && model.busyApplying)
                         } else if model.paused {
                             Button("Check Current Contents") { Task { await model.checkContentsWhilePaused() } }
                                 .buttonStyle(.linearSecondary)
                                 .disabled(model.busyApplying || model.safari.phase == .loading)
                         } else {
-                            Button("Go to Sync") { model.page = .sync }
+                            Button("Go to Sync") { model.pageRequests.send(.sync) }
                                 .buttonStyle(.linearSecondary)
                         }
                     }
@@ -1389,7 +1409,7 @@ private struct SyncPage: View {
         if model.paused { return nil }
         switch model.syncSetupState {
         case .connecting(let profile):
-            return String(localized: "Chrome opens a tab in the “\(profile)” profile, and the tab closes on its own once connected.")
+            return String(localized: "Chrome opens a tab in the “\(profile)” profile, and the tab closes automatically when the extension connects.")
         case .waitingForChrome(let profile):
             return String(localized: "Waiting for word from the Chrome extension in “\(profile)”. Open this profile in Chrome.")
         default: break
@@ -1463,9 +1483,9 @@ private struct SyncReview: View {
             Button("Details…") { model.openSheet(.contents) }
                 .buttonStyle(.linearSecondary)
             if model.applyPlan?.sync?.initial == true, model.hasFreshReads {
-                Button("Back Up Now") { Task { await model.saveCopy() } }
+                ManualBackupButton(model: model)
                     .buttonStyle(.linearSecondary)
-                    .disabled(model.paused && model.busyApplying)
+                ManualBackupFeedback(model: model)
             }
             if !model.paused && summary.hasChangeCounts {
                 Spacer()

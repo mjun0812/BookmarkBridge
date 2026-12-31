@@ -27,7 +27,7 @@ The following table lists the next step for each status.
 While Safari is open, BookmarkBridge waits to write changes to Safari. You can continue working without interruption.
 To apply changes immediately, save your work and quit Safari. You can also choose **Quit Safari…** from the menu or **Sync** and click **Quit Safari**. Choosing **Keep Safari Open** waits until you next quit Safari.
 
-When Safari quits, BookmarkBridge clears the waiting state, reads Safari again, and asks the Chrome extension for a check. After confirming Chrome has not changed, it writes to Safari. If the extension is not connected, it writes on the extension’s next check (within about 2 minutes).
+When Safari quits, BookmarkBridge clears the waiting state, reads Safari again, and asks the Chrome extension for a check. After confirming Chrome has not changed, it writes to Safari. If BookmarkBridge is not connected to the extension, it writes on the extension’s next check (within about 2 minutes).
 After writing to Safari, BookmarkBridge requests another check from the extension to continue applying changes to Chrome.
 
 ## Resolve conflicts
