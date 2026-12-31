@@ -96,7 +96,8 @@ def write_chrome_profile():
     """Writes the files the app reads Chrome profiles from: one profile with the extension, so the app pairs with it on its own."""
     (chrome_user_data / 'Default').mkdir(parents=True)
     write_json(chrome_user_data / 'Local State', {'profile': {'info_cache': {'Default': {'name': 'Verification'}}}})
-    write_json(chrome_user_data / 'Default' / 'Secure Preferences', {'extensions': {'settings': {extension_id: {}}}})
+    installed = {'location': 4, 'path': str(repository / 'chrome/extension')}
+    write_json(chrome_user_data / 'Default' / 'Secure Preferences', {'extensions': {'settings': {extension_id: installed}}})
 
 
 def deliver(app, fields, what):
