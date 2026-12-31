@@ -641,6 +641,26 @@
         }
       }
     },
+    "Backing up…": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップ中…"
+          }
+        }
+      }
+    },
+    "Backup saved at %@": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@にバックアップを保存しました"
+          }
+        }
+      }
+    },
     "Backups": {
       "localizations": {
         "ja": {
@@ -1877,6 +1897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "BookmarkBridgeを再起動できません。アプリを終了してからもう一度開いてください。%@"
+          }
+        }
+      }
+    },
+    "Could not save the backup. Read both browsers and try again.": {
+      "localizations": {
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バックアップを保存できませんでした。両ブラウザのブックマークを読み直してからもう一度お試しください。"
           }
         }
       }
@@ -3827,16 +3857,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "同期する前のバックアップを保存しました。"
-          }
-        }
-      }
-    },
-    "Saved at %@": {
-      "localizations": {
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@に保存しました"
           }
         }
       }

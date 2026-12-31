@@ -3650,6 +3650,9 @@ final class BookmarkTests: XCTestCase {
         let before = model.chrome.observation?.current
         await model.saveCopy()
         let backup = try XCTUnwrap(model.backups.first)
+        XCTAssertEqual(model.lastManualBackup?.id, backup.id)
+        XCTAssertEqual(model.lastManualBackup?.createdAt, backup.createdAt)
+        XCTAssertFalse(model.savingBackup)
 
         // A newer read leaves the saved backup as it was.
         try await sendChrome(chromeSample(other: [chromeLeaf("90", "Later", "https://later.test/")]), to: model, .snapshot, installationID: identity)
@@ -3691,9 +3694,13 @@ final class BookmarkTests: XCTestCase {
             XCTAssertTrue(html.contains("https://restored.test/"), name)
         }
         XCTAssertTrue(model.paused)
+        XCTAssertNotNil(model.lastManualBackup)
 
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: input.path)
         await model.saveCopy()
+        XCTAssertNil(model.lastManualBackup)
+        XCTAssertFalse(model.savingBackup)
+        XCTAssertNotNil(model.actionError)
         XCTAssertEqual(model.backups.map(\.id), backups.map(\.id))
         XCTAssertFalse(model.hasFreshReads)
     }
@@ -3707,7 +3714,6 @@ final class BookmarkTests: XCTestCase {
         XCTAssertEqual(model.backups.first?.origin, .beforeSync)
 
         await model.saveCopy()
-        XCTAssertNotNil(model.lastManualBackupSavedAt)
         XCTAssertEqual(model.backups.count, 2)
         let manual = try XCTUnwrap(model.backups.first)
         XCTAssertEqual(manual.origin, .manual)
@@ -3723,6 +3729,7 @@ final class BookmarkTests: XCTestCase {
                        ["safari.html", "chrome.html", "safari.json", "chrome.json"])
 
         await model.deleteBackup(manual)
+        XCTAssertNil(model.lastManualBackup)
         XCTAssertEqual(model.backups.count, 1)
         XCTAssertEqual(model.backups.first?.origin, .beforeSync)
     }

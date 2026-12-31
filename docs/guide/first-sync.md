@@ -34,7 +34,7 @@ On the first sync, **Sync** shows the planned changes along with synced and unpa
 4. Click **Details…** under **Changes to Review**.
 5. Review which items will be added or updated in Safari and Chrome, including their folder locations.
 
-To keep the current state before syncing, click **Back Up Now** under **Changes to Review** to [save a backup of both browsers](backups.md#save-a-manual-copy).
+To keep the current state before syncing, click **Back Up Now** under **Changes to Review** to [save a backup of both browsers](backups.md#save-a-manual-copy). A checkmark and the save time appear next to the button when the backup is saved.
 
 ## Start syncing
 

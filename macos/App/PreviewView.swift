@@ -841,6 +841,29 @@ private struct SyncHistorySheet: View {
     }
 }
 
+private struct ManualBackupButton: View {
+    @ObservedObject var model: PreviewModel
+
+    var body: some View {
+        Button("Back Up Now") { Task { await model.saveCopy() } }
+            .disabled(!model.canSaveBackup)
+    }
+}
+
+private struct ManualBackupFeedback: View {
+    @ObservedObject var model: PreviewModel
+
+    var body: some View {
+        if model.savingBackup {
+            ProgressView("Backing up…").controlSize(.small)
+        } else if let backup = model.lastManualBackup {
+            let date = backup.createdAt
+            let time = date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .standard)
+            StatusBadge(String(localized: "Backup saved at \(time)"), icon: "checkmark.circle.fill", color: .green)
+        }
+    }
+}
+
 private struct BackupsPage: View {
     @ObservedObject var model: PreviewModel
     @State private var shownBackup: BackupRecord?
@@ -888,17 +911,12 @@ private struct BackupsPage: View {
                                 Text(verbatim: "Safari  \(model.safari.summary)")
                                 Text(verbatim: "Chrome  \(model.chrome.summary)")
                             }.font(model.hasFreshReads ? .body : .callout).foregroundStyle(model.hasFreshReads ? .primary : .secondary)
-                            if let savedAt = model.lastManualBackupSavedAt {
-                                Label("Saved at \(savedAt.shortDisplay)", systemImage: "checkmark.circle.fill")
-                                    .font(.caption)
-                                    .foregroundStyle(.green)
-                            }
+                            ManualBackupFeedback(model: model)
                         }
                         Spacer()
                         if model.hasFreshReads {
-                            Button("Back Up Now") { Task { await model.saveCopy() } }
+                            ManualBackupButton(model: model)
                                 .buttonStyle(.linearPrimary)
-                                .disabled(model.paused && model.busyApplying)
                         } else if model.paused {
                             Button("Check Current Contents") { Task { await model.checkContentsWhilePaused() } }
                                 .buttonStyle(.linearSecondary)
@@ -1463,9 +1481,9 @@ private struct SyncReview: View {
             Button("Details…") { model.openSheet(.contents) }
                 .buttonStyle(.linearSecondary)
             if model.applyPlan?.sync?.initial == true, model.hasFreshReads {
-                Button("Back Up Now") { Task { await model.saveCopy() } }
+                ManualBackupButton(model: model)
                     .buttonStyle(.linearSecondary)
-                    .disabled(model.paused && model.busyApplying)
+                ManualBackupFeedback(model: model)
             }
             if !model.paused && summary.hasChangeCounts {
                 Spacer()

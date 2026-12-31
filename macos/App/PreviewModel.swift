@@ -521,7 +521,8 @@ final class PreviewModel: ObservableObject {
     @Published private(set) var waitingSafariEdit: WaitingSafariEdit?
     @Published private(set) var paused: Bool
     @Published private(set) var backups: [BackupRecord] = []
-    @Published private(set) var lastManualBackupSavedAt: Date?
+    @Published private(set) var savingBackup = false
+    @Published private(set) var lastManualBackup: BackupRecord?
     @Published private(set) var loginStatus = SMAppService.mainApp.status
     @Published var loginError: String?
     /// The access guide window is open while this is true; closing the window sets it back to false.
@@ -2025,19 +2026,23 @@ final class PreviewModel: ObservableObject {
         }
     }
 
+    var canSaveBackup: Bool { !savingBackup && !(paused && busyApplying) }
+
     /// While paused, Chrome keeps reporting but Safari has no scheduled reads, so Safari is read again before saving.
     func saveCopy() async {
-        guard let actor = applyCoordinator else { return }
-        if paused {
-            guard !busyApplying else { return }
-            await refreshSafari()
+        guard canSaveBackup, let actor = applyCoordinator else { return }
+        savingBackup = true
+        lastManualBackup = nil
+        actionError = nil
+        defer { savingBackup = false }
+        if paused { await refreshSafari() }
+        guard hasFreshReads, let safari = safari.observation?.current, let chrome = chrome.observation?.current else {
+            actionError = String(localized: "Could not save the backup. Read both browsers and try again.")
+            return
         }
-        guard hasFreshReads, let safari = safari.observation?.current, let chrome = chrome.observation?.current else { return }
         do {
-            let record = try await actor.saveManualBackup(safari: safari, chrome: chrome)
-            lastManualBackupSavedAt = record.createdAt
+            lastManualBackup = try await actor.saveManualBackup(safari: safari, chrome: chrome)
             backups = try await actor.backups()
-            actionError = nil
         } catch {
             actionError = error.localizedDescription
         }
@@ -2058,6 +2063,7 @@ final class PreviewModel: ObservableObject {
         guard record.origin == .manual, let actor = applyCoordinator else { return }
         do {
             try await actor.deleteManualBackup(record.id)
+            if lastManualBackup?.id == record.id { lastManualBackup = nil }
             backups = try await actor.backups()
             actionError = nil
         } catch {
