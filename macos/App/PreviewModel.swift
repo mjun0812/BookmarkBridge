@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import Foundation
 import SwiftUI
 import ServiceManagement
@@ -492,7 +493,8 @@ final class PreviewModel: ObservableObject {
     /// Why the person's last action failed. Success is not announced; the page itself shows the new state.
     @Published var actionError: String?
     @Published private(set) var syncFailure: SyncFailure?
-    @Published var page = WindowPage.sync
+    /// The sidebar owns its selection. Other actions can ask the window to show a page.
+    let pageRequests = PassthroughSubject<WindowPage, Never>()
     /// The open sheet of the Sync page. Kept in memory only.
     @Published var sheet: SyncSheet? {
         didSet {
@@ -1060,7 +1062,7 @@ final class PreviewModel: ObservableObject {
     /// Opens the access guide when Safari access comes first; otherwise selects the Sync page for the window to show.
     func performStatusLineAction() {
         if attention.first(where: \.needsAction) == .safariAccess { requestAccessGuide() }
-        else { page = .sync }
+        else { pageRequests.send(.sync) }
     }
 
     var syncIsOn: Bool { syncScopeMatches && !paused }
@@ -1205,7 +1207,7 @@ final class PreviewModel: ObservableObject {
     }
 
     func requestMainWindow(page: WindowPage = .sync) {
-        self.page = page
+        pageRequests.send(page)
         mainWindowRequestCount += 1
     }
 
@@ -2120,7 +2122,7 @@ final class PreviewModel: ObservableObject {
             pollStatus = .waitingForChrome
             actionError = nil
             await restoreApplyState()
-            page = .sync
+            pageRequests.send(.sync)
             requestChromeCheck()
         } catch {
             syncEvents?.record(.error(.approval, SyncLogReason(error)), planID: plan.id)

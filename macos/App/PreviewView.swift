@@ -26,6 +26,7 @@ private extension WindowPage {
 struct PreviewView: View {
     @ObservedObject var model: PreviewModel
     @Binding var appearance: AppAppearance
+    @State private var page = WindowPage.sync
     // Kept here so the comparison settings survive switching to another page and back.
     @State private var differencesOnly = false
     @State private var base = BrowserSource.safari
@@ -44,14 +45,14 @@ struct PreviewView: View {
 
     private var navigation: some View {
         NavigationSplitView {
-            List(WindowPage.allCases, id: \.self, selection: $model.page) { page in
+            List(WindowPage.allCases, id: \.self, selection: $page) { page in
                 Label(page.title, systemImage: page.icon)
             }
             .navigationSplitViewColumnWidth(min: 160, ideal: 180, max: 240)
         } detail: {
             VStack(spacing: 0) {
                 ActionErrorBar(model: model)
-                switch model.page {
+                switch page {
                 case .sync: SyncPage(model: model)
                 case .bookmarks: BookmarksPage(model: model, differencesOnly: $differencesOnly, base: $base)
                 case .history: HistoryPage(model: model)
@@ -60,12 +61,13 @@ struct PreviewView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .navigationTitle(model.page.title)
+            .navigationTitle(page.title)
         }
+        .onReceive(model.pageRequests) { page = $0 }
         .sheet(item: $model.sheet) { SyncSheetView(model: model, sheet: $0) }
         // Every page but Bookmarks shows the saved plans or scope, so reload them whenever one of those opens.
-        .task(id: model.page) {
-            guard model.page != .bookmarks else { return }
+        .task(id: page) {
+            guard page != .bookmarks else { return }
             await model.restoreApplyState()
         }
     }
@@ -922,7 +924,7 @@ private struct BackupsPage: View {
                                 .buttonStyle(.linearSecondary)
                                 .disabled(model.busyApplying || model.safari.phase == .loading)
                         } else {
-                            Button("Go to Sync") { model.page = .sync }
+                            Button("Go to Sync") { model.pageRequests.send(.sync) }
                                 .buttonStyle(.linearSecondary)
                         }
                     }
