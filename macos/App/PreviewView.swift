@@ -129,7 +129,7 @@ private struct BookmarksPage: View {
                     .font(.callout)
                     Spacer()
                     if model.canRequestSafariQuit {
-                        Button("Quit Safari…") { model.confirmSafariQuit() }
+                        Button("Quit Safari") { model.confirmSafariQuit() }
                     }
                     Button("Cancel Change") { model.cancelWaitingSafariEdit() }
                         .disabled(model.busyApplying)
@@ -343,18 +343,18 @@ private struct BrowserPane: View {
     @ViewBuilder private func editMenu(_ node: BookmarkNode, snapshot: BrowserSnapshot, editable: EditableNodes, blocker: String?, bothBlocked: Bool,
                                        exclusions: [ItemExclusion]?) -> some View {
         let target = BookmarkDeletion.Target(node: node, snapshot: snapshot)
-        Button("Delete from \(source.label)…") { deletion = .one(target) }
+        Button("Delete from \(source.label)") { deletion = .one(target) }
             .disabled(blocker != nil || !editable.items.contains(node.id))
         if let other = model.counterpart(of: node, in: source),
            let otherSnapshot = (source == .safari ? model.chrome : model.safari).observation?.current {
-            Button("Delete from Both Browsers…") {
+            Button("Delete from Both Browsers (menu)") {
                 let copy = BookmarkDeletion.Target(node: other, snapshot: otherSnapshot)
                 deletion = source == .safari ? .both(safari: target, chrome: copy) : .both(safari: copy, chrome: target)
             }
             .disabled(bothBlocked || !editable.items.contains(node.id))
         }
         if node.url == nil {
-            Button("New Folder…") { newFolderParent = node }
+            Button("New Folder") { newFolderParent = node }
                 .disabled(blocker != nil || !editable.folders.contains(node.id))
         }
         if let exclusions {
@@ -702,7 +702,7 @@ private struct SyncHistoryRowView: View {
     let showDetails: () -> Void
 
     var body: some View {
-        let detailsButton = Button("Show Details…", action: showDetails)
+        let detailsButton = Button("Show Details", action: showDetails)
             .buttonStyle(.linearSmallSecondary)
             .fixedSize()
         // With many change kinds the badges do not fit on one line, so they go on lines of their own.
@@ -857,7 +857,7 @@ private struct ManualBackupFeedback: View {
 
     var body: some View {
         if model.savingBackup {
-            ProgressView("Backing up…").controlSize(.small)
+            ProgressView("Backing up").controlSize(.small)
         } else if let backup = model.lastManualBackup {
             let date = backup.createdAt
             let time = date.formatted(date: Calendar.current.isDateInToday(date) ? .omitted : .abbreviated, time: .standard)
@@ -1361,7 +1361,7 @@ private struct SyncPage: View {
                 }
                 readStatus
                 if model.canRequestSafariQuit {
-                    Button("Quit Safari…") { model.confirmSafariQuit() }
+                    Button("Quit Safari") { model.confirmSafariQuit() }
                 }
                 if model.approvedRun != nil, !model.approvedSyncAwaitsCreateReview {
                     Button("Cancel Approved Sync", role: .destructive) { Task { await model.cancelSync() } }
@@ -1433,9 +1433,9 @@ private struct SyncPage: View {
     /// Why the approval button cannot be chosen yet.
     private var approvalBlocker: String? {
         guard model.applyPlan?.sync?.preview != nil else { return nil }
-        if model.buildingSyncContents { return String(localized: "Updating the contents…") }
+        if model.buildingSyncContents { return String(localized: "Updating the contents") }
         if model.busyApplying || model.safari.phase == .loading || model.chrome.phase == .loading {
-            return String(localized: "Reading the browsers…")
+            return String(localized: "Reading the browsers")
         }
         return nil
     }
@@ -1451,7 +1451,7 @@ private struct SyncReview: View {
         VStack(alignment: .leading, spacing: DS.Space.sm) {
             SectionHeader(Text(model.paused ? LocalizedStringKey("Contents to Sync When Resumed") : "Changes to Review")) {
                 if model.canOpenSheet(.choices) {
-                    Button("Review Choices (\(summary.conflicts))…") { model.openSheet(.choices) }
+                    Button("Review Choices (\(summary.conflicts))") { model.openSheet(.choices) }
                         .buttonStyle(.linearGhost)
                 }
             }
@@ -1502,7 +1502,7 @@ private struct SyncReview: View {
 
     private var actions: some View {
         HStack(spacing: DS.Space.sm) {
-            Button("Details…") { model.openSheet(.contents) }
+            Button("Details") { model.openSheet(.contents) }
                 .buttonStyle(.linearSecondary)
             if model.applyPlan?.sync?.initial == true, model.hasFreshReads {
                 ManualBackupButton(model: model)
@@ -1518,11 +1518,11 @@ private struct SyncReview: View {
 
     @ViewBuilder private var reviewActions: some View {
         if summary.deletions > 0 && !model.deletesApproved {
-            Button("Review Deletions (\(summary.deletions))…") { model.openSheet(.deletions) }
+            Button("Review Deletions (\(summary.deletions))") { model.openSheet(.deletions) }
                 .buttonStyle(.linearPrimary)
         } else {
             if summary.deletions > 0 {
-                Button("Show Deletions…") { model.openSheet(.deletions) }
+                Button("Show Deletions") { model.openSheet(.deletions) }
                     .buttonStyle(.linearSecondary)
             }
             Button(approvalTitle) {
@@ -1745,7 +1745,7 @@ private struct AttentionList: View {
                         .buttonStyle(.linearPrimary)
                         .disabled(!model.canOpenSheet(.conflicts))
                 } else {
-                    Button("Check…") { model.openSheet(sheet) }
+                    Button("Check") { model.openSheet(sheet) }
                         .buttonStyle(.linearPrimary)
                         .disabled(!model.canOpenSheet(sheet))
                 }
@@ -1925,7 +1925,7 @@ private struct SyncSheetView: View {
                     if available { content } else {
                         HStack(spacing: 8) {
                             ProgressView().controlSize(.small)
-                            Text("Updating the contents…").foregroundStyle(.secondary)
+                            Text("Updating the contents").foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -2127,7 +2127,7 @@ private struct SettingsPage: View {
                                 switch model.chromeProfiles {
                                 case .unread:
                                     InteractiveRow {
-                                        Text("Reading Chrome profiles…").foregroundStyle(.secondary)
+                                        Text("Reading Chrome profiles").foregroundStyle(.secondary)
                                     }
                                 case .unreadable(let reason):
                                     InteractiveRow {
@@ -2186,7 +2186,7 @@ private struct SettingsPage: View {
                                             if let error = model.loginError { Text(error).font(.callout).foregroundStyle(.red) }
                                         }
                                         Spacer()
-                                        Button("Login Items…") { model.openLoginSettings() }
+                                        Button("Login Items") { model.openLoginSettings() }
                                             .buttonStyle(.linearSmallSecondary)
                                     }
                                 }
@@ -2500,7 +2500,7 @@ private struct ConflictView: View {
                     case .moved, .only:
                         cell(source) { Text(verbatim: "—").foregroundStyle(.tertiary) }
                     case .sameRun(let count):
-                        cell(source) { Label("Same order: \(count) items", systemImage: "ellipsis").foregroundStyle(.secondary) }
+                        cell(source) { Text("Same order: \(count) items").foregroundStyle(.secondary) }
                     }
                 }
             }
@@ -2670,7 +2670,7 @@ private struct ChromeProfileList: View {
         Spacer()
         if connecting {
             ProgressView().controlSize(.small)
-            Text("Connecting…").font(.callout).foregroundStyle(.secondary)
+            Text("Connecting").font(.callout).foregroundStyle(.secondary)
         } else if connected {
             if model.chromeConnectionNeedsRepair {
                 Button("Reconnect") { choose(profile, reconnecting: true) }

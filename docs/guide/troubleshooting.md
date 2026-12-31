@@ -60,7 +60,7 @@ To prevent duplicate bookmarks, BookmarkBridge pauses retries until the creation
 
 1. Open the synced Chrome profile and check the item and temporary title listed under **Needs Your Attention**.
 2. If an item with the temporary title remains, verify whether it is the intended item, then rename it to the final title or clean up unwanted items in Chrome.
-3. Click **Check…** on the notice, enter what you found or cleaned up, and click **Record Findings and Close Plan for Review**.
+3. Click **Check** on the notice, enter what you found or cleaned up, and click **Record Findings and Close Plan for Review**.
 4. Run **Sync Now** from the menu and **Read and Send to App** from the Chrome extension to refresh both sides, then review the rebuilt plan and click **Approve and Sync**.
 
 The plan’s operation ID, attempt records, verification notes, and pre-sync backup remain on that sync row in **History**.

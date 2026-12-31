@@ -185,10 +185,10 @@ sh scripts/tests/HomebrewCaskTests.sh
    scripts/verify-app.sh start .build/DerivedData/Build/Products/Debug/BookmarkBridge.app
    ```
 
-2. メニューバーから「BookmarkBridgeを開く」を選び、「同期」の「今回の変更」で「詳細…」を開いて内容を確認し、「完了」で閉じてください。「同期の範囲」で同期対象62件、ルールで除外0件、対応付け不可3件を確認します。「3件を確認」で一覧を開き、「完了」で閉じてから「62件を同期」を押します。
+2. メニューバーから「BookmarkBridgeを開く」を選び、「同期」の「今回の変更」で「詳細」を開いて内容を確認し、「完了」で閉じてください。「同期の範囲」で同期対象62件、ルールで除外0件、対応付け不可3件を確認します。「3件を確認」で一覧を開き、「完了」で閉じてから「62件を同期」を押します。
 3. `scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-baseline.json --poll`を実行します。応答の`syncPhase`が`synced`になり最初の同期が完了します。
 4. `scripts/verify-app.sh safari macos/Tests/Fixtures/verify-safari-changed.plist`と`scripts/verify-app.sh chrome macos/Tests/Fixtures/verify-chrome-changed.json --poll`を実行します。「確認が必要なこと」に6種類の競合が各1件表示されます。
-5. 「すべて解決」を押し、すべての競合で「Chromeを採用」を選びます。「今回の変更」の「削除する4件を確認…」で承認して「完了」を押し、「承認して同期」を押します(承認後は`--poll`を付けて送りません)。
+5. 「すべて解決」を押し、すべての競合で「Chromeを採用」を選びます。「今回の変更」の「削除する4件を確認」で承認して「完了」を押し、「承認して同期」を押します(承認後は`--poll`を付けて送りません)。
 6. 「履歴」に承認待ちの同期と完了した最初の同期の2行が表示されることを確認します。
 7. `scripts/verify-app.sh status`の`safariSHA256`が手順4の`safari`出力と一致することを確認します。
 8. `scripts/verify-app.sh stop`で終了し、一時ディレクトリと設定領域を削除します。

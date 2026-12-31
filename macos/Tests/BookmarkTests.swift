@@ -4056,7 +4056,7 @@ final class BookmarkTests: XCTestCase {
                                    installationID: UUID())
         XCTAssertNil(model.applyPlan)
         XCTAssertTrue(model.syncInProgress)
-        XCTAssertEqual(model.statusLine, String(localized: "Syncing…"))
+        XCTAssertEqual(model.statusLine, String(localized: "Syncing"))
         XCTAssertFalse(model.needsAttention)
         await model.cancelSync()
         await model.syncContentsSettled()
@@ -4083,7 +4083,7 @@ final class BookmarkTests: XCTestCase {
         // Changes that need no approval sync at Chrome's next check, so the browsers are not reported as matching meanwhile.
         XCTAssertFalse(model.needsSyncReview)
         XCTAssertFalse(model.bothBrowsersMatch)
-        XCTAssertEqual(model.statusLine, String(localized: "Syncing…"))
+        XCTAssertEqual(model.statusLine, String(localized: "Syncing"))
         XCTAssertEqual(model.syncState, .syncing)
         let events = try XCTUnwrap(model.syncEvents).entries().map(\.event)
         XCTAssertFalse(events.contains { event in
@@ -4344,7 +4344,7 @@ final class BookmarkTests: XCTestCase {
     @MainActor
     func testVerificationScenarioWritesToNeitherBrowser() async throws {
         let scenario = try await verificationSyncApproved()
-        XCTAssertEqual(scenario.model.statusLine, String(localized: "Syncing…"))
+        XCTAssertEqual(scenario.model.statusLine, String(localized: "Syncing"))
         XCTAssertEqual(scenario.responses.count, 4)
         XCTAssertTrue(scenario.responses.allSatisfy { $0.accepted && $0.command == nil })
         XCTAssertEqual(try Data(contentsOf: scenario.input), try fixture("verify-safari-changed", "plist"))
@@ -4780,7 +4780,7 @@ final class ChromeApplyTests: XCTestCase {
         XCTAssertNil(write.command)
         XCTAssertEqual(write.syncPhase, .waitingForChrome)
         XCTAssertEqual(write.lastSyncedAt, lastSyncedAt)
-        XCTAssertEqual(model.statusLine, String(localized: "Syncing…"))
+        XCTAssertEqual(model.statusLine, String(localized: "Syncing"))
         XCTAssertFalse(model.needsAttention)
         XCTAssertEqual(try SafariReader.read(file).nodes.first { $0.externalID == "source-leaf" }?.title, "Edited in Chrome")
         let backups = try FileManager.default.contentsOfDirectory(at: directory.appendingPathComponent("Safari Backups"), includingPropertiesForKeys: nil)

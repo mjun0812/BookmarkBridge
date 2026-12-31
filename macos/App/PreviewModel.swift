@@ -1046,7 +1046,7 @@ final class PreviewModel: ObservableObject {
         switch syncState {
         case .paused: return String(localized: "Sync is paused")
         case .off: return String(localized: "Sync is off")
-        case .connecting: return String(localized: "Connecting to Chrome…")
+        case .connecting: return String(localized: "Connecting to Chrome")
         // The attention list names the reason first, so these only stand in if it ever does not.
         case .stopped, .needsAttention: return SyncAttention.syncStopped(reason: "").title
         case .synced(let lastSync):
@@ -1057,7 +1057,7 @@ final class PreviewModel: ObservableObject {
                 result = String(localized: "Synced")
             }
             return lastSync.map { String(localized: "\(result) · Last sync \($0.shortDisplay)") } ?? result
-        case .syncing: return String(localized: "Syncing…")
+        case .syncing: return String(localized: "Syncing")
         case .waitingForChrome: return String(localized: "Waiting for Chrome")
         case .waitingForSafari: return String(localized: "Will write to Safari when you quit it")
         }
@@ -2161,7 +2161,7 @@ final class PreviewModel: ObservableObject {
             return String(localized: "Bookmarks can’t be changed until the approved sync finishes or you cancel it on the Sync page.")
         }
         if chromeEdit != nil {
-            return browser == .chrome ? String(localized: "Writing the change to Chrome…") : String(localized: "Wait until the change is written to Chrome.")
+            return browser == .chrome ? String(localized: "Writing the change to Chrome") : String(localized: "Wait until the change is written to Chrome.")
         }
         if let waitingSafariEdit { return waitingSafariEdit.editBlocker }
         // While a read waits for confirmation, the page keeps the tree from before the items disappeared.
@@ -2232,7 +2232,7 @@ final class PreviewModel: ObservableObject {
         // asked to finish the deletion there rather than to try again.
         if let safariDeletion {
             syncEvents?.record(.error(.deleteFromBoth, reason))
-            actionError = String(localized: "“\(safariDeletion)” was deleted from Safari but not from Chrome. In the Chrome pane, delete it with Delete from Chrome….")
+            actionError = String(localized: "“\(safariDeletion)” was deleted from Safari but not from Chrome. In the Chrome pane, delete it with Delete from Chrome.")
             return
         }
         syncEvents?.record(.error(.edit, reason))

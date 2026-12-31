@@ -34,10 +34,10 @@
     "message": "Last sync: No record"
   },
   "reading": {
-    "message": "Reading…"
+    "message": "Reading"
   },
   "checking": {
-    "message": "Checking sync…"
+    "message": "Checking sync"
   },
   "readAccepted": {
     "message": "Items received by the app: $value$.",
@@ -99,7 +99,7 @@
     "message": "The app did not report a sync status. Update the app and reload the extension."
   },
   "pairConnecting": {
-    "message": "Connecting to BookmarkBridge…"
+    "message": "Connecting to BookmarkBridge"
   },
   "pairConnected": {
     "message": "Connected to BookmarkBridge. This tab will close automatically."

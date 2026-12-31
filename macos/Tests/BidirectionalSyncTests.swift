@@ -2512,7 +2512,7 @@ final class BidirectionalSyncTests: XCTestCase {
         await model.syncContentsSettled()
         XCTAssertNil(model.applyPlan)
         XCTAssertFalse(model.canApproveSync)
-        XCTAssertEqual(model.editBlocker(.chrome), String(localized: "Writing the change to Chrome…"))
+        XCTAssertEqual(model.editBlocker(.chrome), String(localized: "Writing the change to Chrome"))
         XCTAssertEqual(model.editBlocker(.safari), String(localized: "Wait until the change is written to Chrome."))
         let editing = try await receiveChrome(chromeTree(), in: model, type: .applyPoll)
         XCTAssertEqual(editing.command?.phase, "delete")
@@ -3001,7 +3001,7 @@ final class BidirectionalSyncTests: XCTestCase {
         XCTAssertNil(model.chromeEdit)
         let title = "Two"
         XCTAssertEqual(model.actionError,
-                       String(localized: "“\(title)” was deleted from Safari but not from Chrome. In the Chrome pane, delete it with Delete from Chrome…."))
+                       String(localized: "“\(title)” was deleted from Safari but not from Chrome. In the Chrome pane, delete it with Delete from Chrome."))
         XCTAssertTrue(model.actionError?.contains(title) == true)
         let failures = try XCTUnwrap(model.syncEvents).entries().filter { if case .error = $0.event { true } else { false } }.map(\.event)
         XCTAssertEqual(failures, [.error(.deleteFromBoth, .chromeRejected)])

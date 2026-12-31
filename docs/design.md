@@ -12,6 +12,7 @@ The BookmarkBridge macOS app UI follows a hybrid of **Linear's dense, quiet visu
 - **Single-column list rhythm**: Present conflicts, synced folders, exclusion rules, history entries, and Chrome profiles with the same scannable row structure.
 - **Strict action hierarchy**: Limit each screen to one Primary action and separate row-level Secondary actions from low-emphasis Ghost navigation controls.
 - **No self-evident notices**: Omit disclaimers and redundant helper copy that repeat what the heading or UI already makes obvious; show copy only for non-obvious state or hidden interactions.
+- Omit trailing ellipses from menu items, button labels, and progress messages.
 
 ## Design Tokens
 

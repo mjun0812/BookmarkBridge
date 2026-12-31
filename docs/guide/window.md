@@ -6,9 +6,9 @@ This page describes BookmarkBridge’s menu bar items and main window views. For
 
 ## Menu bar
 
-The menu bar menu lists a status line along with **Open BookmarkBridge**, **Sync Now**, and **Quit**. Depending on the current state, it also shows **Quit Safari…** and **Pause Sync** or **Resume Sync**.
+The menu bar menu lists a status line along with **Open BookmarkBridge**, **Sync Now**, and **Quit**. Depending on the current state, it also shows **Quit Safari** and **Pause Sync** or **Resume Sync**.
 
-The status line displays only the highest-priority item. When action is needed, it shows that notice; otherwise it shows one of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing…**, **Will write to Safari when you quit it**, or **Synced · Last sync time**. **Last sync** advances whenever both browsers are confirmed to match, even if no changes were needed. If any items are unmatched, the status line also shows the synced and unmatched counts.
+The status line displays only the highest-priority item. When action is needed, it shows that notice; otherwise it shows one of **Sync is paused**, **Sync is off**, **Waiting for Chrome**, **Syncing**, **Will write to Safari when you quit it**, or **Synced · Last sync time**. **Last sync** advances whenever both browsers are confirmed to match, even if no changes were needed. If any items are unmatched, the status line also shows the synced and unmatched counts.
 
 When user action is required—including approving the first sync or when Chrome’s synced folder changes—the menu bar icon switches from a bookmark to an attention badge. Clicking the status line opens **Sync**, or opens the Full Disk Access guide if Safari permission is needed.
 
@@ -59,7 +59,7 @@ If a user action such as adding an exclusion rule or approving a sync fails, a b
 
 Waiting for Safari to quit does not appear here because it requires no action. If a read fails, earlier sync review notices are cleared so the read error appears first.
 
-Clicking **Resolve**, **Resolve All**, **Check…**, **Details…**, or the **Unmatched** count opens a detail sheet. If the plan rebuilds while a sheet is open, it shows **Updating the contents…** and refreshes in place if the item still exists; otherwise, or on a read failure, the sheet closes.
+Clicking **Resolve**, **Resolve All**, **Check**, **Details**, or the **Unmatched** count opens a detail sheet. If the plan rebuilds while a sheet is open, it shows **Updating the contents** and refreshes in place if the item still exists; otherwise, or on a read failure, the sheet closes.
 
 ## Sidebar views
 
@@ -77,7 +77,7 @@ Switch between five views in the sidebar. **Sync** opens by default.
 
 Choose **Light** or **Dark** under **Appearance** in **Settings** to change only BookmarkBridge’s theme. The default **System** follows macOS appearance.
 
-**Open at Login** is off by default. Place the app in a permanent location before enabling it. This switch reflects `SMAppService.mainApp` registration; a note and **Login Items…** button appear below it only when OS approval is needed or registration fails.
+**Open at Login** is off by default. Place the app in a permanent location before enabling it. This switch reflects `SMAppService.mainApp` registration; a note and **Login Items** button appear below it only when OS approval is needed or registration fails.
 
 The app and Chrome extension support Japanese and English. The macOS app follows macOS per-app language settings, the Chrome extension follows Chrome’s display language, and other languages fall back to English. Restart the app or Chrome after changing language. Bookmark titles and folder names appear as stored.
 
@@ -87,8 +87,8 @@ Use the following locations when inspecting sync details or reporting issues.
 
 | Value | Where to find it |
 | --- | --- |
-| Plan ID and operation ID | Open **Show Details…** on a sync row in **History**, then check **Details** |
+| Plan ID and operation ID | Open **Show Details** on a sync row in **History**, then check **Details** |
 | Extension installation ID | **Chrome Connection** on **Settings** |
 | Creation verification operation ID | Creation verification sheet on **Sync** |
-| Change scope percentage | **Details…** under **Changes to Review** on **Sync** |
-| ID differences from sync baseline | **Details…** after clicking **Check Current Contents** while paused |
+| Change scope percentage | **Details** under **Changes to Review** on **Sync** |
+| ID differences from sync baseline | **Details** after clicking **Check Current Contents** while paused |
