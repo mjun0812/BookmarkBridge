@@ -1389,7 +1389,7 @@ private struct SyncPage: View {
         if model.paused { return nil }
         switch model.syncSetupState {
         case .connecting(let profile):
-            return String(localized: "Chrome opens a tab in the “\(profile)” profile, and the tab closes on its own once connected.")
+            return String(localized: "Chrome opens a tab in the “\(profile)” profile, and the tab closes automatically when the extension connects.")
         case .waitingForChrome(let profile):
             return String(localized: "Waiting for word from the Chrome extension in “\(profile)”. Open this profile in Chrome.")
         default: break

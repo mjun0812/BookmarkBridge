@@ -71,7 +71,7 @@ BookmarkBridgeの案内に`ChromeExtension`フォルダが表示されている�
 拡張機能を入れたプロファイルが複数ある場合は、「確認が必要なこと」で同期したいプロファイルの「このプロファイルと同期」を押します。
 「同期」にSafariとChromeの両方のチェックマークと項目数が表示されたら、[最初の同期](guide/first-sync_ja.md)へ進みます。
 
-接続できない場合は[Chromeとつながらないとき](guide/troubleshooting_ja.md#chromeとつながらない)を、プロファイルの変更や再接続・通信の仕組みは[Chrome接続とデータ保存](guide/connection_ja.md)を参照してください。
+Chromeに接続できない場合は、[拡張機能とプロファイルを確認します](guide/troubleshooting_ja.md#chromeに接続できない)。プロファイルの変更や再接続・通信の仕組みは[Chrome接続とデータ保存](guide/connection_ja.md)を参照してください。
 
 ## インストールスクリプトのオプション
 

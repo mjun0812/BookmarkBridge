@@ -15,7 +15,7 @@ BookmarkBridge handles one Chrome profile at a time. The extension requires Chro
 
 Each time BookmarkBridge launches from `~/Applications` or `/Applications`, it registers itself at `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json`. The manifest points to the Native Host inside the launched app (`BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost`) and restricts `allowed_origins` to this extension ID.
 
-If the manifest already matches, the app leaves it unchanged; otherwise it updates the file. Chrome reads the manifest whenever the extension connects, so you do not need to restart Chrome.
+If the manifest already matches, the app leaves it unchanged; otherwise it updates the file. Chrome reads the manifest whenever the extension connects, so changes take effect on the next connection without restarting Chrome.
 
 ## Reading and communication
 

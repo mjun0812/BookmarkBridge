@@ -142,7 +142,7 @@ enum SyncAttention: Equatable {
         case .connectionChanged: String(localized: "Cancel it to connect to Chrome. Sync then starts again from a first sync.")
         case .installExtension: nil
         case .chooseChromeProfile:
-            String(localized: "These profiles have the BookmarkBridge extension. When you choose one, Chrome opens a tab in that profile, and the tab closes on its own once connected.")
+            String(localized: "These profiles have the BookmarkBridge extension. When you choose one, Chrome opens a tab in that profile, and the tab closes automatically when the extension connects.")
         case .chromeSilent(let profile):
             String(localized: "The extension in “\(profile)” has not reported. Open this profile in Chrome. If you reinstalled the extension or made the profile again, reconnect.")
         case .acquisitionReview(_, let removed, let synced, let folders):

@@ -65,7 +65,7 @@ BookmarkBridge compares title, URL, parent folder, and order against the last mu
 Moving a synced item outside synced roots (such as Chrome Mobile Bookmarks) or creating a folder cycle stops sync until you fix the hierarchy in the browser and refresh.
 
 BookmarkBridge automatically rebuilds the sync plan whenever browser reads, sync settings, or exclusion rules change, except while an approved sync is waiting.
-Sync state is tied to the Chrome connection (profile and extension installation ID). Switching profiles or reconnecting to a new extension installation starts a fresh first sync with no exclusion rules.
+Sync state is tied to the Chrome connection (profile and extension installation ID). If you switch profiles or click **Reconnect** and connect to a new extension installation, BookmarkBridge starts a new first sync with no exclusion rules.
 
 ## Write safeguards
 

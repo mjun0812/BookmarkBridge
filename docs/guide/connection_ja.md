@@ -15,7 +15,7 @@ BookmarkBridgeは一度に1つのChromeプロファイルを扱います。拡�
 
 アプリは`~/Applications`か`/Applications`の下から起動するたびに、通常版Google Chromeのユーザー単位の場所`~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.mjun0812.bookmarkbridge.json`へ自分を登録します。このファイルは起動したアプリ内のNative Host(`BookmarkBridge.app/Contents/MacOS/BookmarkBridgeNativeHost`)を指し、`allowed_origins`にはこのIDの拡張機能だけを入れます。
 
-同じ内容がすでにあれば書き直さず、異なる場合だけ置き換えます。Chromeは拡張機能が連絡するたびに登録を読むため、Chromeを再起動しなくても次の連絡でつながります。
+同じ内容がすでにあれば書き直さず、異なる場合だけ置き換えます。Chromeは拡張機能が接続するたびに登録を読み込むため、Chromeを再起動しなくても次の接続時に変更が反映されます。
 
 ## 読み取りと通信
 
@@ -61,7 +61,7 @@ BookmarkBridgeは別のプロファイルへ自動で切り替えず、メニュ
 
 すべてのChromeプロファイルから拡張機能が削除されている状態でBookmarkBridgeを起動すると、メニューバーに警告を表示し、「同期」画面を自動で開いて拡張機能の再インストールを促します。
 
-拡張機能を入れ直したときやChromeプロファイルを作り直したときは、「確認が必要なこと」の該当項目か「設定」の「Chromeとの接続」で「つなぎ直す」を押します。
+拡張機能を入れ直したときやChromeプロファイルを作り直したときは、「確認が必要なこと」の該当項目か「設定」の「Chromeとの接続」で「再接続する」を押します。
 同じ拡張機能と再接続できた場合は、それまでの同期をそのまま続けます。新しい拡張機能として接続した場合は、除外ルールを引き継がず最初の同期からやり直します。
 どちらの結果になったかは「Chromeとの接続」に1行で表示します。
 

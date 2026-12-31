@@ -71,7 +71,7 @@ If only one profile has the extension loaded, BookmarkBridge connects automatica
 If more than one profile has the extension loaded, click **Sync with This Profile** next to the profile you want under **Needs Your Attention**.
 When **Sync** shows checkmarks and item counts for both Safari and Chrome, continue to [First sync](guide/first-sync.md).
 
-If Chrome does not connect, see [Chrome does not connect](guide/troubleshooting.md#chrome-does-not-connect). For switching profiles, reconnecting, or registration and communication details, see [Chrome connection and data storage](guide/connection.md).
+If the connection fails, see [Cannot connect to Chrome](guide/troubleshooting.md#cannot-connect-to-chrome). For switching profiles, reconnecting, or registration and communication details, see [Chrome connection and data storage](guide/connection.md).
 
 ## Install script options
 

@@ -99,12 +99,12 @@
     "message": "アプリから同期状態を取得できませんでした。アプリを更新し、拡張を再読み込みしてください。"
   },
   "pairConnecting": {
-    "message": "BookmarkBridgeとつないでいます…"
+    "message": "BookmarkBridgeに接続しています…"
   },
   "pairConnected": {
-    "message": "BookmarkBridgeとつなぎました。このタブは自動で閉じます。"
+    "message": "BookmarkBridgeに接続しました。このタブは自動で閉じます。"
   },
   "pairFailed": {
-    "message": "BookmarkBridgeとつなげませんでした。"
+    "message": "BookmarkBridgeに接続できませんでした。"
   }
 }
